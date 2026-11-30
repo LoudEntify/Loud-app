@@ -29,7 +29,7 @@
 //               the looking.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, Pressable, AppState } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Battery from 'expo-battery';
 import {
@@ -45,6 +45,9 @@ import { OPENING_CUTS } from '@loud/lib/direction.js';
 import { micWatchStep, newMicWatch } from '@loud/lib/audio/meter.js';
 import { useAudioMeter } from '../../src/audioMeter';
 import { useHeadphoneDelay } from '../../src/headphoneDelay';
+import { HearYourself } from '../../src/HearYourself';
+import { CuedTrackBar } from '../../src/CuedTrackBar';
+import { applyVocalChain } from '../../src/vocalChain';
 import { usableDelayMs } from '@loud/lib/audio/sync.js';
 
 let KitVideoTrack = null;
@@ -299,6 +302,22 @@ export default function KitCheck() {
   // all, ten times a second to move one bar.
   const onMicVerdict = useCallback((v) => setCheck('mic_signal', v), [setCheck]);
 
+  // The artist's saved sound, put on the phone the first time they ask
+  // to hear themselves here. Settings → Audio does this as its controls
+  // move; Kit Check has no controls, so without this the monitor would
+  // play the dry microphone and the artist would be checking a sound
+  // that is not the one going out. Once per visit: the chain stays set.
+  const chainSent = useRef(false);
+  const ensureChain = useCallback(async () => {
+    if (chainSent.current) return;
+    const r = await api('/api/artist/audio', { accessToken }).catch(() => null);
+    // A read that failed sends nothing, so a chain already set (from
+    // Settings, a minute ago) is not replaced by the preset.
+    if (!r?.ok) return;
+    await applyVocalChain(r.data?.settings);
+    chainSent.current = true;
+  }, [accessToken]);
+
   /** Framing is the preview's own pill, not a row: it is ready once there is a picture. */
   const framing = perm?.granted ? 'ready' : 'fix';
 
@@ -545,6 +564,7 @@ export default function KitCheck() {
               check={checks[r.key]}
               enabled={profile?.role === 'artist'}
               onVerdict={onMicVerdict}
+              ensureChain={ensureChain}
             />
           ) : (
             <CheckRow
@@ -625,8 +645,12 @@ function StatusDot({ status, size: px = 26 }) {
  * is micWatchStep() in lib/audio/meter.js, which remembers that it heard
  * a voice.
  */
-function MicRow({ row, check, enabled, onVerdict }) {
-  const meter = useAudioMeter(enabled);
+function MicRow({ row, check, enabled, onVerdict, ensureChain }) {
+  // In front only, for the reason Settings → Audio gives: a screen left
+  // underneath another must not go on holding the microphone or playing
+  // the artist's voice back to them.
+  const focused = useIsFocused();
+  const meter = useAudioMeter(enabled && focused);
   const watch = useRef(newMicWatch());
 
   useEffect(() => {
@@ -658,6 +682,13 @@ function MicRow({ row, check, enabled, onVerdict }) {
           <LevelMeter dark level={meter.level} testID="kit-mic-meter" />
         </View>
       ) : null}
+      {/* The same switch as Settings → Audio, so the sound checked here
+          is the sound that was tuned there, and the cued track beside it
+          so the two can be heard together before going live. */}
+      <View style={{ marginLeft: 24 + space.m, marginTop: 10, gap: 12 }}>
+        <HearYourself dark meter={meter} ensureChain={ensureChain} />
+        <CuedTrackBar dark />
+      </View>
     </View>
   );
 }

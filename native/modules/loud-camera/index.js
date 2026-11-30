@@ -245,6 +245,23 @@ export function audioDiagnostics() {
   return has('audioDiagnostics') ? native.audioDiagnostics() : Promise.resolve({ available: false });
 }
 
+/**
+ * Turn the artist's own monitor on or off: their voice, through the
+ * vocal chain, in their earphones. Outside a show only.
+ *
+ * `earphonesConfirmed` is the artist saying their earphones are in when
+ * the phone cannot see any. Resolves { ok, on, route } or
+ * { ok: false, reason } with one of the codes lib/audio/monitor.js
+ * turns into a sentence. A build with no monitor in it answers
+ * 'unavailable' rather than throwing, so newer screens on an older app
+ * say so instead of breaking.
+ */
+export function setVoiceMonitor(on, earphonesConfirmed = false) {
+  return has('setVoiceMonitor')
+    ? native.setVoiceMonitor(Boolean(on), Boolean(earphonesConfirmed))
+    : Promise.resolve(on ? { ok: false, reason: 'unavailable' } : { ok: true, on: false });
+}
+
 export function unloadBackingTrack() {
   return has('unloadBackingTrack') ? native.unloadBackingTrack() : Promise.resolve({ ok: true });
 }

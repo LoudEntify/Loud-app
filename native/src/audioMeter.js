@@ -32,6 +32,9 @@ export const SILENT = Object.freeze({
   blocked: null,
   capture: 'none',
   frames: 0,
+  // The artist's own monitor (src/voiceMonitor.js). Off whenever there
+  // is no capture, because the capture is what feeds it.
+  monitor: Object.freeze({ on: false, stoppedBecause: null }),
 });
 
 /** After a failure, how long before trying to open the microphone again. */
@@ -185,6 +188,7 @@ export function useAudioMeter(enabled = true) {
           blocked: null,
           capture: s?.source || 'unknown',
           frames: Number(s?.frames) || 0,
+          monitor: { on: Boolean(s?.monitor?.on), stoppedBecause: s?.monitor?.stoppedBecause || null },
         });
       } catch {
         // A meter that cannot be read is a meter that shows nothing. It
