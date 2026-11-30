@@ -179,6 +179,11 @@ class LoudCameraModule : Module() {
         val chain = vocalChain ?: LoudVocalChain().also {
           vocalChain = it
           LiveKitReactNative.audioProcessingController.capturePostProcessor = it
+          // A track cued BEFORE the chain existed — which is the normal
+          // order: an artist cues in the studio, then starts the show —
+          // was never handed to it, so it played to nobody. Loading only
+          // attached the track to a chain that was already there.
+          backingTrack?.let { t -> if (t.isLoaded()) it.setBackingTrack(t) }
         }
         // No separate enable flag. The effects switch IS the crossfade
         // inside the config (processedGain / bypassGain, one of them
@@ -200,13 +205,13 @@ class LoudCameraModule : Module() {
     // Decoded here and mixed into the published audio inside the chain,
     // because the track has to reach the broadcast and a media player
     // would only reach the artist's ears (lib/audio/tracks.js).
-    AsyncFunction("loadBackingTrack") { path: String, promise: Promise ->
+    AsyncFunction("loadBackingTrack") { path: String, maxSeconds: Double, promise: Promise ->
       // Decoding is blocking and a five-minute song takes a moment, so
       // it runs off the main thread. The audio thread never decodes.
       io.execute {
         try {
           val t = backingTrack ?: LoudBackingTrack().also { backingTrack = it }
-          val r = t.load(path)
+          val r = t.load(path, if (maxSeconds > 0) maxSeconds else 720.0)
           if (r["ok"] == true) vocalChain?.setBackingTrack(t)
           promise.resolve(r)
         } catch (e: Throwable) {
@@ -218,15 +223,24 @@ class LoudCameraModule : Module() {
     AsyncFunction("setBackingTrack") { config: Map<String, Any?>, promise: Promise ->
       val t = backingTrack
       if (t == null) { promise.resolve(mapOf("ok" to false, "error" to "no track loaded")); return@AsyncFunction }
+      fun f(key: String, fallback: Float): Float = (config[key] as? Number)?.toFloat() ?: fallback
+      val d = LoudBackingTrack.Config()
+      // A seek is applied BEFORE the transport, so "play from the top"
+      // sent as one message starts at the top rather than starting where
+      // it was and then jumping.
+      (config["seekSeconds"] as? Number)?.let { t.seekSeconds(it.toDouble()) }
       t.setConfig(
         LoudBackingTrack.Config(
-          ratio = (config["ratio"] as? Number)?.toFloat() ?: 1f,
-          trackGain = (config["trackGain"] as? Number)?.toFloat() ?: 0.8f,
+          ratio = f("ratio", d.ratio),
+          trackGain = f("trackGain", d.trackGain),
+          monitorGain = f("monitorGain", d.monitorGain),
           playing = config["playing"] as? Boolean ?: false,
+          delayMs = f("delayMs", d.delayMs),
+          resyncMs = f("resyncMs", d.resyncMs),
+          leak = f("leak", d.leak),
         )
       )
-      (config["seekSeconds"] as? Number)?.let { t.seekSeconds(it.toDouble()) }
-      promise.resolve(mapOf("ok" to true, "positionSeconds" to t.positionSeconds()))
+      promise.resolve(mapOf("ok" to true, "positionSeconds" to t.positionSeconds(), "monitorError" to t.monitorError()))
     }
 
     AsyncFunction("backingTrackState") { ->
@@ -236,6 +250,13 @@ class LoudCameraModule : Module() {
         "loaded" to t.isLoaded(),
         "positionSeconds" to t.positionSeconds(),
         "durationSeconds" to t.durationSeconds(),
+        // Whether the artist can hear it, and whether viewers can. They
+        // are different facts: a track auditioned before a show is the
+        // first and not the second.
+        "playing" to t.isPlaying(),
+        "ended" to t.hasEnded(),
+        "reachingBroadcast" to t.isReachingBroadcast(),
+        "monitorError" to t.monitorError(),
       )
     }
 
@@ -305,6 +326,76 @@ class LoudCameraModule : Module() {
       // silence for the rest of the session.
       if (chain == null) mapOf("installed" to false, "configured" to false, "capturing" to false)
       else mapOf("installed" to true, "capturing" to MicOwner.broadcastHasMic()) + chain.meter()
+    }
+
+    // ── A file's identity, without holding the file ────────────
+    // A backing track's SHA-256 is what makes an uploaded track the same
+    // track as the one a cue sheet was written against, so it is
+    // computed on upload and again on every cue. JavaScript could only
+    // do that by reading the whole file into a string and then into a
+    // byte array, which for a 30 MB track is a long freeze and a real
+    // chance of running out of memory. Here it is a 64 KB buffer and a
+    // loop.
+    AsyncFunction("sha256OfFile") { uri: String, promise: Promise ->
+      io.execute {
+        try {
+          val input: java.io.InputStream = when {
+            uri.startsWith("content://") ->
+              appContext.reactContext?.contentResolver?.openInputStream(android.net.Uri.parse(uri))
+                ?: throw IllegalStateException("that file could not be opened")
+            uri.startsWith("file://") ->
+              java.io.FileInputStream(android.net.Uri.parse(uri).path ?: uri.removePrefix("file://"))
+            else -> java.io.FileInputStream(uri)
+          }
+          val digest = java.security.MessageDigest.getInstance("SHA-256")
+          var total = 0L
+          input.use { stream ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+              val n = stream.read(buffer)
+              if (n < 0) break
+              digest.update(buffer, 0, n)
+              total += n
+            }
+          }
+          val hex = digest.digest().joinToString("") { b -> "%02x".format(b) }
+          promise.resolve(mapOf("ok" to true, "sha256" to hex, "bytes" to total))
+        } catch (e: Throwable) {
+          promise.resolve(mapOf("ok" to false, "error" to (e.message ?: e.toString())))
+        }
+      }
+    }
+
+    // ── Everything about sound on this phone, in one read ──────
+    // For the diagnostics readout in Settings → Audio. One call, so a
+    // single screenshot answers "is the microphone allowed, is it open,
+    // are frames arriving, is the track loaded, can I hear it, is it
+    // reaching viewers" without anyone having to guess which of six
+    // things is the one that is wrong. Reads only; clears nothing.
+    AsyncFunction("audioDiagnostics") { ->
+      val ctx = appContext.reactContext
+      val granted = ctx != null &&
+        ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      val t = backingTrack
+      mapOf(
+        "micPermission" to granted,
+        "output" to outputRoute(ctx),
+        "broadcastHasMic" to MicOwner.broadcastHasMic(),
+        "chainInstalled" to (vocalChain != null),
+        "chainConfigured" to (vocalChain?.isEnabled() ?: false),
+        "meter" to (inputMeter?.peek() ?: mapOf("running" to false, "frames" to 0L, "source" to "none")),
+        "track" to if (t == null) mapOf("loaded" to false) else mapOf(
+          "loaded" to t.isLoaded(),
+          "sampleRate" to t.sampleRate(),
+          "durationSeconds" to t.durationSeconds(),
+          "positionSeconds" to t.positionSeconds(),
+          "playing" to t.isPlaying(),
+          "ended" to t.hasEnded(),
+          "reachingBroadcast" to t.isReachingBroadcast(),
+          "monitorError" to t.monitorError(),
+        ),
+        "calibration" to (syncCalibration?.state() ?: mapOf("running" to false)),
+      )
     }
 
     // ── The microphone when nothing is broadcasting ────────────
@@ -411,7 +502,40 @@ private fun syncConfig(m: Map<String, Any?>): LoudSyncCalibration.Config {
     marginDb = f("marginDb", d.marginDb),
     minRms = f("minRms", d.minRms),
     floorAlpha = f("floorAlpha", d.floorAlpha),
+    followResyncMs = f("followResyncMs", d.followResyncMs),
+    followLeak = f("followLeak", d.followLeak),
   )
+}
+
+/**
+ * Where sound is leaving the phone: wired, bluetooth or speaker.
+ *
+ * Read-only, and for the diagnostics readout. It is NOT what decides
+ * whether a track may be cued — that is still the artist's own answer
+ * (lib/audio/tracks.js trackPlaybackAllowed), because an emulator and a
+ * phone on a desk both report "speaker" and an artist testing there has
+ * to be able to carry on.
+ */
+private fun outputRoute(ctx: android.content.Context?): String {
+  val am = ctx?.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return "unknown"
+  return try {
+    val types = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+    when {
+      types.any {
+        it == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+          it == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+          it == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+      } -> "wired"
+      types.any {
+        it == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+          it == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+          it == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+      } -> "bluetooth"
+      else -> "speaker"
+    }
+  } catch (e: Throwable) {
+    "unknown"
+  }
 }
 
 private fun vocalChainConfig(m: Map<String, Any?>): LoudVocalChain.Config {

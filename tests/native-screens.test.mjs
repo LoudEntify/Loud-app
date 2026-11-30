@@ -417,17 +417,30 @@ test('an artist can put a clip or a track in their library from the phone', () =
   // file needed a document picker the build did not carry, so every
   // clip and backing track had to come from a laptop, and an artist
   // standing in a venue could not add one.
-  const up = readFileSync(resolve(ROOT, 'native/src/upload.js'), 'utf8');
-  assert.match(up, /upload-url/, 'it asks the server where to put the file');
-  assert.match(up, /\/register/, 'and registers it afterwards');
+  //
+  // The steps themselves are RUN in tests/upload-flow.test.mjs. This
+  // checks the wiring around them, with comments stripped: reading
+  // prose as code is a mistake this suite has made four times.
+  const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  const flow = code('native/src/uploadFlow.js');
+  assert.match(flow, /\/upload-url/, 'it asks the server where to put the file');
+  assert.match(flow, /\/register/, 'and registers it afterwards');
+
+  const up = code('native/src/upload.js');
+  assert.match(up, /createUploader\(/, 'the phone runs the tested flow');
   assert.match(up, /XMLHttpRequest/, 'with XHR, because fetch has no upload progress');
   assert.match(up, /xhr\.timeout/, 'and a timeout, so a dead transfer is a stated failure rather than a spinner');
   assert.ok(!/fetch\(/.test(up), 'the big transfer never goes through our own server');
+  assert.match(up, /storageRoot: SUPABASE_URL/, 'and a relative signed URL hangs off the configured project, release builds included');
 
-  const studio = readFileSync(resolve(ROOT, 'native/app/settings/studio.js'), 'utf8');
+  const studio = code('native/app/settings/studio.js');
   assert.match(studio, /studio-upload-/, 'the board\'s Upload button is drawn now');
   assert.match(studio, /startUpload\('track'\)|startUpload\(tab === 'tracks' \? 'track' : 'broll'\)/, 'for both tracks and B-roll');
   assert.ok(!/Uploading from the phone is not in this build/.test(studio), 'and the line saying it could not is gone');
+  assert.match(studio, /r\.alreadyHave \?/, 'a track the library already has is said, not left looking like a failure');
 });
 
 test('the performing phone sends sound, and says so when it cannot', () => {
@@ -452,13 +465,25 @@ test('a backing track carries the hash its route refuses to work without', () =>
   // error says "this is a client bug, not a bad file". It was: the first
   // native uploader never sent one, so every backing-track upload from
   // the phone failed at the first call while B-roll, whose route wants
-  // no hash, went through.
-  const src = readFileSync(resolve(ROOT, 'native/src/upload.js'), 'utf8');
-  assert.match(src, /sha256OfFile/, 'the file is hashed');
-  assert.match(src, /CryptoDigestAlgorithm\.SHA256/, 'over its bytes, not its name');
-  assert.match(src, /hashed: true/, 'for tracks');
-  assert.match(src, /hashed: false/, 'and not for B-roll, whose route wants none');
-  assert.match(src, /alreadyHave/, 'and a track already held is a success, not a second upload');
+  // no hash, went through. (That the hash is sent on both calls is
+  // checked by running the flow, in tests/upload-flow.test.mjs.)
+  const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+
+  const hash = code('native/src/fileHash.js');
+  assert.match(hash, /LoudCamera\.sha256OfFile\(uri\)/, 'hashed on the phone itself first, without holding the file in JavaScript');
+  assert.match(hash, /CryptoDigestAlgorithm\.SHA256/, 'and over its bytes in JavaScript where the phone cannot');
+  assert.match(hash, /new File\(uri\)\.bytes\(\)/, 'read with the file API this Expo version has');
+
+  const up = code('native/src/upload.js');
+  assert.match(up, /hashFile: sha256OfFile/);
+
+  // The native hash streams the file. Reading 30 MB whole to hash it is
+  // a long freeze on a mid-range phone.
+  const mod = code('native/modules/loud-camera/android/src/main/java/app/loudentify/loudcamera/LoudCameraModule.kt');
+  assert.match(mod, /MessageDigest\.getInstance\("SHA-256"\)/);
+  assert.match(mod, /AsyncFunction\("sha256OfFile"\)/);
 });
 
 test('one device holds Main, and one holds the control panel', () => {

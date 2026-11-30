@@ -46,7 +46,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import {
-  Screen, Card, Row, ScreenHeader, Icon, Button, Toggle, ErrorPanel,
+  Screen, Card, Row, ScreenHeader, Icon, Button, Toggle, ErrorPanel, LevelMeter,
   color, space, text, radius,
 } from '../../src/ui';
 import { NotStored } from '../../src/settings';
@@ -58,6 +58,10 @@ import {
 import { applyVocalChain } from '../../src/vocalChain';
 import { useAudioMeter } from '../../src/audioMeter';
 import { runSyncCalibration, cancelSyncCalibration } from '../../src/syncCalibration';
+import { useHeadphoneDelay, saveHeadphoneDelay, clearHeadphoneDelay } from '../../src/headphoneDelay';
+import { describeStoredDelay } from '@loud/lib/audio/sync.js';
+import { describeAudioDiagnostics, diagnosticsText } from '@loud/lib/audio/diagnostics.js';
+import { audioDiagnostics } from '../../modules/loud-camera';
 
 /** The controls grouped the way the board groups them, by what they do to a voice. */
 const GROUPS = [
@@ -89,6 +93,10 @@ export default function AudioSettings() {
   // The headphone delay check. `rep` counts the clicks as they play,
   // which is the only thing that tells an artist it is listening.
   const [sync, setSync] = useState({ phase: 'idle', rep: 0, of: 0, described: null, error: null });
+  // What this phone has measured and is applying. Kept on the phone and
+  // read by the mixer (src/headphoneDelay.js): this screen only shows it.
+  const storedDelay = useHeadphoneDelay();
+  const stored = describeStoredDelay(storedDelay, Date.now());
 
   const load = useCallback(async () => {
     if (!accessToken) return;
@@ -131,7 +139,12 @@ export default function AudioSettings() {
       onRep: (rep, of) => setSync((s2) => (s2.phase === 'running' ? { ...s2, rep: rep + 1, of } : s2)),
     });
     if (!r.ok) { setSync({ phase: 'idle', rep: 0, of: 0, described: null, error: r.error }); return; }
-    setSync({ phase: 'done', rep: 0, of: 0, described: r.described, error: null, result: r.result });
+    // An accepted run is kept and applied from this moment. A run that
+    // was not accepted changes nothing: whatever was measured before
+    // stays, because a failed re-run is not evidence the old number was
+    // wrong.
+    const kept = await saveHeadphoneDelay(r.result);
+    setSync({ phase: 'done', rep: 0, of: 0, described: r.described, error: null, result: r.result, kept: Boolean(kept) });
   }, []);
 
   const stopSync = useCallback(async () => {
@@ -267,7 +280,7 @@ export default function AudioSettings() {
                   {meter.level.line}
                 </Text>
               </View>
-              <Meter level={meter.level} />
+              <LevelMeter level={meter.level} testID="audio-meter-bar" />
               {meter.level.action ? (
                 <Text style={[text.supporting, { fontSize: 15 }]}>{meter.level.action}.</Text>
               ) : null}
@@ -282,6 +295,13 @@ export default function AudioSettings() {
                 <Text style={[text.supporting, { fontSize: 15 }]} testID="audio-meter-blocked">
                   {meter.blocked.action ? `${meter.blocked.line} ${meter.blocked.action}.` : meter.blocked.line}
                 </Text>
+              ) : null}
+              {/* The one thing standing between the artist and a moving
+                  bar, so it is a button and not a sentence about one. */}
+              {meter.blocked?.kind === 'permission' ? (
+                <Button onPress={meter.askForMicrophone} testID="audio-meter-allow">
+                  {meter.blocked.button}
+                </Button>
               ) : null}
             </View>
 
@@ -335,6 +355,15 @@ export default function AudioSettings() {
               reaching your ears and your voice coming back.
             </Text>
 
+            {/* What is in force right now, whether or not a check has
+                been run since this screen opened. This used to appear
+                only as the result of a run, and was true of nothing:
+                the number was shown and never used. */}
+            <View style={{ gap: 4 }} testID="sync-stored">
+              <Text style={text.rowTitle}>{stored.line}</Text>
+              {stored.action ? <Text style={text.supporting}>{stored.action}.</Text> : null}
+            </View>
+
             {sync.phase === 'running' ? (
               <View style={{ gap: space.s }} testID="sync-running">
                 <Text style={text.rowTitle}>
@@ -357,18 +386,33 @@ export default function AudioSettings() {
                     ) : null}
                   </>
                 ) : null}
-                {sync.error ? (
+                {sync.described && sync.kept === false && stored.measured ? (
                   <Text style={text.supporting}>
-                    The check could not start: {sync.error}. It needs the camera
-                    running, so try it from kit check.
+                    Nothing changed. Your track is still lined up to the last check that worked.
+                  </Text>
+                ) : null}
+                {sync.error ? (
+                  <Text style={text.supporting} testID="sync-error">
+                    The check did not run. {sync.error}
                   </Text>
                 ) : null}
                 <Button kind="quiet" onPress={startSync} testID="sync-start">
-                  {sync.described ? 'Check again' : 'Start the check'}
+                  {sync.described || stored.measured ? 'Check again' : 'Start the check'}
                 </Button>
+                {stored.measured ? (
+                  <Button
+                    kind="quiet"
+                    onPress={async () => { await clearHeadphoneDelay(); setSync({ phase: 'idle', rep: 0, of: 0, described: null, error: null }); }}
+                    testID="sync-clear"
+                  >
+                    Forget this measurement
+                  </Button>
+                ) : null}
               </View>
             )}
           </Card>
+
+          <SoundReadout delay={storedDelay} />
         </View>
       </ScrollView>
     </Screen>
@@ -376,32 +420,48 @@ export default function AudioSettings() {
 }
 
 /**
- * The level bar: filled to the average, with a notch at the peak.
+ * The sound readout: what the phone says about its own audio.
  *
- * Two marks rather than one because they answer different questions. The
- * bar follows the average, which is readable; the notch is the loudest
- * recent frame, which is what actually clips. A bar that jumped to every
- * peak would be unreadable, and an average alone hides the one syllable
- * that distorts.
- *
- * Colour comes from the verdict, so the bar and the words cannot
- * disagree.
+ * Its own component so its once-a-second read re-renders these few rows
+ * and not the whole settings screen. lib/audio/diagnostics.js has the
+ * reason it exists and every sentence it can say.
  */
-function Meter({ level }) {
-  const fill = level.band === 'clipping' || level.band === 'hot' ? color.red
-    : level.band === 'good' ? color.teal
-    : color.orange;
+function SoundReadout({ delay }) {
+  const [reads, setReads] = useState({ now: null, prev: null });
+
+  useEffect(() => {
+    let alive = true;
+    const read = async () => {
+      const d = await audioDiagnostics().catch(() => null);
+      if (alive && d) setReads((r) => ({ now: d, prev: r.now }));
+    };
+    read();
+    const timer = setInterval(read, 1000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+
+  const rows = describeAudioDiagnostics(reads.now, reads.prev, delay);
+
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ height: 10, borderRadius: radius.pill, backgroundColor: 'rgba(1,22,39,0.12)', overflow: 'hidden' }}
-    >
-      <View style={{ width: `${level.fraction * 100}%`, height: '100%', backgroundColor: fill }} />
-      {level.peakFraction > 0 ? (
-        <View style={{ position: 'absolute', left: `${Math.min(99, level.peakFraction * 100)}%`, top: 0, bottom: 0, width: 2, backgroundColor: color.ink }} />
-      ) : null}
-    </View>
+    <Card style={{ gap: space.s }} testID="sound-readout">
+      <Text style={text.sectionHeading}>Sound readout</Text>
+      <Text style={text.supporting}>
+        What this phone reports about its own sound, live. If something is not
+        working, a screenshot of this card says where.
+      </Text>
+      <View accessible accessibilityLabel={diagnosticsText(rows)} style={{ gap: 6 }}>
+        {rows.map((r) => (
+          <View key={r.key} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }} testID={`readout-${r.key}`}>
+            {/* A shape as well as a colour, so the row reads without colour. */}
+            <Text style={{ width: 18, fontSize: 15, color: r.ok === false ? color.orange : color.ink, opacity: r.ok === null ? 0.35 : 1 }}>
+              {r.ok === true ? '●' : r.ok === false ? '▲' : '○'}
+            </Text>
+            <Text style={[text.supporting, { fontSize: 15, width: 132 }]}>{r.label}</Text>
+            <Text style={[text.rowTitle, { fontSize: 15, flex: 1 }]}>{r.value}</Text>
+          </View>
+        ))}
+      </View>
+    </Card>
   );
 }
 

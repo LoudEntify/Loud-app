@@ -20,11 +20,21 @@ changes (the camera and audio code), which is rare.
 | Every screen, the layout, the navigation | Yes | Yes |
 | Sign up, log in, booking a show, the database | Yes | Yes |
 | The camera | A cartoon room, not a camera | Yes |
-| The microphone | Your Mac's, roughly | Yes |
-| Kit Check, pairing, vocal chain, headphone check | **No** | Yes |
+| The microphone | Your Mac's, once switched on (see below) | Yes |
+| The Kit Check microphone bar, uploading and playing a backing track | Yes | Yes |
+| Whether the headphone delay check runs | Yes | Yes |
+| The delay number it gives, and the track reaching viewers in time | **No** | Yes |
+| Pairing a second camera | **No** | Yes |
 
 So the emulator is for the flow, and the phone is still the judge of
-anything that touches a lens or a microphone.
+anything that touches a lens or timing.
+
+**The emulator's microphone is off until you switch it on.** In the
+emulator's side bar click the three dots (**...**), then **Microphone**,
+then switch on **Virtual microphone uses host audio input**. The emulator
+forgets this each time it restarts. Without it every microphone reading
+is pure silence, and Settings, Audio, Sound readout will say
+*Open, but completely silent*.
 
 **About an iPhone simulator.** The iPhone side of the camera and audio
 code is a fraction of the Android side: no vocal chain, no input meter,

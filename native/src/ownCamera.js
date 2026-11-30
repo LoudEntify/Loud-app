@@ -86,7 +86,14 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing = 'ba
       return;
     }
 
+    // The artist's saved vocal chain, for the session to install before
+    // the microphone opens (src/cameraSession.js says why it is there).
+    // A read that fails does not hold a show up: the session keeps
+    // whatever chain is already set, or the preset.
+    const saved = await api('/api/artist/audio', { accessToken }).catch(() => null);
+
     const cam = new CameraSession({
+      audioSettings: saved?.ok ? saved.data?.settings : null,
       token: join.data.livekitToken,
       url: join.data.url,
       room: join.data.roomName,

@@ -39,6 +39,7 @@ A safety guard fails the build on purpose if any Preview build, or any `staging`
 - **20261023120000_direction_settings_show_look.sql** (PR: Direction settings). New table `direction_settings` with row-level security (an artist reads only their own row; writes go through the audited route) and a new `shows.look` column. Risk, in plain English: low. The policy is a single owner check; a mistake would show an artist their own settings only or nothing. Verification queries are in the migration file; run them on staging after the pipeline applies it and paste the results on the PR before promoting.
 Protected-path changes under `docs/CLAUDE.md` §2 (money, identity, permissions/RLS, the audit log) that `.github/workflows/promote.yml` refuses to promote to production until each is ticked here, with Ugo or Korey's name next to it.
 
+- [ ] `20261130120000_storage_buckets.sql` (PR: audio, 30 Nov). Creates the `recordings` bucket (private) and the `avatars` bucket (public) where they are missing. On production both already exist, so it changes nothing there. Risk, in plain English: low, with one thing to look at by hand. This file never makes `recordings` public, but it cannot see how that bucket was set in the production dashboard. Before promoting, open Supabase, Production, Storage, `recordings`, and confirm it does not say Public. If it does, the migration prints a warning in the promote log and every recording and unreleased track is readable by link until it is switched to private. Reviewer: _____
 - [ ] Organisation/role model, and the genesis migration that captures `shows`/`show_slots`/`participants` creation and RLS as versioned SQL for the first time — risk if wrong: a permission bug here is the classic breach between two users' data, and `participants` holds raw email PII. Reviewer: _____
 - [ ] The append-only, hash-chained audit log — risk if wrong: the one system meant to prove nothing was tampered with becomes the thing that's wrong. Reviewer: _____
 - [ ] Extending the ledger to true double-entry pairs — risk if wrong: this is money; a bug here can create or lose balance silently. Reviewer: _____
@@ -319,6 +320,40 @@ If any pan slides the picture the wrong way, say which direction and which orien
   6. **Capability survey** (one phone, no sign-in needed): same screen → **Capability survey (no LiveKit)** → **Share file**. Or open `loudentify://spike/zoom?mode=survey&exit=1` on a device farm: the app writes `capability-<make>-<model>-<os>-<version>.json` to its documents folder and goes back.
 - [ ] **iPhone**: there is no free build route. EAS device builds need the paid Apple Developer account, and the free-Apple-ID route needs Xcode on a Mac with the phone plugged in (7-day signing). The Swift side is written but uncompiled; say when either route exists.
 - [ ] After the spike: delete `app/api/spike/*` and the `director-spike` bucket, or promote them per the spec (docs/DIRECTOR_DATA_SPEC.md).
+
+## Audio: one sitting on the emulator (30 Nov)
+
+Three things changed: the Kit Check microphone bar, backing track upload and cueing, and the headphone delay check. The code under them changed on the phone itself, so the development app has to be installed once more. After that it is one pass through the steps below.
+
+**Before you start (about five minutes)**
+
+1. On GitHub: **Actions**, then **android-dev**, then the newest run with a green tick. Download **loudentify-dev-apk**, open the zip, and drag the `.apk` onto the emulator window. It replaces the one that is there.
+2. In the emulator's side bar click the three dots (**...**), then **Microphone**, and switch on **Virtual microphone uses host audio input**. The emulator forgets this every time it is restarted, so do it each time. Without it the emulator's microphone is pure silence and the bar will not move.
+3. If the Mac asks whether the emulator may use the microphone, allow it. If it never asks: System Settings, Privacy and Security, Microphone, and switch on Android Studio (or `qemu`).
+4. In Terminal, `cd native && npm run dev` as usual, and open Loudentify in the emulator.
+5. Have one audio file on the emulator to upload. The easy way: drag an `.mp3` from the Mac onto the emulator window. It lands in the emulator's Downloads.
+
+**The pass**
+
+- [ ] **Settings, Audio.** The app asks for the microphone. Allow it. The Input level bar moves when you speak. Scroll to the bottom: the **Sound readout** card says Microphone permission *Allowed* and Microphone *Open, hearing sound*.
+- [ ] **Kit Check** (from a booked show). The Microphone row has a bar under it that moves when you speak. Say a few words: the row turns to *Good level* and stays there when you stop talking.
+- [ ] **Settings, Studio library, Backing tracks.** Tap **Upload a backing track**, choose the file from Downloads. The button counts up, then the track appears in the list.
+- [ ] Tap **Options** on the track, then **Wired in**. It says *Getting the track*, then a **Cued for your show** card appears at the top.
+- [ ] Tap **Play** on that card. You hear the track through the Mac. The bar moves and the time counts. **Pause**, **Back to start** and **Play again** after it ends all work. Under the buttons it says *In your ears only. Viewers hear it once you are live.*
+- [ ] **Settings, Audio, Headphone delay check.** Tap **Start the check**. You hear twelve clicks; answer each one out loud. It ends with a number or with a reason it could not measure.
+
+If any step does not do what it says, go to **Settings, Audio**, scroll to the **Sound readout** card, and send a screenshot of it. That card says which part is failing, so one screenshot is enough.
+
+**What the emulator cannot tell you, so do not judge it there**
+
+- The delay number. The emulator adds a large, uneven delay of its own between the Mac's speakers and microphone, so the check may give a big number or say your answers were too far apart. Both are the emulator. What matters on the emulator is that the check runs, counts the clicks and ends with a sentence. The number is for the real phone with real earphones.
+- The track reaching viewers. That needs a live show, and it is part of the final sitting on real devices.
+
+**For the final sitting on real phones (add to that checklist)**
+
+- [ ] With wired earphones: cue a track, go live, play it from the console's Track button. A second device watching the show hears your voice and the track together, in time.
+- [ ] With Bluetooth earphones: run the delay check first. Settings, Audio then shows the measured delay. Go live and play the track. The viewer still hears voice and track in time.
+- [ ] Start a show without opening Settings, Audio first. The track still reaches the viewer. (It did not before 30 November.)
 
 ## Phase 5 (website) — things only you can do
 

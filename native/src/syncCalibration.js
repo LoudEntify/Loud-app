@@ -14,8 +14,17 @@ import {
   CLICK_INTERVAL_S, LEAD_IN_S,
 } from '@loud/lib/audio/sync.js';
 import { bandpassCoefficients } from '@loud/lib/audio/dsp.js';
+import { MIX_FOLLOW } from '@loud/lib/audio/tracks.js';
 import * as LoudCamera from '../modules/loud-camera';
 import { DEFAULT_RATE } from './vocalChain';
+import { MIC_GRANTED, ensureMicPermission, describeMicPermission } from './micPermission';
+
+/** A reason from the phone, as a sentence. The native side writes them in lower case, mid-sentence. */
+const sentence = (reason, fallback) => {
+  const said = typeof reason === 'string' && reason.trim() ? reason.trim() : fallback;
+  const ended = /[.!?]$/.test(said) ? said : `${said}.`;
+  return `${ended.charAt(0).toUpperCase()}${ended.slice(1)}`;
+};
 
 /** How often to ask the native side how a run is going. */
 export const POLL_MS = 150;
@@ -36,9 +45,26 @@ export const RUN_TIMEOUT_MS = (LEAD_IN_S + REP_COUNT * CLICK_INTERVAL_S) * 1000 
  * check is actually listening.
  */
 export async function runSyncCalibration({ sampleRate = DEFAULT_RATE, onRep } = {}) {
-  const config = nativeSyncConfig(sampleRate, bandpassCoefficients);
+  // The clicks are timed against their own playout's playhead, followed
+  // with the same two numbers the broadcast mix follows the backing
+  // track with (MIX_FOLLOW). So whatever small bias the follower has is
+  // in the measurement and in the mix alike, and the delay measured here
+  // is the delay to take off there.
+  const config = {
+    ...nativeSyncConfig(sampleRate, bandpassCoefficients),
+    followResyncMs: MIX_FOLLOW.resyncMs,
+    followLeak: MIX_FOLLOW.leak,
+  };
+  // The check listens through the microphone, and outside a show
+  // nothing else will have asked for it (src/micPermission.js).
+  const mic = await ensureMicPermission();
+  if (mic !== MIC_GRANTED) {
+    const why = describeMicPermission(mic);
+    return { ok: false, error: `${why.line} ${why.action}.`, permission: why, result: null, described: null };
+  }
+
   const started = await LoudCamera.startSyncCalibration(config);
-  if (!started?.ok) return { ok: false, error: started?.error || 'could not start', result: null, described: null };
+  if (!started?.ok) return { ok: false, error: sentence(started?.error, 'The check could not start'), result: null, described: null };
 
   const deadline = Date.now() + RUN_TIMEOUT_MS;
   let lastRep = -1;
@@ -53,6 +79,11 @@ export async function runSyncCalibration({ sampleRate = DEFAULT_RATE, onRep } = 
       onRep?.(state.rep, state.repCount ?? REP_COUNT);
     }
     if (!state?.running) {
+      // It ended because the clicks could not be played, not because the
+      // artist did not answer them. "We only heard 0 of your answers" to
+      // someone whose phone made no sound would be blaming them for the
+      // phone.
+      if (state?.error) return { ok: false, error: sentence(`the clicks could not be played: ${state.error}`), result: null, described: null };
       const result = summariseCalibration(state?.results || []);
       return { ok: true, result, described: describeCalibration(result) };
     }

@@ -13,8 +13,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   newTransport, loadTrack, unloadTrack, togglePlay as toggleTransport, seekTo,
   reportPosition, setVolume as setTransportVolume, nativeTrackConfig,
-  trackIdentityOk, describeIdentity, trackPlaybackAllowed,
+  trackIdentityOk, describeIdentity, trackPlaybackAllowed, MAX_TRACK_SECONDS,
 } from '@loud/lib/audio/tracks.js';
+import { usableDelayMs } from '@loud/lib/audio/sync.js';
+import { useHeadphoneDelay, headphoneDelayMs } from './headphoneDelay';
 import * as LoudCamera from '../modules/loud-camera';
 import { DEFAULT_RATE } from './vocalChain';
 import {
@@ -24,6 +26,9 @@ import {
 
 /** How often to read the playhead back. A transport readout, not a meter. */
 export const POLL_MS = 250;
+
+/** Nobody can hear it: the answer before a track has played. */
+const NO_REACH = Object.freeze({ heard: false, onAir: false });
 
 /** One empty transport, shared by every view of an unloaded host. */
 const EMPTY = newTransport();
@@ -53,6 +58,14 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
   const fileRate = host.fileRate ?? captureRate;
   const [error, setError] = useState(null);
   const [identity, setIdentity] = useState(null);
+  // Whether the artist can hear it and whether viewers can, which are
+  // different facts: a track auditioned before a show is the first and
+  // not the second. Read back from the phone rather than assumed.
+  const [reach, setReach] = useState(NO_REACH);
+  // The measured headphone delay. It goes in every message to the mixer,
+  // so the track goes out that far behind what the artist hears and
+  // their voice lands on it for viewers (src/headphoneDelay.js).
+  const delayMs = usableDelayMs(useHeadphoneDelay());
 
   // Push the transport at the mixer whenever either changes. The ratio
   // travels with it, because a file loaded at a different rate changes
@@ -60,9 +73,9 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
   useEffect(() => {
     if (transport.state === 'empty') return;
     LoudCamera.setBackingTrack(
-      nativeTrackConfig({ transport, fileRate, captureRate }),
+      nativeTrackConfig({ transport, fileRate, captureRate, delayMs }),
     ).catch(() => { /* reported through state; never interrupts a show */ });
-  }, [transport, fileRate, captureRate]);
+  }, [transport, fileRate, captureRate, delayMs]);
 
   // Read the playhead back while playing. The native mixer owns the
   // position — it is the thing consuming samples — so the transport
@@ -75,6 +88,18 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
       try {
         const s = await LoudCamera.backingTrackState();
         if (!alive || !s?.loaded) return;
+        setReach((x) => {
+          const next = { heard: Boolean(s.playing), onAir: Boolean(s.reachingBroadcast) };
+          return next.heard === x.heard && next.onAir === x.onAir ? x : next;
+        });
+        // The phone's sound output failed under the track. The transport
+        // must not go on saying "Playing" over silence: pause it where
+        // it had got to, and say why. Pressing play tries again.
+        if (!s.playing && !s.ended && s.monitorError) {
+          setError(`The track stopped: ${s.monitorError}.`);
+          setTransport((t) => (t.state === 'playing' ? toggleTransport(reportPosition(t, s.positionSeconds)) : t));
+          return;
+        }
         setTransport((t) => (t.state === 'playing' ? reportPosition(t, s.positionSeconds) : t));
       } catch { /* a readout that cannot be read shows the last one */ }
     }, POLL_MS);
@@ -90,15 +115,24 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
   const load = useCallback(async ({ path, trackId, rowHash, fileHash, headphones }) => {
     setError(null);
 
+    // Every refusal goes back to the caller as well as into state. The
+    // caller used to read `error` from the hook straight after awaiting
+    // this, which is the value from the render before: it showed the
+    // previous failure, or nothing.
+    const refuse = (why) => { setError(why); return { ok: false, error: why }; };
+
     const allowed = trackPlaybackAllowed({ headphones });
-    if (!allowed.ok) { setError(allowed.reason); return { ok: false }; }
+    if (!allowed.ok) return refuse(allowed.reason);
 
     const ident = trackIdentityOk({ rowHash, fileHash });
     setIdentity(ident);
-    if (!ident.ok) { setError(describeIdentity(ident)); return { ok: false }; }
+    if (!ident.ok) return refuse(describeIdentity(ident));
 
-    const r = await LoudCamera.loadBackingTrack(path);
-    if (!r?.ok) { setError(r?.error || 'We could not read that track.'); return { ok: false }; }
+    const r = await LoudCamera.loadBackingTrack(path, MAX_TRACK_SECONDS);
+    if (!r?.ok) {
+      const said = typeof r?.error === 'string' && r.error.trim() ? r.error.trim() : null;
+      return refuse(said ? `We could not read that track: ${said}.` : 'We could not read that track.');
+    }
 
     setLoadedTrack({ trackId, fileRate: r.sampleRate || captureRate });
     // Paused at the start, which is the shared rule: on a phone the
@@ -114,9 +148,27 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
     setLoadedTrack({});
     setIdentity(null);
     setError(null);
+    setReach(NO_REACH);
   }, []);
 
-  const togglePlay = useCallback(() => setTransport(toggleTransport), []);
+  const togglePlay = useCallback(async () => {
+    const now = getBackingTrackHost().transport;
+    // Play on a track that has finished means "from the top". The
+    // transport says so (togglePlay in lib/audio/tracks.js puts the
+    // position at zero) and the phone has to be told as well: its own
+    // playhead is parked at the end, and "play" from the end is nothing.
+    // Sent before the transport changes, so the play that follows finds
+    // the playhead already at the top.
+    if (now?.state === 'ended') {
+      await LoudCamera.setBackingTrack({
+        ...nativeTrackConfig({ transport: now, fileRate: getBackingTrackHost().fileRate ?? captureRate, captureRate, delayMs: headphoneDelayMs() }),
+        playing: false,
+        seekSeconds: 0,
+      }).catch(() => {});
+    }
+    if (now?.state !== 'playing') setError(null);
+    setTransport(toggleTransport);
+  }, [captureRate]);
   const setVolume = useCallback((v) => setTransport((t) => setTransportVolume(t, v)), []);
 
   // A seek has to reach the mixer as a seek rather than as a new
@@ -125,10 +177,10 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
   const seek = useCallback(async (positionS) => {
     const next = setTransport((t) => seekTo(t, positionS));
     await LoudCamera.setBackingTrack({
-      ...nativeTrackConfig({ transport: next, fileRate: getBackingTrackHost().fileRate ?? captureRate, captureRate }),
+      ...nativeTrackConfig({ transport: next, fileRate: getBackingTrackHost().fileRate ?? captureRate, captureRate, delayMs: headphoneDelayMs() }),
       seekSeconds: positionS,
     }).catch(() => {});
   }, [captureRate]);
 
-  return { transport, fileRate, error, identity, load, unload, togglePlay, setVolume, seek };
+  return { transport, fileRate, error, identity, reach, delayMs, load, unload, togglePlay, setVolume, seek };
 }

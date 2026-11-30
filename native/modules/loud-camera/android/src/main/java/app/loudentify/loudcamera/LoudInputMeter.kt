@@ -76,6 +76,8 @@ class LoudInputMeter {
   // happened to land on, which for speech misses most of the words.
   @Volatile private var levelPeak = 0f
   @Volatile private var levelRms = 0f
+  /** Frames read since this capture opened. A capture that is "running" with this stuck at zero is open and hearing nothing, which is a different fault from not being open. */
+  @Volatile private var framesRead = 0L
 
   // A delay check in progress is offered the same frames, unprocessed.
   // Nothing processes them here at all, so "unprocessed" is the only
@@ -121,6 +123,7 @@ class LoudInputMeter {
 
     record = opened
     levelPeak = 0f; levelRms = 0f
+    framesRead = 0L
     running = true
     try {
       opened.startRecording()
@@ -153,11 +156,27 @@ class LoudInputMeter {
       "rms" to levelRms,
       "source" to sourceName(sourceUsed),
       "sampleRate" to SAMPLE_RATE,
+      "frames" to framesRead,
       "stoppedBecause" to stoppedBecause,
     )
     levelPeak = 0f
     return out
   }
+
+  /** The same facts as [meter] without clearing the peak, so a diagnostics read does not steal a reading from the meter. */
+  fun peek(): Map<String, Any?> = mapOf(
+    "running" to running,
+    // The last frame's level. Reading it clears nothing (only the peak
+    // is read-and-cleared), and it is what tells "frames are arriving"
+    // from "frames are arriving and every one of them is silence", which
+    // is what a muted microphone and an emulator with its host
+    // microphone switched off both look like.
+    "rms" to levelRms,
+    "source" to sourceName(sourceUsed),
+    "sampleRate" to SAMPLE_RATE,
+    "frames" to framesRead,
+    "stoppedBecause" to stoppedBecause,
+  )
 
   private fun loop(r: AudioRecord) {
     val frame = ShortArray(FRAME_SAMPLES)
@@ -186,6 +205,7 @@ class LoudInputMeter {
       }
       if (peak > levelPeak) levelPeak = peak
       levelRms = sqrt(sumSquares / read)
+      framesRead += 1
 
       val cal = calibration
       if (cal != null && cal.isRunning()) cal.offer(floats, read)

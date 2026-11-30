@@ -33,7 +33,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Battery from 'expo-battery';
 import {
-  Screen, MediaTile, Button, Chip, ErrorPanel, OfflineBar, Skeleton, Icon,
+  Screen, MediaTile, Button, Chip, ErrorPanel, OfflineBar, Skeleton, Icon, LevelMeter,
   color, space, radius, surface, textOnDark, face, size,
 } from '../../src/ui';
 import { api } from '../../src/api';
@@ -42,8 +42,10 @@ import { cameraTiles, defaultTile, tileDetail, readyState, FACING_LABEL } from '
 import { useRehearsalRoom, REHEARSAL_READY, REHEARSAL_JOINING } from '../../src/rehearsalRoom';
 import { camerasInRoom } from '../../src/ui';
 import { OPENING_CUTS } from '@loud/lib/direction.js';
-import { micCheck } from '@loud/lib/audio/meter.js';
+import { micWatchStep, newMicWatch } from '@loud/lib/audio/meter.js';
 import { useAudioMeter } from '../../src/audioMeter';
+import { useHeadphoneDelay } from '../../src/headphoneDelay';
+import { usableDelayMs } from '@loud/lib/audio/sync.js';
 
 let KitVideoTrack = null;
 try { KitVideoTrack = require('@livekit/react-native').VideoTrack; } catch { /* Expo Go: no native LiveKit */ }
@@ -87,7 +89,7 @@ const ROWS = [
   { key: 'headphones', item: 'headphones', title: 'Headphones', confirm: 'Confirm', confirmed: 'Wired, no delay' },
 ];
 
-const START_OF = { mic_signal: 'Listening for your voice', camera_frames: 'Holding frames, 0 of 2 minutes', connection: 'Measuring', charging: 'Checking the battery', dnd: 'Calls could interrupt your show', headphones: 'Wired is best for singing' };
+const START_OF = { mic_signal: 'Listening for your voice', camera_frames: 'Holding frames, 0 of 2 minutes', connection: 'Measuring', charging: 'Checking the battery', dnd: 'Calls could interrupt your show', headphones: 'Wired is best. On Bluetooth, run the delay check in Settings, Audio.' };
 const START_STATUS = { mic_signal: 'checking', camera_frames: 'checking', connection: 'checking', charging: 'checking', dnd: 'fix', headphones: 'skipped' };
 
 const hhmm = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -131,6 +133,23 @@ export default function KitCheck() {
   const held = useRef({ camera_frames: null });
 
   const setCheck = useCallback((key, value) => setChecks((c) => ({ ...c, [key]: value })), []);
+
+  // The headphones row used to have one answer, "Wired, no delay", which
+  // the artist confirmed by hand. A phone that has MEASURED a delay knows
+  // better than that, and the mixer is already using the number
+  // (src/headphoneDelay.js), so the row says what is true: this much,
+  // and it is corrected. Without a measurement the row is unchanged.
+  const measuredDelay = useHeadphoneDelay();
+  const measuredMs = measuredDelay ? Math.round(usableDelayMs(measuredDelay)) : null;
+  useEffect(() => {
+    if (measuredMs == null) return;
+    setCheck('headphones', {
+      status: 'ready',
+      detail: measuredMs > 0
+        ? `${measuredMs} ms delay measured. Your track is lined up to it.`
+        : 'Measured: no delay to correct.',
+    });
+  }, [measuredMs, setCheck]);
 
   useEffect(() => { if (!loading && !session) router.replace('/signup?trigger=perform'); }, [loading, session]);
 
@@ -274,21 +293,11 @@ export default function KitCheck() {
 
   useEffect(() => { if (accessToken) measureConnection(); }, [accessToken, measureConnection]);
 
-  // ── The microphone, watched rather than vouched for ──────────
-  // The row used to carry a Confirm button. The meter is readable here
-  // now that it does not depend on a broadcast being up
-  // (native/src/audioMeter.js), so the row reports what the microphone
-  // is actually doing, and the verdict is micCheck() — the same rule the
-  // browser's Kit Check uses, so one voice cannot pass on a laptop and
-  // fail on a phone.
-  const meter = useAudioMeter(profile?.role === 'artist');
-  const micPolls = useRef(0);
-  useEffect(() => {
-    if (meter.source === 'none') return;
-    micPolls.current += 1;
-    setCheck('mic_signal', micCheck({ level: meter.level, samples: micPolls.current, blocked: meter.blocked }));
-  }, [meter, setCheck]);
-
+  // The microphone row owns its own meter (MicRow, below) and reports
+  // only when its verdict changes. The meter reads ten times a second;
+  // held up here it re-rendered this whole screen, live camera feeds and
+  // all, ten times a second to move one bar.
+  const onMicVerdict = useCallback((v) => setCheck('mic_signal', v), [setCheck]);
 
   /** Framing is the preview's own pill, not a row: it is ready once there is a picture. */
   const framing = perm?.granted ? 'ready' : 'fix';
@@ -529,7 +538,15 @@ export default function KitCheck() {
         <Text style={[textOnDark.supporting, { fontSize: 15 }]}>{tileDetail(showing)}</Text>
 
         <View accessibilityLabel="Checks">
-          {ROWS.map((r, i) => (
+          {ROWS.map((r, i) => (r.key === 'mic_signal' ? (
+            <MicRow
+              key={r.key}
+              row={r}
+              check={checks[r.key]}
+              enabled={profile?.role === 'artist'}
+              onVerdict={onMicVerdict}
+            />
+          ) : (
             <CheckRow
               key={r.key}
               row={r}
@@ -537,7 +554,7 @@ export default function KitCheck() {
               last={i === ROWS.length - 1}
               onConfirm={r.confirm ? () => setCheck(r.key, { status: 'ready', detail: r.confirmed }) : null}
             />
-          ))}
+          )))}
         </View>
 
         {failed ? (
@@ -592,7 +609,60 @@ function StatusDot({ status, size: px = 26 }) {
   );
 }
 
-function CheckRow({ row, check, last, onConfirm }) {
+/**
+ * The microphone row: a verdict, and a bar that moves.
+ *
+ * Korey, 30 Nov: "the audio signal indicator does not show signs audio
+ * is entering." It could not have: this row was a line of text and a
+ * dot. There was no indicator on this screen at all, the microphone
+ * permission was never asked for (src/micPermission.js), and the verdict
+ * was recomputed from a single 100 ms reading, so even when sound did
+ * arrive the row flipped between "Good level" and "No signal" between
+ * syllables.
+ *
+ * So: the bar is here (ui/LevelMeter.js), the permission is asked for
+ * and offered again behind a button if it was refused, and the verdict
+ * is micWatchStep() in lib/audio/meter.js, which remembers that it heard
+ * a voice.
+ */
+function MicRow({ row, check, enabled, onVerdict }) {
+  const meter = useAudioMeter(enabled);
+  const watch = useRef(newMicWatch());
+
+  useEffect(() => {
+    if (meter.source === 'none') return;
+    const before = watch.current;
+    const next = micWatchStep(before, {
+      level: meter.blocked ? null : meter.level,
+      blocked: meter.blocked,
+      nowMs: Date.now(),
+    });
+    watch.current = next;
+    if (next.status !== before.status || next.detail !== before.detail) {
+      onVerdict({ status: next.status, detail: next.detail });
+    }
+  }, [meter, onVerdict]);
+
+  const needsPermission = meter.blocked?.kind === 'permission';
+  return (
+    <View style={{ borderBottomWidth: 1, borderBottomColor: 'rgba(253,255,252,0.1)', paddingBottom: 8 }}>
+      <CheckRow
+        row={row}
+        check={check}
+        last
+        onConfirm={needsPermission ? meter.askForMicrophone : null}
+        confirmLabel={meter.blocked?.button}
+      />
+      {!meter.blocked && meter.source !== 'none' ? (
+        <View style={{ marginLeft: 24 + space.m }}>
+          <LevelMeter dark level={meter.level} testID="kit-mic-meter" />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function CheckRow({ row, check, last, onConfirm, confirmLabel }) {
   const Glyph = row.icon;
   return (
     <View
@@ -613,7 +683,7 @@ function CheckRow({ row, check, last, onConfirm }) {
         <Text style={[textOnDark.supporting, { fontSize: 14 }]} numberOfLines={2}>{check.detail}</Text>
       </View>
       {onConfirm && check.status !== 'ready'
-        ? <Button kind={row.key === 'dnd' ? 'destructive' : 'quietDark'} size="small" onPress={onConfirm}>{row.confirm}</Button>
+        ? <Button kind={row.key === 'dnd' ? 'destructive' : 'quietDark'} size="small" onPress={onConfirm}>{confirmLabel || row.confirm}</Button>
         : <StatusDot status={check.status} />}
     </View>
   );
