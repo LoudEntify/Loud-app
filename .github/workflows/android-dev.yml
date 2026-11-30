@@ -1,0 +1,119 @@
+# android-dev: the DEVELOPMENT build of the Android app.
+#
+# ── WHAT THIS IS FOR ──────────────────────────────────────────
+# Korey, 30 Nov: "I want to test this on the computer and after all is
+# wired I download on phone and test finally instead of redownloading
+# several times on phone."
+#
+# The release APK (.github/workflows/android.yml) has its JavaScript
+# baked in, so every change to a screen means a new 86 MB download and a
+# reinstall. This build is the other kind: a debug build with the Expo
+# dev client, which loads its JavaScript from a dev server on the Mac.
+# Install it ONCE — on the Android emulator, on a phone, or both — and
+# every change to a screen, a layout or the wiring appears in about a
+# second with no reinstall.
+#
+# It only needs rebuilding when something NATIVE changes: the Kotlin in
+# native/modules/loud-camera, a native dependency, or app.json. That is
+# what the path filter below says, so a JavaScript-only merge does not
+# spend twenty minutes rebuilding an APK that would be identical.
+#
+# ── WHAT IT CANNOT TELL YOU ───────────────────────────────────
+# On an emulator the camera is a synthetic scene and the microphone is
+# the Mac's. Kit Check, pairing, the vocal chain and the headphone delay
+# check cannot be judged there. The emulator is for the flow; a real
+# phone is still the gate for anything that touches a lens or a
+# microphone (docs/CLAUDE.md §7).
+#
+# Same signing as android.yml (the template's debug keystore), so this
+# installs over the release APK and the release APK installs over this.
+name: android-dev
+
+on:
+  push:
+    branches: [staging]
+    paths:
+      - 'native/modules/**'
+      - 'native/package.json'
+      - 'native/package-lock.json'
+      - 'native/app.json'
+      - '.github/workflows/android-dev.yml'
+  # Pull requests that touch native code build it too. Partly so a
+  # debug-only compile error cannot merge unseen (android.yml proves the
+  # release build, which is a different Gradle variant), and partly
+  # because GitHub will not start a workflow by hand until its file is
+  # on the default branch, which this repository's `main` is not going
+  # to be for some time.
+  pull_request:
+    paths:
+      - 'native/modules/**'
+      - 'native/package.json'
+      - 'native/package-lock.json'
+      - 'native/app.json'
+      - '.github/workflows/android-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: 1
+      EXPO_NO_TELEMETRY: 1
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Same reason as android.yml: the action's default package list
+      # includes a "tools" package that no longer exists.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+      - run: npm ci
+        working-directory: native
+
+      - name: Generate android/ (same as EAS)
+        run: npx expo prebuild --platform android --no-install
+        working-directory: native
+
+      # assembleDebug, not assembleRelease: a debug build does not bundle
+      # the JavaScript. With expo-dev-client installed it opens on a
+      # launcher that asks which dev server to load from, which is the
+      # whole point of this build.
+      - name: Build the development APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+        working-directory: native/android
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: loudentify-dev-apk
+          path: native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          # Longer than the release APK's 7 days: this one is installed
+          # once and kept, so the link should outlive a busy fortnight.
+          retention-days: 30

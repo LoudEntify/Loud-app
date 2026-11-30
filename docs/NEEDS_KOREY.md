@@ -95,6 +95,8 @@ Protected-path changes under `docs/CLAUDE.md` §2 (money, identity, permissions/
   5. **The one that matters most: start a real show.** With the console live, is the picture and sound normal? Then, while still live, open Settings → Audio from the other phone or by backgrounding — the broadcast must keep the microphone. Does the show's audio carry on uninterrupted? If the show ever goes silent at this step, say so and stop: that is the failure this is guarding against, and it is worse than the bug it fixes.
   6. Leave the show. Back in Settings → Audio, does the meter start reading again within a second or two?
 
+- [ ] **Set up the app on your Mac (30 Nov).** One sitting, about 45 minutes, and after it you never reinstall the app to see a change. The steps are in `docs/DEV_BUILD.md`: install Android Studio and create the emulator, drag the development app onto it, then `cd native && npm run dev` and press `a`. Tell Claude Code when the app is open on the emulator, or what the Terminal said if it is not.
+
 ## Phase 4 (native apps) — every step that needs your Apple or Google account
 
 The app is in `native/` (Expo). Cloud builds happen on Expo's EAS service; nothing is built on your laptop.
