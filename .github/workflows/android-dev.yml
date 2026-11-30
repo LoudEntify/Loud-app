@@ -38,6 +38,19 @@ on:
       - 'native/package-lock.json'
       - 'native/app.json'
       - '.github/workflows/android-dev.yml'
+  # Pull requests that touch native code build it too. Partly so a
+  # debug-only compile error cannot merge unseen (android.yml proves the
+  # release build, which is a different Gradle variant), and partly
+  # because GitHub will not start a workflow by hand until its file is
+  # on the default branch, which this repository's `main` is not going
+  # to be for some time.
+  pull_request:
+    paths:
+      - 'native/modules/**'
+      - 'native/package.json'
+      - 'native/package-lock.json'
+      - 'native/app.json'
+      - '.github/workflows/android-dev.yml'
   workflow_dispatch:
 
 permissions:
