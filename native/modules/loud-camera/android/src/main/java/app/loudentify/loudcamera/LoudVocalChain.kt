@@ -50,7 +50,16 @@ import kotlin.math.pow
  * interface allows more for its own internal split-band processing and
  * we refuse rather than mangle it.
  */
-class LoudVocalChain : AudioProcessorInterface {
+class LoudVocalChain(
+  /**
+   * False for the copy that only feeds the artist's own monitor
+   * (LoudMonitor.kt). That copy runs on frames from the standalone
+   * capture, not on LiveKit's, so it must not claim the broadcast has
+   * the microphone: the claim is what tells the standalone capture to
+   * let go, and it would be switching itself off.
+   */
+  private val broadcast: Boolean = true,
+) : AudioProcessorInterface {
 
   // ── Coefficients, all set from JS ────────────────────────────
   //
@@ -227,7 +236,7 @@ class LoudVocalChain : AudioProcessorInterface {
     // from whether this chain is configured to do anything with the
     // audio. LoudInputMeter reads it to keep off the microphone while a
     // broadcast holds it (MicOwner).
-    MicOwner.stampBroadcastFrame()
+    if (broadcast) MicOwner.stampBroadcastFrame()
 
     val c = cfg
     if (!configured || numBands != 1) return

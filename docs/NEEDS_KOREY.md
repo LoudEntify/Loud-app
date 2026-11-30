@@ -340,11 +340,17 @@ Three things changed: the Kit Check microphone bar, backing track upload and cue
 - [ ] **Settings, Studio library, Backing tracks.** Tap **Upload a backing track**, choose the file from Downloads. The button counts up, then the track appears in the list.
 - [ ] Tap **Options** on the track, then **Wired in**. It says *Getting the track*, then a **Cued for your show** card appears at the top.
 - [ ] Tap **Play** on that card. You hear the track through the Mac. The bar moves and the time counts. **Pause**, **Back to start** and **Play again** after it ends all work. Under the buttons it says *In your ears only. Viewers hear it once you are live.*
+- [ ] **Settings, Audio, Hear yourself.** Put headphones on, plugged into the Mac, first. Switch **Hear yourself** on. The emulator cannot see the Mac's headphones, so it asks: tap **My earphones are in**. You hear your own voice. Switch **Effects** on and move a control, for example Space: the sound of your voice changes as you move it. Switch **Hear yourself** off and it stops.
+- [ ] Still on Settings, Audio, with a track cued: scroll to **Backing track** and tap **Play track**. With Hear yourself on you hear the track and your voice together.
+- [ ] **Kit Check.** Under the Microphone row there is the same **Hear yourself** switch, and the cued track with **Play track**. Both work the same way here.
 - [ ] **Settings, Audio, Headphone delay check.** Tap **Start the check**. You hear twelve clicks; answer each one out loud. It ends with a number or with a reason it could not measure.
 
 If any step does not do what it says, go to **Settings, Audio**, scroll to the **Sound readout** card, and send a screenshot of it. That card says which part is failing, so one screenshot is enough.
 
 **What the emulator cannot tell you, so do not judge it there**
+
+- How late your own voice sounds. On the emulator your voice comes back with a clear echo, because the sound goes from the Mac's microphone into the emulator and back out again. On a real phone with wired earphones the gap is much shorter. Judge on the emulator only that you hear yourself and that the controls change the sound.
+- Do not switch Hear yourself on with the Mac's speakers. The microphone hears the speakers and it howls. Headphones on the Mac first.
 
 - The delay number. The emulator adds a large, uneven delay of its own between the Mac's speakers and microphone, so the check may give a big number or say your answers were too far apart. Both are the emulator. What matters on the emulator is that the check runs, counts the clicks and ends with a sentence. The number is for the real phone with real earphones.
 - The track reaching viewers. That needs a live show, and it is part of the final sitting on real devices.
@@ -353,6 +359,8 @@ If any step does not do what it says, go to **Settings, Audio**, scroll to the *
 
 - [ ] With wired earphones: cue a track, go live, play it from the console's Track button. A second device watching the show hears your voice and the track together, in time.
 - [ ] With Bluetooth earphones: run the delay check first. Settings, Audio then shows the measured delay. Go live and play the track. The viewer still hears voice and track in time.
+- [ ] Wired earphones in, Settings, Audio, **Hear yourself** on: your voice is in your ears with only a short gap, short enough to sing against. Moving a control changes it as you move it. Pull the earphones out: it switches itself off.
+- [ ] The same in Kit Check, then go live: the switch goes off by itself and your voice in the show is clean, with no echo of the monitor on it.
 - [ ] Start a show without opening Settings, Audio first. The track still reaches the viewer. (It did not before 30 November.)
 
 ## Phase 5 (website) — things only you can do

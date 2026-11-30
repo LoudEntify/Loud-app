@@ -44,7 +44,7 @@
 // capture paths off each other — the broadcast always wins.
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import {
   Screen, Card, Row, ScreenHeader, Icon, Button, Toggle, ErrorPanel, LevelMeter,
   color, space, text, radius,
@@ -62,6 +62,8 @@ import { useHeadphoneDelay, saveHeadphoneDelay, clearHeadphoneDelay } from '../.
 import { describeStoredDelay } from '@loud/lib/audio/sync.js';
 import { describeAudioDiagnostics, diagnosticsText } from '@loud/lib/audio/diagnostics.js';
 import { audioDiagnostics } from '../../modules/loud-camera';
+import { HearYourself } from '../../src/HearYourself';
+import { CuedTrackBar } from '../../src/CuedTrackBar';
 
 /** The controls grouped the way the board groups them, by what they do to a voice. */
 const GROUPS = [
@@ -89,7 +91,12 @@ export default function AudioSettings() {
   // Live, while this screen is in front. The chain measures the input
   // whether or not effects are on, which is the state an artist checking
   // their microphone is usually in.
-  const meter = useAudioMeter(settings !== null);
+  // Only while this screen is the one in front. Screens here are pushed
+  // on top of each other and stay mounted underneath, so "while it is
+  // mounted" kept the microphone open, and now the monitor playing,
+  // behind whatever was opened next.
+  const focused = useIsFocused();
+  const meter = useAudioMeter(settings !== null && focused);
   // The headphone delay check. `rep` counts the clicks as they play,
   // which is the only thing that tells an artist it is listening.
   const [sync, setSync] = useState({ phase: 'idle', rep: 0, of: 0, described: null, error: null });
@@ -200,11 +207,33 @@ export default function AudioSettings() {
               Set here and saved, so the preset you tune at home is the one that
               goes to the venue. The same settings run in your browser.
             </Text>
-            <Toggle
-              value={settings.effectsOn}
-              onValueChange={(v) => save((s) => ({ ...s, effectsOn: v }))}
-              label={settings.effectsOn ? 'Effects on' : 'Effects off — your voice goes out as the microphone hears it'}
-            />
+            {/* The switch draws no words of its own (its label is for a
+                screen reader), so this one sat here as a bare switch
+                with nothing saying what it switched. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={text.rowTitle}>{settings.effectsOn ? 'Effects on' : 'Effects off'}</Text>
+                <Text style={[text.supporting, { fontSize: 15 }]}>
+                  {settings.effectsOn
+                    ? 'Your voice goes out with the settings below on it.'
+                    : 'Your voice goes out as the microphone hears it.'}
+                </Text>
+              </View>
+              <Toggle
+                value={settings.effectsOn}
+                onValueChange={(v) => save((s) => ({ ...s, effectsOn: v }))}
+                label={settings.effectsOn ? 'Effects on' : 'Effects off'}
+                testID="audio-effects-switch"
+              />
+            </View>
+
+            {/* Tuning by ear. Until 30 November every control on this
+                screen changed a sound nobody could hear: it could be
+                set, saved and taken to a venue, and the first person to
+                hear it was a viewer. With this on, each control below
+                is audible as it moves, because the monitor runs the
+                same chain a show does (LoudMonitor.kt). */}
+            <HearYourself meter={meter} />
             <Text style={text.supporting}>
               {isPreset(settings) ? 'Using the tested preset.' : 'Tuned by you.'}
             </Text>
@@ -339,8 +368,10 @@ export default function AudioSettings() {
           </Card>
 
           <Card style={{ gap: space.s }}>
-            <Text style={text.rowTitle}>Backing track balance</Text>
-            <Text style={text.supporting}>More track, or more voice.</Text>
+            <Text style={text.rowTitle}>Backing track</Text>
+            {/* Played here so a voice can be set against the track it
+                will be sung over, not against silence. */}
+            <CuedTrackBar emptyHint="Cue a track in Studio library and you can play it here while you set your voice." />
             <NotStored>
               The balance between your voice and the backing track is set on the
               console during the show. It cannot be set ahead of time yet.

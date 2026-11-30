@@ -137,15 +137,17 @@ export function Badge({ kind = 'live', children, style }) {
 }
 
 /** 52x32, 3px inset, 26px knob. Teal gradient when on. */
-export function Toggle({ value, onValueChange, label, disabled = false }) {
+export function Toggle({ value, onValueChange, label, disabled = false, dark = false, testID }) {
   return (
     <Pressable
+      testID={testID}
+      hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="switch"
       accessibilityState={{ checked: !!value, disabled }}
       accessibilityLabel={label}
       disabled={disabled}
       onPress={() => onValueChange?.(!value)}
-      style={{ width: 52, height: 32, borderRadius: 16, padding: 3, justifyContent: 'center', backgroundColor: value ? 'transparent' : 'rgba(1,22,39,0.18)', opacity: disabled ? 0.5 : 1, overflow: 'hidden' }}
+      style={{ width: 52, height: 32, borderRadius: 16, padding: 3, justifyContent: 'center', backgroundColor: value ? 'transparent' : dark ? 'rgba(253,255,252,0.24)' : 'rgba(1,22,39,0.18)', opacity: disabled ? 0.5 : 1, overflow: 'hidden' }}
     >
       {value ? (
         <LinearGradient

@@ -3,6 +3,8 @@ package app.loudentify.loudcamera
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -86,6 +88,44 @@ class LoudInputMeter {
 
   fun setCalibration(c: LoudSyncCalibration?) { calibration = c }
 
+  // ── The artist's own monitor ─────────────────────────────────
+  // When it is on, each frame is run through a vocal chain and written
+  // to the artist's earphones (LoudMonitor.kt has the reason).
+  //
+  // The chain is a second instance of LoudVocalChain, not a second
+  // implementation: the very code that processes a show processes this,
+  // with the same settings. It is a separate instance because a
+  // filter's history belongs to one stream, and the show's must not
+  // inherit a settings screen's.
+  //
+  // What it is NOT is a recording of the show. In a show the microphone
+  // reaches the chain through WebRTC's capture, which may apply the
+  // phone's own call processing first; here it arrives unprocessed. The
+  // chain and the settings are identical; the microphone feeding them
+  // can differ a little. A dress rehearsal is still the judge of how a
+  // show sounds (docs/CLAUDE.md §7).
+  @Volatile private var monitor: LoudMonitor? = null
+  @Volatile private var monitorChain: LoudVocalChain? = null
+  @Volatile private var routeNow: (() -> String)? = null
+
+  // The frame as LoudVocalChain wants it: 16-bit samples in a direct
+  // buffer, which is the shape LiveKit hands it in a show.
+  private val monitorBytes: ByteBuffer = ByteBuffer.allocateDirect(FRAME_SAMPLES * 2).order(ByteOrder.nativeOrder())
+  private val monitorShorts = monitorBytes.asShortBuffer()
+  private val monitorOut = ShortArray(FRAME_SAMPLES)
+
+  /**
+   * Attach or detach the monitor. `route` says where sound is leaving
+   * the phone right now, so a headset pulled out mid-song turns the
+   * monitor off rather than putting the artist's voice through the
+   * speaker and straight back into the microphone.
+   */
+  fun setMonitor(m: LoudMonitor?, chain: LoudVocalChain?, route: (() -> String)?) {
+    monitorChain = chain
+    routeNow = route
+    monitor = m
+  }
+
   fun isRunning(): Boolean = running
 
   /**
@@ -139,6 +179,8 @@ class LoudInputMeter {
 
   fun stop(): Map<String, Any?> {
     running = false
+    // The monitor lives exactly as long as the capture that feeds it.
+    monitor?.let { if (it.isOn()) it.stop("the microphone was closed") }
     val t = thread; thread = null
     try { t?.join(500) } catch (e: InterruptedException) { Thread.currentThread().interrupt() }
     val r = record; record = null
@@ -208,8 +250,39 @@ class LoudInputMeter {
       framesRead += 1
 
       val cal = calibration
-      if (cal != null && cal.isRunning()) cal.offer(floats, read)
+      val checking = cal != null && cal.isRunning()
+      if (cal != null && checking) cal.offer(floats, read)
+
+      val mon = monitor
+      if (mon != null && mon.isOn()) {
+        // Silent while a delay check runs: the artist is listening for
+        // clicks, and their own voice arriving a moment late on top of
+        // them is exactly what would spoil the answers.
+        if (!checking) {
+          val chain = monitorChain
+          if (chain != null && chain.isEnabled()) {
+            monitorShorts.clear()
+            monitorShorts.put(frame, 0, read)
+            chain.processAudio(1, read, monitorBytes)
+            monitorShorts.clear()
+            monitorShorts.get(monitorOut, 0, read)
+            mon.write(monitorOut, read)
+          } else {
+            // No settings have reached this phone yet: the voice as the
+            // microphone hears it, which is what effects-off sounds like.
+            mon.write(frame, read)
+          }
+        }
+        // Once a second: are the earphones it was started on still
+        // there? Asked this rarely because the answer comes from the
+        // system and is not free.
+        if (framesRead % 100L == 0L && mon.startedOnHeadphones()) {
+          val route = try { routeNow?.invoke() } catch (e: Throwable) { null }
+          if (route == "speaker") mon.stop("your earphones were unplugged")
+        }
+      }
     }
+    monitor?.let { if (it.isOn()) it.stop(stoppedBecause ?: "the microphone was closed") }
     running = false
     try { r.stop() } catch (e: Throwable) { /* closing */ }
   }

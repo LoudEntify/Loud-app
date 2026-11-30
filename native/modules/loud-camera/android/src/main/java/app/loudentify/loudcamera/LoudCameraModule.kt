@@ -42,6 +42,13 @@ class LoudCameraModule : Module() {
   // broadcasting. Only one of this and the chain may hold the microphone
   // at a time; MicOwner is that rule.
   private var inputMeter: LoudInputMeter? = null
+  // The artist's own voice in their earphones, outside a show
+  // (LoudMonitor.kt). `monitorChain` is the copy of the vocal chain that
+  // processes it, and `lastChainConfig` is what keeps that copy on the
+  // same settings as the one a show uses.
+  private var monitor: LoudMonitor? = null
+  private var monitorChain: LoudVocalChain? = null
+  private var lastChainConfig: LoudVocalChain.Config? = null
   private var controller: LoudCaptureController? = null
   private val main = Handler(Looper.getMainLooper())
   // Decoding a backing track is blocking and a five-minute song takes a
@@ -58,6 +65,47 @@ class LoudCameraModule : Module() {
         main.postDelayed(this, 500)
       }
     }
+  }
+
+  /**
+   * Turn the artist's monitor on or off. A method rather than a lambda
+   * so every refusal is a plain early return with its reason.
+   *
+   * The reasons are codes, not sentences: lib/audio/monitor.js has the
+   * sentences, so the phone and anything else that grows a monitor say
+   * the same thing.
+   */
+  private fun voiceMonitor(on: Boolean, earphonesConfirmed: Boolean): Map<String, Any?> {
+    val mon = monitor ?: LoudMonitor().also { monitor = it }
+    if (!on) {
+      mon.stop(null)
+      inputMeter?.setMonitor(null, null, null)
+      return mapOf("ok" to true, "on" to false)
+    }
+
+    // A show has the microphone, and the monitor is fed by the capture
+    // that a show takes it from.
+    if (MicOwner.broadcastHasMic()) return mapOf("ok" to false, "reason" to "live")
+    val meter = inputMeter
+    if (meter == null || !meter.isRunning()) return mapOf("ok" to false, "reason" to "closed")
+
+    val route = outputRoute(appContext.reactContext)
+    val headphones = route == "wired" || route == "bluetooth"
+    // Through the speaker the microphone hears the monitor, which is the
+    // howl everyone knows. Refused unless the artist says otherwise.
+    if (!headphones && !earphonesConfirmed) return mapOf("ok" to false, "reason" to "speaker", "route" to route)
+
+    val chain = monitorChain ?: LoudVocalChain(broadcast = false).also {
+      it.initializeAudioProcessing(LoudInputMeter.SAMPLE_RATE, 1)
+      monitorChain = it
+    }
+    lastChainConfig?.let { chain.setConfig(it) }
+
+    val started = mon.start(LoudInputMeter.SAMPLE_RATE, headphones)
+    if (started["ok"] != true) return mapOf("ok" to false, "reason" to "output", "error" to started["error"], "route" to route)
+
+    meter.setMonitor(mon, chain) { outputRoute(appContext.reactContext) }
+    return mapOf("ok" to true, "on" to true, "route" to route)
   }
 
   override fun definition() = ModuleDefinition {
@@ -189,7 +237,12 @@ class LoudCameraModule : Module() {
         // inside the config (processedGain / bypassGain, one of them
         // zero), so the loop runs whenever a config exists and the
         // meter can report the input level with effects off.
-        chain.setConfig(vocalChainConfig(config))
+        val next = vocalChainConfig(config)
+        chain.setConfig(next)
+        // The monitor's copy follows every change, which is what makes a
+        // control audible the moment it is moved.
+        lastChainConfig = next
+        monitorChain?.setConfig(next)
         promise.resolve(mapOf("ok" to true, "configured" to chain.isEnabled()))
       } catch (e: Throwable) {
         // A chain that will not start must never stop a show. The
@@ -395,6 +448,7 @@ class LoudCameraModule : Module() {
           "monitorError" to t.monitorError(),
         ),
         "calibration" to (syncCalibration?.state() ?: mapOf("running" to false)),
+        "monitor" to (monitor?.state() ?: mapOf("on" to false)),
       )
     }
 
@@ -413,7 +467,20 @@ class LoudCameraModule : Module() {
     }
 
     AsyncFunction("inputMeterState") { ->
-      inputMeter?.meter() ?: mapOf("running" to false, "peak" to 0f, "rms" to 0f, "source" to "none")
+      // The monitor's state rides along, so the screen that draws the
+      // switch learns it was turned off (earphones pulled out, a show
+      // starting) on the same read that moves its meter.
+      (inputMeter?.meter() ?: mapOf("running" to false, "peak" to 0f, "rms" to 0f, "source" to "none")) +
+        mapOf("monitor" to (monitor?.state() ?: mapOf("on" to false)))
+    }
+
+    // ── Hearing yourself ───────────────────────────────────────
+    // `earphonesConfirmed` is the artist saying their earphones are in
+    // when the phone cannot see any. The same rule, and for the same
+    // reason, as cueing a track (lib/audio/tracks.js): an emulator and a
+    // phone with an adapter it does not recognise both report "speaker".
+    AsyncFunction("setVoiceMonitor") { on: Boolean, earphonesConfirmed: Boolean ->
+      voiceMonitor(on, earphonesConfirmed)
     }
 
     // Orientation (docs/DECISIONS.md 2026-10-14): portrait | landscape,
