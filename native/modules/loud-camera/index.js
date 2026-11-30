@@ -8,6 +8,18 @@ let native = null;
 try { native = requireNativeModule('LoudCamera'); } catch { native = null; }
 
 export const available = Boolean(native);
+
+/**
+ * Does this build's native module have this function?
+ *
+ * `native ?` was the only guard for a long time, and it is not enough:
+ * the module exists on an iPhone with a fraction of these functions, and
+ * exists in an older installed build without the newer ones. Calling a
+ * function that is not there throws synchronously, which a screen sees
+ * as a crash rather than as "not available here".
+ */
+const has = (name) => Boolean(native) && typeof native[name] === 'function';
+const NOT_ON_THIS_PHONE = 'this is not available in the build on this phone';
 const missing = () => Promise.reject(new Error('LoudCamera native module is not in this build: use the EAS development build (docs/NEEDS_KOREY.md).'));
 
 /** B2 capability profile, raw (normalise with src/spike/survey.js). No camera is opened. */
@@ -97,7 +109,7 @@ export function addStateListener(fn) { return native ? native.addListener('onSta
  * own default anyway.
  */
 export function setVocalChain(config) {
-  return native ? native.setVocalChain(config) : Promise.resolve({ ok: false, error: 'no native module' });
+  return has('setVocalChain') ? native.setVocalChain(config) : Promise.resolve({ ok: false, error: NOT_ON_THIS_PHONE });
 }
 
 /**
@@ -113,7 +125,7 @@ export function setVocalChain(config) {
  * draw them.
  */
 export function vocalChainState() {
-  return native ? native.vocalChainState() : Promise.resolve({ installed: false, configured: false, capturing: false });
+  return has('vocalChainState') ? native.vocalChainState() : Promise.resolve({ installed: false, configured: false, capturing: false });
 }
 
 /**
@@ -137,15 +149,15 @@ export function vocalChainState() {
  * stoppedBecause }` from state, with peak cleared on read as above.
  */
 export function startInputMeter() {
-  return native ? native.startInputMeter() : Promise.resolve({ ok: false, reason: 'no native module' });
+  return has('startInputMeter') ? native.startInputMeter() : Promise.resolve({ ok: false, reason: NOT_ON_THIS_PHONE });
 }
 
 export function stopInputMeter() {
-  return native ? native.stopInputMeter() : Promise.resolve({ ok: true });
+  return has('stopInputMeter') ? native.stopInputMeter() : Promise.resolve({ ok: true });
 }
 
 export function inputMeterState() {
-  return native ? native.inputMeterState() : Promise.resolve({ running: false, peak: 0, rms: 0, source: 'none' });
+  return has('inputMeterState') ? native.inputMeterState() : Promise.resolve({ running: false, peak: 0, rms: 0, source: 'none' });
 }
 
 /**
@@ -160,16 +172,16 @@ export function inputMeterState() {
  * stop a show, and must never be mistaken for a measurement of zero.
  */
 export function startSyncCalibration(config) {
-  return native ? native.startSyncCalibration(config) : Promise.resolve({ ok: false, error: 'no native module' });
+  return has('startSyncCalibration') ? native.startSyncCalibration(config) : Promise.resolve({ ok: false, error: NOT_ON_THIS_PHONE });
 }
 
 /** { running, rep, repCount, results } — results is the per-rep offsets in ms, null where nothing was heard. */
 export function syncCalibrationState() {
-  return native ? native.syncCalibrationState() : Promise.resolve({ running: false, rep: -1, results: [] });
+  return has('syncCalibrationState') ? native.syncCalibrationState() : Promise.resolve({ running: false, rep: -1, results: [] });
 }
 
 export function cancelSyncCalibration() {
-  return native ? native.cancelSyncCalibration() : Promise.resolve({ ok: true });
+  return has('cancelSyncCalibration') ? native.cancelSyncCalibration() : Promise.resolve({ ok: true });
 }
 
 /**
@@ -182,20 +194,57 @@ export function cancelSyncCalibration() {
  * track a few percent fast, which nobody hears over four bars and which
  * puts every cue in the song out by the end of it.
  */
-export function loadBackingTrack(path) {
-  return native ? native.loadBackingTrack(path) : Promise.resolve({ ok: false, error: 'no native module' });
+export function loadBackingTrack(path, maxSeconds) {
+  return has('loadBackingTrack')
+    ? native.loadBackingTrack(path, Number(maxSeconds) || 0)
+    : Promise.resolve({ ok: false, error: NOT_ON_THIS_PHONE });
 }
 
-/** The ratio, the gain and whether it is playing — from nativeTrackConfig() in lib/audio/tracks.js. Optionally seeks. */
+/**
+ * The transport, both gains and the headphone delay — from
+ * nativeTrackConfig() in lib/audio/tracks.js. Optionally seeks, and a
+ * seek in the same message is applied before the transport.
+ *
+ * Playing a track now plays it to the ARTIST as well as mixing it into
+ * the broadcast. Before 30 November it did only the second, so pressing
+ * play was silent to the person performing.
+ */
 export function setBackingTrack(config) {
-  return native ? native.setBackingTrack(config) : Promise.resolve({ ok: false, error: 'no native module' });
+  return has('setBackingTrack') ? native.setBackingTrack(config) : Promise.resolve({ ok: false, error: NOT_ON_THIS_PHONE });
 }
 
-/** { loaded, positionSeconds, durationSeconds } — the playhead, for a transport readout. */
+/**
+ * { loaded, positionSeconds, durationSeconds, playing, ended,
+ *   reachingBroadcast, monitorError } — the playhead as the artist hears
+ * it, and separately whether viewers are getting it.
+ */
 export function backingTrackState() {
-  return native ? native.backingTrackState() : Promise.resolve({ loaded: false, positionSeconds: 0, durationSeconds: 0 });
+  return has('backingTrackState')
+    ? native.backingTrackState()
+    : Promise.resolve({ loaded: false, positionSeconds: 0, durationSeconds: 0 });
+}
+
+/**
+ * The SHA-256 of a file, computed natively in a 64 KB loop.
+ *
+ * Resolves `{ ok, sha256 }`, or `{ ok: false }` where the native side
+ * cannot do it (an iPhone today), so the caller can fall back to
+ * reading the file in JavaScript rather than failing.
+ */
+export function sha256OfFile(uri) {
+  return has('sha256OfFile') ? native.sha256OfFile(uri) : Promise.resolve({ ok: false, error: NOT_ON_THIS_PHONE });
+}
+
+/**
+ * Everything about sound on this phone in one read: the microphone
+ * permission, which capture is open and whether frames are arriving,
+ * the track, the delay check, where sound is leaving. For the
+ * diagnostics readout in Settings → Audio.
+ */
+export function audioDiagnostics() {
+  return has('audioDiagnostics') ? native.audioDiagnostics() : Promise.resolve({ available: false });
 }
 
 export function unloadBackingTrack() {
-  return native ? native.unloadBackingTrack() : Promise.resolve({ ok: true });
+  return has('unloadBackingTrack') ? native.unloadBackingTrack() : Promise.resolve({ ok: true });
 }

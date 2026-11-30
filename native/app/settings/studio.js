@@ -4,11 +4,18 @@
 // library (/api/set-lists), they have no other screen on the phone, and
 // leaving them out would make an artist's running orders unreachable.
 //
-// Listing and deleting are real on every tab. UPLOADING IS NOT, and the
-// board's "Upload B-roll" button is therefore not drawn: picking a file
-// needs a document picker this build does not carry, and a button that
-// opens nothing is the exact thing this rebuild exists to remove. The
-// line where it would have been says where uploading does work.
+// Listing and deleting are real on every tab. Uploading is real for
+// backing tracks and B-roll (src/upload.js: pick, hash, sign, send,
+// register, the website's own routes). Cue sheets and set lists are
+// still written on the website, and their tabs say so.
+//
+// A backing track is also CUED here: fetched, checked against the hash
+// its row carries, decoded on the phone, and then played from this
+// screen. Until 30 November the cue could not succeed (the row's hash
+// was never passed, so every track was refused as unverified) and a
+// track that did load could only be played from inside a live show, so
+// there was no way to hear one before going out with it. Both are fixed
+// below, at cueTrack and CuedTrack.
 //
 // B-roll has no list route. The clips are read straight from
 // `broll_clips` under row-level security, which is what the website does
@@ -30,6 +37,7 @@ import { supabase, useSession, AUTH_CONFIGURED } from '../../src/session';
 import { MAX_TOTAL_BYTES, megabytes } from '@loud/lib/mediaQuota.js';
 import { fetchTrack } from '../../src/trackLoader';
 import { useBackingTrack } from '../../src/backingTrack';
+import { describeTransport } from '@loud/lib/audio/tracks.js';
 
 const TABS = [
   { key: 'tracks', label: 'Backing tracks' },
@@ -57,6 +65,10 @@ export default function StudioLibrary() {
   const [cueing, setCueing] = useState(null);       // the track being prepared
   const [cueProgress, setCueProgress] = useState(0);
   const [cueError, setCueError] = useState(null);
+  // The name of what is cued, for the player below. The transport knows
+  // the id; the title is this screen's to remember.
+  const [cued, setCued] = useState(null);
+  const [uploadNote, setUploadNote] = useState(null);
   const phase = useLoadingPhase(lib === null && !failed);
 
   const load = useCallback(async () => {
@@ -97,12 +109,17 @@ export default function StudioLibrary() {
   // here would be a second answer that could disagree.
   async function startUpload(kind) {
     setUploadError(null);
+    setUploadNote(null);
     const file = await pickFile(kind).catch((e) => { setUploadError(String(e?.message || e)); return null; });
     if (!file) return;
     setUploading(true); setProgress(0);
     const r = await uploadFile({ kind, file, accessToken, onProgress: setProgress });
     setUploading(false); setProgress(0);
     if (!r.ok) { setUploadError(r.error); return; }
+    // The same file twice is not an error and not a second copy: the
+    // server recognises it by its fingerprint. Said, so a list that did
+    // not grow is not read as an upload that failed.
+    setUploadNote(r.alreadyHave ? 'That track is already in your library.' : kind === 'track' ? 'Uploaded. Tap Options on it to use it in your show.' : 'Uploaded.');
     await load();
   }
 
@@ -118,10 +135,19 @@ export default function StudioLibrary() {
   async function cueTrack(item, headphones) {
     setCueError(null);
     setCueProgress(0);
+    // `item` is what the options sheet holds: an id, a kind and a title.
+    // The hash is on the ROW. This used to read `item.sha256`, which was
+    // never there, so the identity check saw no hash and refused every
+    // track as unverified. The row is the one in the list on screen.
+    const row = (lib?.tracks || []).find((t) => t.id === item.id);
+    if (!row?.sha256) {
+      setCueError('This track has no fingerprint on record, so we cannot check the file is the right one. Delete it and upload it again.');
+      return;
+    }
     setCueing(item);
     const got = await fetchTrack({
-      id: item.id,
-      rowHash: item.sha256,
+      id: row.id,
+      rowHash: row.sha256,
       accessToken,
       onProgress: setCueProgress,
     });
@@ -129,16 +155,17 @@ export default function StudioLibrary() {
 
     const loaded = await backing.load({
       path: got.path,
-      trackId: item.id,
+      trackId: row.id,
       // Both hashes are the row's: fetchTrack has already proved the
       // file on disk matches it, and re-hashing here would read a 30MB
       // file a second time to learn the same thing.
-      rowHash: item.sha256,
-      fileHash: item.sha256,
+      rowHash: row.sha256,
+      fileHash: row.sha256,
       headphones,
     });
     setCueing(null);
-    if (!loaded.ok) { setCueError(backing.error || 'That track did not load.'); return; }
+    if (!loaded.ok) { setCueError(loaded.error || 'That track did not load.'); return; }
+    setCued({ id: row.id, title: row.title || row.original_filename || 'Untitled track' });
     setOptions(null);
   }
 
@@ -245,6 +272,9 @@ export default function StudioLibrary() {
               {uploadError ? (
                 <ErrorPanel title="That upload did not finish" body={uploadError} onRetry={() => setUploadError(null)} retryLabel="Dismiss" />
               ) : null}
+              {uploadNote && !uploading ? (
+                <Text style={text.supporting} accessibilityLiveRegion="polite" testID="studio-upload-note">{uploadNote}</Text>
+              ) : null}
             </View>
           ) : (
             <NotStored testID="studio-no-upload">
@@ -252,12 +282,21 @@ export default function StudioLibrary() {
             </NotStored>
           )}
 
+          {tab === 'tracks' && backing.transport.state !== 'empty' ? (
+            <CuedTrack
+              backing={backing}
+              title={cued?.id === backing.transport.trackId ? cued.title
+                : (lib?.tracks || []).find((t) => t.id === backing.transport.trackId)?.title || 'Your cued track'}
+              onUnload={() => { setCued(null); backing.unload(); }}
+            />
+          ) : null}
+
           {tab === 'tracks' ? (
             <ItemList
               rows={lib?.tracks}
               kind="tracks"
               emptyTitle="No backing tracks"
-              emptyBody="Tracks you upload on the website appear here, ready to pick before a show."
+              emptyBody="Upload one above, or on the website. It appears here, ready to use in a show."
               icon={<Icon.Note size={22} color={color.ink} />}
               describe={(t) => [t.title || t.original_filename || 'Untitled track', [msToClock(t.duration_ms), bytesLine(t.size_bytes)].filter(Boolean).join(' · ')]}
               busyId={busyId}
@@ -342,7 +381,7 @@ export default function StudioLibrary() {
               {cueError ? <Text style={text.supporting} testID="cue-error">{cueError}</Text> : null}
               {backing.transport.trackId === options.id ? (
                 <Text style={text.supporting} testID="cue-ready">
-                  Ready in your show. The console's Track button plays it.
+                  Ready. Play it from this screen to hear it, or from the console&apos;s Track button in your show.
                 </Text>
               ) : null}
             </>
@@ -352,6 +391,52 @@ export default function StudioLibrary() {
         </Sheet>
       ) : null}
     </Screen>
+  );
+}
+
+/**
+ * The cued track, with a transport.
+ *
+ * Here so a track can be HEARD before a show. It used to be playable
+ * only from the console's Track sheet, which needs a live show, so the
+ * first time an artist heard their track through this phone was in front
+ * of an audience.
+ *
+ * It plays in the artist's ears. It reaches viewers only while a show is
+ * live, because it is mixed into the microphone's path and that path
+ * only runs then. The line under the buttons says which is true right
+ * now, read back from the phone rather than assumed.
+ */
+function CuedTrack({ backing, title, onUnload }) {
+  const t = backing.transport;
+  const at = t.durationS > 0 ? Math.min(100, (t.positionS / t.durationS) * 100) : 0;
+  return (
+    <Card style={{ gap: space.sm }} testID="cued-track">
+      <Text style={text.sectionHeading}>Cued for your show</Text>
+      <Text style={text.rowTitle} numberOfLines={1}>{title}</Text>
+      <Text style={text.supporting} testID="cued-transport" accessibilityLiveRegion="polite">
+        {describeTransport(t)}
+      </Text>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: 'rgba(1,22,39,0.12)', overflow: 'hidden' }}>
+        <View style={{ width: `${at}%`, height: '100%', borderRadius: 4, backgroundColor: color.teal }} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <Button kind="main" style={{ flex: 1 }} onPress={backing.togglePlay} testID="cued-play">
+          {t.state === 'playing' ? 'Pause' : t.state === 'ended' ? 'Play again' : 'Play'}
+        </Button>
+        <Button kind="quiet" style={{ flex: 1 }} onPress={() => backing.seek(0)} testID="cued-restart">
+          Back to start
+        </Button>
+      </View>
+      {backing.error ? <Text style={text.supporting} testID="cued-error">{backing.error}</Text> : null}
+      <Text style={text.supporting} testID="cued-reach">
+        {backing.reach.onAir
+          ? 'Going out in your show now.'
+          : 'In your ears only. Viewers hear it once you are live.'}
+        {backing.delayMs > 0 ? ` Lined up to your ${Math.round(backing.delayMs)} ms headphone delay.` : ''}
+      </Text>
+      <Button kind="quiet" onPress={onUnload} testID="cued-unload">Take it off</Button>
+    </Card>
   );
 }
 

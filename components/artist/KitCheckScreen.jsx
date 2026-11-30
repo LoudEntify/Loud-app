@@ -19,7 +19,7 @@ import { Back, Check, Warn, Clock } from '../viewer/Icons';
 import { describeRig, rigSummary } from '../../lib/rig.js';
 import { isLivePairing } from '../../lib/pairingLiveness.js';
 import { cameraTiles, tileDetail, readyState } from '../../lib/kitCheck.js';
-import { describeLevel, micCheck } from '../../lib/audio/meter.js';
+import { describeLevel, micWatchStep, newMicWatch } from '../../lib/audio/meter.js';
 
 const HOLD_MS = Number(process.env.NEXT_PUBLIC_KITCHECK_HOLD_MS || 120000); // two minutes; tests shorten it
 const CROPS = [['conversation', 'Conversation'], ['performing', 'Performing'], ['corner', 'Corner']];
@@ -54,27 +54,22 @@ export default function KitCheckScreen({ showId = null }) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC && s.getAudioTracks().length) {
           const ctx = new AC(); const src = ctx.createMediaStreamSource(s); const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
-          const buf = new Float32Array(an.fftSize); let peak = 0; let samples = 0;
+          const buf = new Float32Array(an.fftSize); let watch = newMicWatch();
           const iv = setInterval(() => {
             an.getFloatTimeDomainData(buf);
             let sum = 0; let framePeak = 0;
             for (let i = 0; i < buf.length; i++) { sum += buf[i] * buf[i]; const m = Math.abs(buf[i]); if (m > framePeak) framePeak = m; }
             const rms = Math.sqrt(sum / buf.length);
-            peak = Math.max(peak, framePeak); samples += 1;
-            // The verdict comes from lib/audio/meter.js, which the phone's
-            // meter also reads. It used to be `peak > 0.02` here and
-            // nothing at all on the phone, which is how the same voice
-            // could pass in a browser and show no indicator in the app.
+            // The verdict is micWatchStep() in lib/audio/meter.js, which
+            // the phone's Kit Check also runs, so one voice cannot pass
+            // on a laptop and fail on a phone.
             //
-            // Judged on the PEAK rather than the running average, because
-            // an artist clips on their loudest syllable and an average
-            // that looks healthy hides it.
-            const verdict = describeLevel({ peak, rms });
-            // The row's status and wording are micCheck()'s, not this
-            // screen's: the phone's Kit Check asks the same question and
-            // used to answer it with a Confirm button, so one voice could
-            // pass here and be vouched for there. Both read this now.
-            setCheck('mic_signal', { ...micCheck({ level: verdict, samples }), level: rms });
+            // It used to be a peak kept for the life of the page, which
+            // only ever got louder: one cough marked the microphone "too
+            // loud" until the tab was closed. The watch remembers that it
+            // heard a voice and forgets that it was once too loud.
+            watch = micWatchStep(watch, { level: describeLevel({ peak: framePeak, rms }), nowMs: Date.now() });
+            setCheck('mic_signal', { status: watch.status, detail: watch.detail, level: rms });
           }, 500);
           s.__micInterval = iv;
         } else setCheck('mic_signal', { status: 'fix', detail: 'No microphone found' });

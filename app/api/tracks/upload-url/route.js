@@ -118,6 +118,17 @@ export async function POST(request) {
       .createSignedUploadUrl(path, { expiresIn: SIGNED_UPLOAD_TTL_SECONDS });
 
     if (signErr || !signed) {
+      // The bucket itself is missing. That is a setup fault on this
+      // environment and not something a different file would fix, so it
+      // says so, by name, instead of a storage error nobody can act on.
+      // (Staging had no `recordings` bucket until 20261130120000.)
+      if (/bucket not found/i.test(signErr?.message || '')) {
+        console.error(`[tracks/upload-url] storage bucket "${TRACK_BUCKET}" does not exist`);
+        return NextResponse.json(
+          { error: `Uploads are not set up on this server yet: the storage bucket "${TRACK_BUCKET}" is missing.` },
+          { status: 503 }
+        );
+      }
       console.error('[tracks/upload-url] signing failed:', signErr);
       return NextResponse.json({ error: `Could not start the upload — ${signErr?.message || 'no signed URL returned'}` }, { status: 500 });
     }

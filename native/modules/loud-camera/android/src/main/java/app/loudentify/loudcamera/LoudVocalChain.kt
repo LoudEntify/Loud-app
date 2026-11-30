@@ -308,10 +308,22 @@ class LoudVocalChain : AudioProcessorInterface {
     // ── The backing track joins here ───────────────────────────
     val track = backingTrack
     if (track != null && track.isLoaded()) {
-      if (trackBuffer.size < total) trackBuffer = FloatArray(total)
-      java.util.Arrays.fill(trackBuffer, 0, total, 0f)
-      if (track.mixInto(trackBuffer, total)) {
-        for (i in 0 until total) voiceOut[i] += trackBuffer[i]
+      // Mixed per FRAME, not per sample of the interleaved buffer, and
+      // at the rate this callback is really running at. It used to be
+      // handed `total` (frames times channels) and a ratio computed in
+      // JavaScript for an assumed 48 kHz, so a stereo capture would have
+      // played the track at double speed and a capture at any other
+      // rate at the wrong pitch. A phone captures mono at 48 kHz almost
+      // always, which is exactly the kind of "almost" that surfaces
+      // during a show.
+      if (trackBuffer.size < numFrames) trackBuffer = FloatArray(numFrames)
+      java.util.Arrays.fill(trackBuffer, 0, numFrames, 0f)
+      if (track.mixInto(trackBuffer, numFrames, rate)) {
+        if (channels == 1) {
+          for (i in 0 until total) voiceOut[i] += trackBuffer[i]
+        } else {
+          for (i in 0 until total) voiceOut[i] += trackBuffer[i / channels]
+        }
       }
     }
 

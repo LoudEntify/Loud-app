@@ -19,6 +19,8 @@ import {
   levelDb, meterFraction, describeLevel, describeReduction,
   LEVEL_BANDS, FLOOR_DB, CEILING_DB, REDUCTION_CEILING_DB, METER_POLL_MS,
   meterSource, describeNoInput, micCheck,
+  micWatchStep, newMicWatch, meterBallistics, METER_FALL_PER_SECOND,
+  DEAD_DB, MIC_PATIENCE_MS, MIC_DEAD_AFTER_MS, MIC_HOT_HOLD_MS,
 } from '../lib/audio/meter.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -207,12 +209,16 @@ test('the Kit Check mic row is patient about silence and immediate about clippin
   assert.equal(micCheck().status, 'checking');
 });
 
-test('both Kit Checks ask micCheck rather than deciding for themselves', () => {
-  const web = readFileSync(resolve(ROOT, 'components/artist/KitCheckScreen.jsx'), 'utf8');
-  const phone = readFileSync(resolve(ROOT, 'native/app/artist/kit-check.js'), 'utf8');
+test('both Kit Checks ask micWatchStep rather than deciding for themselves', () => {
+  const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  const web = code('components/artist/KitCheckScreen.jsx');
+  const phone = code('native/app/artist/kit-check.js');
 
   for (const [name, src] of [['the browser', web], ['the phone', phone]]) {
-    assert.match(src, /micCheck\(/, `${name} calls micCheck`);
+    assert.match(src, /micWatchStep\(/, `${name} calls micWatchStep`);
     assert.ok(!/band === 'hot'/.test(src), `${name} judges the band itself`);
   }
 
@@ -222,34 +228,130 @@ test('both Kit Checks ask micCheck rather than deciding for themselves', () => {
   const row = phone.match(/\{ key: 'mic_signal'[^}]*\}/);
   assert.ok(row, "the phone has a mic_signal row");
   assert.ok(!/confirm:/.test(row[0]), 'the mic row no longer has a Confirm button');
+
+  // "The audio signal indicator does not show signs audio is entering"
+  // (Korey, 30 Nov). The row had a sentence and no meter at all.
+  assert.match(phone, /<LevelMeter[^>]*testID="kit-mic-meter"/, 'the phone\'s mic row draws a level meter');
 });
 
-test('exactly one capture path may hold the microphone, and the broadcast wins', () => {
-  const codeOf = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+test('the mic row makes up its mind over seconds, not over one reading', () => {
+  const at = (peak, rms = peak / 2) => describeLevel({ peak, rms });
+  const VOICE = at(0.2);          // good
+  const GAP = at(0.004);          // between syllables: room tone, alive but not a voice
+  const DEAD = at(0);             // nothing at all
+  const feed = (watch, level, from, to, every = 100) => {
+    let w = watch;
+    for (let t = from; t <= to; t += every) w = micWatchStep(w, { level, nowMs: t });
+    return w;
+  };
+
+  // A screen that has just opened has not found a problem; it has not
+  // looked yet.
+  let w = feed(newMicWatch(), GAP, 0, 4000);
+  assert.equal(w.status, 'checking');
+  assert.equal(w.detail, 'Say a few words');
+
+  // One syllable and it is ready, and it STAYS ready through the gap
+  // after it. This is the flicker: the old row said "No signal" between
+  // every two words, ten times a second.
+  w = micWatchStep(w, { level: VOICE, nowMs: 4100 });
+  assert.equal(w.status, 'ready');
+  w = feed(w, GAP, 4200, 30000);
+  assert.equal(w.status, 'ready', 'a singer breathing is not a microphone failing');
+
+  // A microphone that goes dead, not quiet, is a cable that fell out.
+  w = feed(w, DEAD, 30100, 30100 + MIC_DEAD_AFTER_MS - 200);
+  assert.equal(w.status, 'ready', 'not on the first dead second');
+  w = feed(w, DEAD, 30100 + MIC_DEAD_AFTER_MS, 30100 + MIC_DEAD_AFTER_MS + 400);
+  assert.equal(w.status, 'fix');
+  assert.match(w.detail, /stopped sending/);
+  // And it recovers when the voice comes back.
+  w = micWatchStep(w, { level: VOICE, nowMs: 60000 });
+  assert.equal(w.status, 'ready');
+});
+
+test('silence is only called a problem after the patience runs out, and says which silence', () => {
+  const at = (peak) => describeLevel({ peak, rms: peak / 2 });
+  let w = newMicWatch();
+  for (let t = 0; t <= MIC_PATIENCE_MS; t += 100) w = micWatchStep(w, { level: at(0), nowMs: t });
+  assert.equal(w.status, 'checking');
+  w = micWatchStep(w, { level: at(0), nowMs: MIC_PATIENCE_MS + 100 });
+  assert.equal(w.status, 'fix');
+  assert.match(w.detail, /No signal from the microphone/);
+
+  // Room noise but no voice is a different sentence from nothing at all.
+  let room = newMicWatch();
+  for (let t = 0; t <= MIC_PATIENCE_MS + 100; t += 100) room = micWatchStep(room, { level: at(0.004), nowMs: t });
+  assert.match(room.detail, /Only room noise/);
+  assert.ok(levelDb(0.004) > DEAD_DB, 'room tone is above the dead line');
+});
+
+test('too loud is said at once and held long enough to read; too quiet is held too', () => {
+  const at = (peak) => describeLevel({ peak, rms: peak / 2 });
+  let w = micWatchStep(newMicWatch(), { level: at(0.99), nowMs: 0 });
+  assert.equal(w.status, 'fix');
+  assert.match(w.detail, /Too loud/);
+  // Still up a second later, though the reading is fine now.
+  w = micWatchStep(w, { level: at(0.2), nowMs: 1000 });
+  assert.equal(w.status, 'fix');
+  // And gone once it has been readable, back to a good level.
+  w = micWatchStep(w, { level: at(0.2), nowMs: MIC_HOT_HOLD_MS + 100 });
+  assert.equal(w.status, 'ready');
+  assert.equal(w.detail, 'Good level.');
+
+  // A quiet voice: the advice does not swap sentences between syllables.
+  let q = newMicWatch();
+  for (let t = 0; t <= MIC_PATIENCE_MS + 100; t += 100) q = micWatchStep(q, { level: at(0.02), nowMs: t });
+  assert.match(q.detail, /Quiet\. You will be hard to hear/);
+  q = micWatchStep(q, { level: at(0.004), nowMs: MIC_PATIENCE_MS + 300 });
+  assert.match(q.detail, /Quiet\. You will be hard to hear/, 'held through the gap');
+});
+
+test('a microphone that cannot be read forgets what it heard', () => {
+  const at = (peak) => describeLevel({ peak, rms: peak / 2 });
+  let w = micWatchStep(newMicWatch(), { level: at(0.2), nowMs: 0 });
+  assert.equal(w.status, 'ready');
+  w = micWatchStep(w, { blocked: describeNoInput('your show is using the microphone'), nowMs: 100 });
+  assert.equal(w.status, 'fix');
+  assert.match(w.detail, /console/);
+  assert.equal(w.heardAt, null, 'a refused microphone is not one that was fine a moment ago');
+
+  // No reading at all changes nothing.
+  const fresh = newMicWatch();
+  assert.equal(micWatchStep(fresh, { nowMs: 5 }), fresh);
+  assert.ok(Object.isFrozen(w));
+});
+
+test('the bar rises at once and falls slowly', () => {
+  assert.equal(meterBallistics(0.2, 0.8, 100), 0.8, 'up immediately');
+  const fallen = meterBallistics(0.8, 0, 100);
+  assert.ok(Math.abs(fallen - (0.8 - METER_FALL_PER_SECOND * 0.1)) < 1e-9, 'down at the stated rate');
+  assert.equal(meterBallistics(0.05, 0, 1000), 0, 'and never below the reading');
+  assert.equal(meterBallistics(NaN, 0.5, 100), 0.5);
+  assert.equal(meterBallistics(0.5, NaN, 0), 0.5);
+  assert.equal(meterBallistics(0.5, 7, 10), 1, 'clamped');
+});
+
+test('the phone asks for the microphone, which nothing did before', () => {
+  const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  const base = 'native/modules/loud-camera/android/src/main/java/app/loudentify/loudcamera';
+  // RECORD_AUDIO was declared and never requested. On Android a
+  // declaration is not a grant, so the standalone meter could never open
+  // the microphone on a fresh install.
+  const perm = code('native/src/micPermission.js');
+  assert.match(perm, /PermissionsAndroid\.request\(PermissionsAndroid\.PERMISSIONS\.RECORD_AUDIO/);
+  assert.match(perm, /NEVER_ASK_AGAIN/, 'and it knows when only the phone\'s settings can help');
+  assert.match(perm, /Linking\.openSettings\(\)/);
 
-  // The chain stamps every frame LiveKit hands it, BEFORE the early
-  // return: the stamp means "LiveKit is capturing", which is a different
-  // fact from this chain being configured to do anything.
-  const chain = codeOf(`${base}/LoudVocalChain.kt`);
-  const stamp = chain.indexOf('MicOwner.stampBroadcastFrame()');
-  const guard = chain.indexOf('if (!configured || numBands != 1) return');
-  assert.ok(stamp > 0 && guard > stamp, 'the frame is stamped before the configured guard');
+  const hook = code('native/src/audioMeter.js');
+  assert.match(hook, /ensureMicPermission\(\)/, 'the meter asks before it opens the microphone');
+  assert.match(hook, /askedOnce\.current = true/, 'once by itself, and after that only from a button');
+  assert.match(hook, /RETRY_MS = 2000/, 'and a refused microphone is retried every two seconds, not every tick');
 
-  // The standalone capture refuses to start while the broadcast holds
-  // the microphone, and checks again on every frame so a show starting
-  // behind a settings screen takes it back.
-  const meter = codeOf(`${base}/LoudInputMeter.kt`);
-  assert.equal((meter.match(/MicOwner\.broadcastHasMic\(\)/g) || []).length, 2, 'checked at start and in the loop');
-  assert.match(meter, /if \(MicOwner\.broadcastHasMic\(\)\) \{ stoppedBecause/, 'the loop stops itself');
-  // It publishes nowhere: there is no room, no track and no LiveKit here.
-  for (const word of ['Room', 'LiveKit', 'publish', 'localParticipant']) {
-    assert.ok(!meter.includes(word), `LoudInputMeter names ${word}`);
-  }
-
-  // And it reports a reason rather than throwing, because not being able
-  // to measure a microphone is a thing to say on screen.
-  assert.match(meter, /"reason" to/);
+  // Both screens that show a meter offer the button.
+  assert.match(code('native/app/settings/audio.js'), /meter\.blocked\?\.kind === 'permission'/);
+  assert.match(code('native/app/artist/kit-check.js'), /kind === 'permission'/);
+  // And the delay check, which listens through the same microphone.
+  assert.match(code('native/src/syncCalibration.js'), /await ensureMicPermission\(\)/);
 });

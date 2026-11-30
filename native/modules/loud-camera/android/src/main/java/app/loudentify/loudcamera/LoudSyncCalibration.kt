@@ -1,9 +1,7 @@
 package app.loudentify.loudcamera
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
@@ -39,6 +37,25 @@ import kotlin.math.sqrt
  * where vowels live than where the click lives — so two biquads answer
  * it for four multiply-accumulates per sample each. Their coefficients
  * come from bandpassCoefficients() in lib/audio/dsp.js.
+ *
+ * ── THE CLOCK, AND WHY IT CHANGED (30 Nov) ────────────────────
+ * This used to time a click as "play() was called, so click three is
+ * 1.5 seconds after that", and time the answer by counting captured
+ * frames since the run began. Two clocks, started at two moments,
+ * assumed to be the same moment. The measurement therefore included
+ * however long this phone takes to begin playing a sound — a different
+ * number on every phone and nothing to do with the earphones.
+ *
+ * It also measured something nothing used. The result was shown on a
+ * screen ("Corrected 86 ms of delay") and read by no code at all.
+ *
+ * Both are fixed by one decision: the clicks leave through LoudPlayout,
+ * the same class the backing track leaves through, and time is that
+ * playout's own playhead, followed by the same arithmetic the broadcast
+ * mix uses to follow the track (followStep, lib/audio/tracks.js). So an
+ * answer is timed as "the playhead was HERE when this frame arrived",
+ * which is exactly the question the mixer asks every 10 ms, and the
+ * number measured here is exactly the number to subtract there.
  */
 class LoudSyncCalibration {
 
@@ -60,6 +77,10 @@ class LoudSyncCalibration {
     val marginDb: Float = 14f,
     val minRms: Float = 0.02f,
     val floorAlpha: Float = 0.05f,
+    // How the clock follows the playout's stepped playhead: MIX_FOLLOW
+    // from lib/audio/tracks.js, the same two numbers the mixer is given.
+    val followResyncMs: Float = 80f,
+    val followLeak: Float = 0.0005f,
   )
 
   @Volatile private var cfg = Config()
@@ -81,13 +102,15 @@ class LoudSyncCalibration {
   private var lx1 = 0f; private var lx2 = 0f; private var ly1 = 0f; private var ly2 = 0f
   private var hx1 = 0f; private var hx2 = 0f; private var hy1 = 0f; private var hy2 = 0f
 
-  // The capture clock: frames seen since the run started, which is a
-  // better clock than System.nanoTime() here because it is the same one
-  // the audio itself is on. A dropped buffer shows up as a gap in the
-  // measurement rather than as a silently wrong offset.
-  @Volatile private var framesSeen = 0L
+  // The clock: the click playout's own playhead, in samples of the
+  // click buffer, followed the way the mixer follows the track.
+  private val playout = LoudPlayout()
+  private var clicks = ShortArray(0)
+  private var followEst = 0.0
+  private var followSynced = false
 
-  private var track: AudioTrack? = null
+  @Volatile private var startedAt = 0L
+  @Volatile private var failure: String? = null
 
   fun setConfig(next: Config) { cfg = next }
 
@@ -102,33 +125,43 @@ class LoudSyncCalibration {
     val c = cfg
     offsets = FloatArray(c.repCount) { Float.NaN }
     rep = -1
-    framesSeen = 0
     floorRms = c.minRms
+    followEst = 0.0
+    followSynced = false
+    failure = null
     resetDetector()
-    running = true
 
     return try {
-      track = buildTrack(c)
-      track?.play()
+      clicks = buildClicks(c)
+      val started = playout.start(clicks, clicks.size, c.sampleRate, 0L, 1f)
+      if (started["ok"] != true) {
+        // A calibration that will not start must never stop a show, and
+        // must never look like a measurement of zero.
+        return mapOf("ok" to false, "error" to (started["error"] ?: "the clicks could not be played"))
+      }
+      startedAt = System.currentTimeMillis()
+      running = true
       mapOf("ok" to true, "repCount" to c.repCount)
     } catch (e: Throwable) {
-      // A calibration that will not start must never stop a show, and
-      // must never look like a measurement of zero.
       running = false
+      playout.stop()
       mapOf("ok" to false, "error" to (e.message ?: e.toString()))
     }
   }
 
   fun cancel() {
     running = false
-    try { track?.pause(); track?.flush(); track?.release() } catch (_: Throwable) { }
-    track = null
+    playout.stop()
   }
 
   fun state(): Map<String, Any?> = mapOf(
     "running" to running,
     "rep" to rep,
     "repCount" to cfg.repCount,
+    // Why a run ended without measuring, when it did. A run that could
+    // not play its clicks is not the artist failing to answer them, and
+    // the screen should not say that it was.
+    "error" to failure,
   )
 
   /**
@@ -148,15 +181,14 @@ class LoudSyncCalibration {
   }
 
   /**
-   * The click train, written once into a static buffer and played.
+   * The click train, written once into a buffer and played from it.
    *
-   * Written rather than scheduled per click because AudioTrack gives no
-   * scheduler: the buffer IS the schedule, and a click's position in it
-   * is its time to the sample. That is what makes the measurement worth
-   * anything — a click played "about now" would put its own jitter into
-   * every reading.
+   * Written rather than scheduled per click because a click's position
+   * in the buffer IS its time, to the sample, on the playhead's clock.
+   * That is what makes the measurement worth anything: a click played
+   * "about now" would put its own jitter into every reading.
    */
-  private fun buildTrack(c: Config): AudioTrack {
+  private fun buildClicks(c: Config): ShortArray {
     val rate = c.sampleRate
     val totalMs = c.leadInMs + c.repCount * c.clickIntervalMs
     val total = ((totalMs / 1000f) * rate).toInt()
@@ -176,26 +208,7 @@ class LoudSyncCalibration {
         pcm[at] = (v * 32767f).toInt().toShort()
       }
     }
-
-    val t = AudioTrack.Builder()
-      .setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_MEDIA)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-          .build()
-      )
-      .setAudioFormat(
-        AudioFormat.Builder()
-          .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-          .setSampleRate(rate)
-          .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-          .build()
-      )
-      .setTransferMode(AudioTrack.MODE_STATIC)
-      .setBufferSizeInBytes(pcm.size * 2)
-      .build()
-    t.write(pcm, 0, pcm.size)
-    return t
+    return pcm
   }
 
   /**
@@ -210,9 +223,34 @@ class LoudSyncCalibration {
     if (!running) return
     val c = cfg
 
-    val startFrame = framesSeen
-    framesSeen += count
-    val frameMs = (startFrame.toDouble() / c.sampleRate) * 1000.0
+    // Where the click playout has got to as this frame arrives.
+    val head = playout.headSample()
+    if (head < 0) {
+      // Not playing. Either the buffer has run out, which is the end of
+      // the run, or the output never started, which is a failure to say
+      // out loud rather than twelve answers nobody heard.
+      if (!playout.hasFinished()) failure = playout.error() ?: "the clicks stopped playing"
+      finish()
+      return
+    }
+    if (head == 0.0 && System.currentTimeMillis() - startedAt > 1500L) {
+      failure = "the clicks are not reaching the audio output"
+      finish()
+      return
+    }
+
+    // followStep from lib/audio/tracks.js with a ratio of one (the
+    // clicks are generated at the rate the microphone is captured at)
+    // and no delay: the same estimate of a stepped playhead the mixer
+    // makes, so the two agree about what "now" is.
+    val resync = (c.followResyncMs / 1000f) * c.sampleRate
+    var est = followEst
+    if (!followSynced || abs(head - est) > resync) est = head
+    else if (head > est) est = head
+    followSynced = true
+    followEst = est + count * (1.0 - c.followLeak)
+
+    val frameMs = (est / c.sampleRate) * 1000.0
 
     // Which rep this frame belongs to, and how far into it we are.
     val sinceLeadIn = frameMs - c.leadInMs
@@ -263,8 +301,10 @@ class LoudSyncCalibration {
 
   private fun finish() {
     running = false
-    try { track?.pause(); track?.flush(); track?.release() } catch (_: Throwable) { }
-    track = null
+    // Not stopped here: this runs on the audio thread, inside the
+    // capture callback, and stopping a playout waits for its writer
+    // thread. Waiting on the audio thread is a gap in the broadcast.
+    Thread({ playout.stop() }, "loud-sync-stop").start()
   }
 
   private class Measured(val rms: Float, val low: Float, val high: Float)

@@ -20,6 +20,7 @@ import {
   setVolume, canDropCue, playheadMs, balanceGains, describeTransport,
   trackIdentityOk, describeIdentity, formatClock, formatCueTime,
   TRACK_DEFAULTS, NUDGE_STEPS_MS, TRANSPORT_STATES,
+  followStep, MIX_FOLLOW, MONITOR_GAIN, MAX_TRACK_SECONDS,
 } from '../lib/audio/tracks.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -262,25 +263,53 @@ test('the native mixer is handed the ratio and both gains, and computes neither'
   assert.equal(nativeTrackConfig({ fileRate: 44100, captureRate: 48000 }).playing, false);
 });
 
-test('the Kotlin mixer is handed the ratio and the gain, and works them out for nothing', () => {
+test('the phone plays the track to the artist and mixes it to viewers from that playout\'s own playhead', () => {
   const ROOT_KT = 'native/modules/loud-camera/android/src/main/java/app/loudentify/loudcamera';
   const codeOf = (p) => readFileSync(resolve(ROOT, p), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
 
   const track = codeOf(`${ROOT_KT}/LoudBackingTrack.kt`);
-  // The ratio arrives in the config and is used as given. A rate
-  // conversion computed natively would be a second definition of the
-  // one number that must not be wrong.
-  assert.match(track, /val ratio: Float = 1f/);
-  assert.match(track, /val ratio = c\.ratio\.toDouble\(\)/);
-  assert.ok(!/44100|48000\s*\/|\/\s*48000/.test(track.replace(/sourceRate = 44100/, '')), 'no rate arithmetic of its own');
+  const playout = codeOf(`${ROOT_KT}/LoudPlayout.kt`);
 
-  // Linear interpolation, and the playhead is fractional — an integer
-  // playhead would quantise the ratio back to 1 and the track would
-  // drift exactly as badly as a wrong ratio.
-  assert.match(track, /pcm\[idx\] \* \(1f - frac\) \+ pcm\[idx \+ 1\] \* frac/);
-  assert.match(track, /private var position = 0\.0/);
+  // Until 30 November the track was mixed into the broadcast and played
+  // to nobody: the artist could not hear what they were singing to, and
+  // outside a show nothing advanced at all. It is now played out, and
+  // that playout is the clock.
+  assert.match(track, /private val playout = LoudPlayout\(\)/);
+  assert.match(playout, /AudioTrack\.MODE_STREAM/);
+  assert.match(playout, /playbackHeadPosition/, 'the playhead is the audio system\'s own count of what has been played');
+  assert.match(track, /playout\.headSample\(\)/, 'and the mix reads it');
+
+  // The broadcast copy follows that playhead with followStep's
+  // arithmetic, and every number in it arrives in the config.
+  assert.match(track, /val resync = \(c\.resyncMs \/ 1000f\) \* rate/);
+  assert.match(track, /if \(!followSynced \|\| abs\(head - est\) > resync\) est = head/);
+  assert.match(track, /else if \(head > est\) est = head/);
+  assert.match(track, /val step = ratio \* \(1\.0 - c\.leak\)/);
+  assert.match(track, /var pos = est - \(c\.delayMs \/ 1000\.0\) \* rate/, 'one headphone delay behind what the artist hears');
+
+  // The ratio is the two rates as they actually are: the decoder's
+  // output rate over the rate of the frames being captured. The number
+  // JavaScript sends is the fallback for a callback that cannot say.
+  assert.match(track, /val ratio = if \(captureRate > 0\) rate\.toDouble\(\) \/ captureRate else c\.ratio\.toDouble\(\)/);
+
+  // Linear interpolation, on a fractional position.
+  assert.match(track, /p\[idx\] \* \(1f - frac\) \+ p\[idx \+ 1\] \* frac/);
+
+  // A whole song is held as 16-bit samples, not floats: half the memory.
+  assert.match(track, /ShortArray/);
+  assert.ok(!/FloatArray\(.*frames|var pcm: FloatArray/.test(track));
+
+  // A track that played to its end can be played again. `finished` was
+  // left set by a stop, so a finished track reported its end for ever.
+  const stop = playout.slice(playout.indexOf('private fun stopLocked'));
+  assert.match(stop.slice(0, stop.indexOf('private fun feed')), /finished = false/);
+  // And an output that fails stops being "running", with its position kept.
+  assert.match(playout, /failedAt = headSample\(\)\.toLong\(\)/);
+
+  // The broadcast finishes the song's last moment after the monitor has.
+  assert.match(track, /if \(followSynced && \(tailOpen \|\| playout\.hasFinished\(\)\)\) head = followEst/);
 
   // Decoding never happens on the audio thread, and the decoder's own
   // output rate wins over the container's.
@@ -288,6 +317,8 @@ test('the Kotlin mixer is handed the ratio and the gain, and works them out for 
   const mod = codeOf(`${ROOT_KT}/LoudCameraModule.kt`);
   assert.match(mod, /io\.execute \{/, 'the decode runs on its own thread');
   assert.match(mod, /newSingleThreadExecutor/);
+  // A track cued before the chain exists is attached when it is made.
+  assert.match(mod, /backingTrack\?\.let \{ t -> if \(t\.isLoaded\(\)\) it\.setBackingTrack\(t\) \}/);
 
   // The track joins the signal AFTER the vocal chain's crossfade: a
   // mastered recording does not want a vocal compressor over it, and
@@ -296,6 +327,95 @@ test('the Kotlin mixer is handed the ratio and the gain, and works them out for 
   const crossfade = chain.indexOf('processedGain + trimmed');
   const mix = chain.indexOf('track.mixInto');
   assert.ok(crossfade > 0 && mix > crossfade, 'the track is mixed after the crossfade, not through the chain');
+});
+
+test('the broadcast mix follows a playhead that only moves in steps, and stays within a few milliseconds of it', () => {
+  // Android reports the playhead in jumps of a buffer at a time and
+  // never ahead of the truth. A mix that simply read it would repeat
+  // and skip audio at every jump. followStep free-runs at the nominal
+  // rate, is pushed up to the playhead when the playhead is ahead, and
+  // leaks very slightly so that it is always the one being pushed.
+  const rate = 44100;
+  const capture = 48000;
+  const ratio = rate / capture;
+  const frame = 480;                       // 10 ms of captured audio
+
+  const run = ({ stepSamples, ppm = 0, seconds = 20, seekAt = null }) => {
+    let state = null;
+    let truth = 0;                         // what the monitor has really played
+    let worst = 0; let sum = 0; let n = 0;
+    const perFrame = frame * ratio * (1 + ppm / 1e6);
+    for (let f = 0; f < seconds * 100; f += 1) {
+      if (seekAt != null && f === seekAt) truth += rate * 30;
+      const head = Math.floor(truth / stepSamples) * stepSamples;   // stepped, never ahead
+      const out = followStep(state, { head, ratio, count: frame, rate });
+      state = out;
+      if (f > 100 && !(seekAt != null && f >= seekAt && f < seekAt + 5)) {
+        const err = Math.abs(out.start - truth) / rate * 1000;
+        worst = Math.max(worst, err); sum += err; n += 1;
+      }
+      truth += perFrame;
+    }
+    return { worst, mean: sum / n };
+  };
+
+  for (const stepSamples of [441, 882, 1764, 3528]) {      // 10, 20, 40, 80 ms steps
+    for (const ppm of [-200, 0, 200]) {
+      const r = run({ stepSamples, ppm });
+      const stepMs = (stepSamples / rate) * 1000;
+      // Never further out than one step of the playhead itself plus a
+      // little: the follower cannot know more than it is told.
+      assert.ok(r.worst <= stepMs + 3, `step ${stepMs.toFixed(0)} ms, ${ppm} ppm: worst ${r.worst.toFixed(2)} ms`);
+    }
+  }
+  // A seek is followed at once rather than chased.
+  const seek = run({ stepSamples: 882, seekAt: 600 });
+  assert.ok(seek.worst <= 23, `after a seek: worst ${seek.worst.toFixed(2)} ms`);
+});
+
+test('the follower starts on the playhead, resyncs on a jump, and is silent with no playhead', () => {
+  const first = followStep(null, { head: 1000, ratio: 1, count: 480, rate: 48000 });
+  assert.equal(first.start, 1000);
+  assert.equal(first.synced, true);
+  assert.ok(first.est > 1000 && first.est < 1480, 'it advances by slightly less than it consumed: the leak');
+
+  // Behind the estimate by less than the resync distance: left alone.
+  const held = followStep(first, { head: 1000, ratio: 1, count: 480, rate: 48000 });
+  assert.equal(held.start, first.est);
+  // Ahead of the estimate: pushed up to it.
+  const pushed = followStep(first, { head: 2000, ratio: 1, count: 480, rate: 48000 });
+  assert.equal(pushed.start, 2000);
+  // Far behind (a seek backwards): a hard resync, not a slow drift down.
+  const back = followStep({ ...first, est: 500000 }, { head: 100, ratio: 1, count: 480, rate: 48000 });
+  assert.equal(back.start, 100);
+
+  // The headphone delay is taken off where the mix reads from.
+  const delayed = followStep(null, { head: 48000, delaySamples: 4800, ratio: 1, count: 480, rate: 48000 });
+  assert.equal(delayed.start, 43200);
+
+  // No playhead: nothing is playing, and the next start is a fresh lock.
+  const none = followStep(first, { head: -1, ratio: 1, count: 480, rate: 48000 });
+  assert.deepEqual([none.playing, none.synced, none.step], [false, false, 0]);
+
+  assert.equal(MIX_FOLLOW.resyncMs, 80);
+  assert.ok(MIX_FOLLOW.leak > 0 && MIX_FOLLOW.leak < 0.002, 'a leak small enough not to be heard as pitch');
+  assert.ok(Object.isFrozen(MIX_FOLLOW));
+});
+
+test('the mixer is told the headphone delay and the follower numbers, and a bad delay is no delay', () => {
+  const playing = { ...loaded(200), state: 'playing' };
+  const c = nativeTrackConfig({ transport: playing, fileRate: 44100, captureRate: 48000, delayMs: 86 });
+  assert.equal(c.delayMs, 86);
+  assert.equal(c.resyncMs, MIX_FOLLOW.resyncMs);
+  assert.equal(c.leak, MIX_FOLLOW.leak);
+  assert.equal(c.monitorGain, MONITOR_GAIN);
+  assert.equal(c.playing, true);
+
+  for (const bad of [undefined, null, NaN, -5, 'abc']) {
+    assert.equal(nativeTrackConfig({ transport: playing, fileRate: 44100, captureRate: 48000, delayMs: bad }).delayMs, 0);
+  }
+  // Twelve minutes is the longest track a phone is asked to hold.
+  assert.equal(MAX_TRACK_SECONDS, 720);
 });
 
 test('the phone orchestration holds no rules of its own', () => {
@@ -396,28 +516,38 @@ test('the hook is a view of the host rather than an owner of the transport', () 
   assert.ok(!/useRef/.test(hook), 'nor the file rate in a ref that dies with the screen');
 });
 
-test('the loader verifies the bytes it fetched, and refuses rather than plays', () => {
-  const loader = readFileSync(resolve(ROOT, 'native/src/trackLoader.js'), 'utf8');
+test('the studio cues a track with the hash from its row, and can play it before a show', () => {
+  const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  const studio = code('native/app/settings/studio.js');
 
-  // The identity check is the point of this module, not a flourish: a
-  // cue sheet is a list of times against one recording.
-  assert.match(loader, /trackIdentityOk\(\{ rowHash, fileHash/);
-  assert.match(loader, /describeIdentity\(ident\)/, 'and a refusal carries its sentence');
+  // The options sheet holds { id, kind, title }. The cue used to read
+  // `item.sha256` from it, which was never there, so the identity check
+  // saw no hash and refused every track. (The fetch itself, and what it
+  // does with a wrong or missing hash, runs in tests/track-fetch.test.mjs.)
+  const cue = studio.slice(studio.indexOf('async function cueTrack'), studio.indexOf('async function remove'));
+  assert.match(cue, /const row = \(lib\?\.tracks \|\| \[\]\)\.find\(\(t\) => t\.id === item\.id\)/);
+  assert.match(cue, /rowHash: row\.sha256/);
+  assert.ok(!/item\.sha256/.test(cue), 'the hash is never read from the sheet\'s item');
+  // A failed load shows the reason load() returned, not the hook's
+  // state from the render before.
+  assert.match(cue, /setCueError\(loaded\.error \|\|/);
+  assert.ok(!/setCueError\(backing\.error/.test(cue));
 
-  // A cached file is re-verified rather than trusted, so a half-written
-  // file from an interrupted download is never played as the track.
-  assert.match(loader, /if \(existing\?\.exists\)/);
-  assert.match(loader, /sha256OfFile\(path\)/, 'the cached file is hashed too');
+  // A cued track can be heard here, without a live show.
+  assert.match(studio, /<CuedTrack/);
+  assert.match(studio, /testID="cued-play"/);
+  assert.match(studio, /backing\.reach\.onAir/, 'and it says whether viewers can hear it, read from the phone');
 
-  // Downloaded to a .part and moved only once whole, which is what makes
-  // the cache trustworthy in the first place.
-  assert.match(loader, /\$\{path\}\.part/);
-  assert.match(loader, /moveAsync\(\{ from: partial, to: path \}\)/);
-
-  // Every failure path deletes the partial file. A failed cue must not
-  // leave something behind that the next cue mistakes for the track.
-  const deletes = loader.match(/deleteAsync\(partial/g) || [];
-  assert.ok(deletes.length >= 2, 'the partial is cleaned up on refusal and on error');
+  const hook = code('native/src/backingTrack.js');
+  assert.match(hook, /return \{ ok: false, error: why \}/, 'load hands its refusal back');
+  assert.match(hook, /loadBackingTrack\(path, MAX_TRACK_SECONDS\)/);
+  assert.match(hook, /nativeTrackConfig\(\{ transport, fileRate, captureRate, delayMs \}\)/, 'the measured delay goes to the mixer');
+  // Play on a finished track sends the phone back to the top first.
+  assert.match(hook, /now\?\.state === 'ended'/);
+  assert.match(hook, /seekSeconds: 0/);
 });
 
 test('the studio asks about headphones rather than guessing, and only for tracks', () => {

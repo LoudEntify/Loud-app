@@ -28,6 +28,7 @@
 // in one app is two WebRTC worlds that disagree about the same track.
 import { Room, RoomEvent, Track, LocalVideoTrack } from 'livekit-client';
 import * as LoudCamera from '../modules/loud-camera';
+import { applyVocalChain } from './vocalChain';
 import { normaliseProfile } from '@loud/lib/camera/survey.js';
 import { facingCapability, describeFacing, mirrorRule, FACINGS } from '@loud/lib/camera/facing.js';
 import { resolveFrameRate, frameRateWarnings, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
@@ -54,7 +55,7 @@ export async function readProfile() {
  * 'frameRate', 'published', 'state', 'warning', 'error', 'link'.
  */
 export class CameraSession {
-  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, onEvent }) {
+  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, onEvent }) {
     this.token = token; this.url = url; this.roomName = room;
     this.facing = FACINGS.includes(facing) ? facing : 'back';
     this.frameRateWanted = Number.isFinite(Number(frameRate)) && Number(frameRate) > 0 ? Number(frameRate) : FRAME_RATE_DEFAULT;
@@ -63,6 +64,9 @@ export class CameraSession {
     // room noise and echo to a mix that already has the performer in
     // it. The phone the artist performs to turns it on.
     this.withAudio = Boolean(withAudio);
+    // The artist's saved vocal chain, or null for "whatever is already
+    // set, else the preset". Only read when withAudio is on.
+    this.audioSettings = audioSettings && typeof audioSettings === 'object' ? audioSettings : null;
     this.onEvent = onEvent || (() => {});
     this.mirror = mirrorRule(this.facing, this.flip);
     this.room = null; this.track = null; this.publication = null; this.stream = null; this.profile = null; this.capability = null;
@@ -124,6 +128,30 @@ export class CameraSession {
     // no sound is a bad show; a show with neither is no show, and the
     // degrade order (ARCHITECTURE §1) puts the stream above its parts.
     if (this.withAudio) {
+      // The vocal chain goes in HERE, before the microphone opens.
+      //
+      // Until 30 November it was installed in exactly one place, the
+      // Settings → Audio screen. An artist who had not opened that
+      // screen since launching the app went out with no chain at all:
+      // none of their saved sound, no level for the console's meter, and
+      // no backing track in the broadcast, because the track is mixed
+      // inside the chain. Whether a show had its backing track depended
+      // on which screens had been visited first.
+      //
+      // Saved settings when we have them. Without them, a chain that is
+      // already configured is left exactly as it is (the artist set it
+      // in Settings a minute ago and the read failed just now), and only
+      // a phone with nothing gets the preset. A chain that will not
+      // install never stops the microphone: the artist goes out dry.
+      try {
+        const have = this.audioSettings ? null : await LoudCamera.vocalChainState().catch(() => null);
+        if (this.audioSettings || !have?.configured) {
+          const r = await applyVocalChain(this.audioSettings);
+          if (r?.ok === false) this.onEvent('warning', `Your sound settings were not applied: ${r.error || 'the audio chain would not start'}`);
+        }
+      } catch (e) {
+        this.onEvent('warning', `Your sound settings were not applied: ${String(e?.message || e)}`);
+      }
       try {
         await this.room.localParticipant.setMicrophoneEnabled(true);
         this.onEvent('audio', { on: true });
