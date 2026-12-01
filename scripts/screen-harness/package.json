@@ -5,7 +5,8 @@
   "description": "Draws native screens in a browser against a pretend phone, walks them and checks nothing overlaps. Not part of CI.",
   "scripts": {
     "build": "node build.mjs",
-    "walk": "node build.mjs && node run.mjs"
+    "walk": "node build.mjs && node run.mjs",
+    "liveroom": "node liveroom/run.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.0",

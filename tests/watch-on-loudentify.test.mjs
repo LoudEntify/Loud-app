@@ -343,3 +343,11 @@ test('a viewer\'s phone is set up for listening to music, not for a call, and pu
   assert.match(phone, /soundPutBack\(\);/);
   assert.match(phone, /AndroidAudioTypePresets\.communication/);
 });
+
+test('the website does not trust a flag about sound: it tries, looks, and offers one touch', () => {
+  const web = read('lib/player/liveRoom.js');
+  assert.match(web, /if \(el\.paused\) ok = false;/, 'an element the browser paused is not counted as playing');
+  assert.match(web, /el\.muted = true; el\.play\?\.\(\)\.catch/, 'refused sound leaves the show running silently');
+  assert.match(web, /firstTouch = \(\) => \{ wantSound\(\); \};/, 'and any touch turns it on');
+  assert.match(web, /unmute\(\) \{ soundOn = true; wantSound\(\); \}/);
+});
