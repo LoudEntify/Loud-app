@@ -11,6 +11,7 @@ import {
   camfeedIdentity,
   hashDeviceSecret,
   isLivePairing,
+  isPresentPairing,
   mintCameraToken,
   newDeviceSecret,
   pairingCapabilities,
@@ -230,12 +231,32 @@ async function createInvite({ admin, caps, body, userId, raw = false }) {
     // by how many codes one artist has ever minted — a few dozen at
     // worst — and isLivePairing is one readable definition of "live"
     // instead of a filter expression split across a query string.
+    // ── ONE UNUSED CODE PER CAMERA ──────────────────────────────
+    // A new code for a camera replaces any code this artist made for
+    // that same camera and nobody used. Every opening of Add camera
+    // makes a code, so without this the unused ones pile up. The newest
+    // is the one on their screen; an older one for the same camera is a
+    // QR nobody is looking at any more. Codes for OTHER cameras are left
+    // alone: the website can show a code for each camera at once, and
+    // an artist may walk round the phones scanning them in turn.
+    await admin
+      .from('camfeed_pairings')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('created_by', userId)
+      .eq('role', role)
+      .eq('slot', slot)
+      .is('used_at', null)
+      .is('revoked_at', null);
+
     const { data: existing } = await admin
       .from('camfeed_pairings')
       .select('id, role, used_at, expires_at, last_seen_at, revoked_at')
       .eq('created_by', userId)
       .is('revoked_at', null);
-    const liveCount = (existing || []).filter((p) => isLivePairing(p)).length;
+    // Cameras that are THERE (lib/pairingLiveness.js isPresentPairing):
+    // the same thing kit check shows, so the artist is never told to
+    // remove a camera they cannot see.
+    const liveCount = (existing || []).filter((p) => isPresentPairing(p)).length;
     if (liveCount >= MAX_LIVE_PAIRINGS) {
       const err = { error: `You already have ${MAX_LIVE_PAIRINGS} cameras paired. Remove one first.`, status: 409 };
       return raw ? err : NextResponse.json({ error: err.error }, { status: err.status });
@@ -252,7 +273,7 @@ async function createInvite({ admin, caps, body, userId, raw = false }) {
     // Refused at minting rather than at redemption, because a code
     // already in somebody's hand is the wrong place to discover it.
     if (EXCLUSIVE_ROLES.includes(role)) {
-      const held = (existing || []).find((p) => p.role === role && isLivePairing(p));
+      const held = (existing || []).find((p) => p.role === role && isPresentPairing(p));
       if (held) {
         const what = role === 'director' ? 'a control panel' : 'a main camera';
         const err = { error: `You already have ${what}. Remove it first, or pair this one as another angle.`, status: 409 };
@@ -353,8 +374,10 @@ async function migrateToShow({ admin, caps, body, userId }) {
         // The pairing code is long dead by now (single-use), but push the
         // window out anyway so a phone that reconnects late in a long
         // show is never refused for an expiry that stopped meaning
-        // anything the moment it was redeemed.
-        expires_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
+        // anything the moment it was redeemed. ONLY for a code that was
+        // redeemed: pushing it out for one nobody used brought a dead
+        // code back to life for six hours (1 December).
+        ...(p.used_at ? { expires_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString() } : {}),
         ...(body.show_id ? { show_id: body.show_id } : {}),
       })
       .eq('id', p.id)

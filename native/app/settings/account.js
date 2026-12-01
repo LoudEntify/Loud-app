@@ -172,7 +172,7 @@ export default function AccountSettings() {
     if (!r.ok) { setError(r.data?.error || 'We could not close your account. Nothing has been changed.'); return; }
     setSheet(null);
     // Login is disabled by the route, so there is nothing to stay on.
-    if (AUTH_CONFIGURED) await supabase().auth.signOut().catch(() => { /* already gone */ });
+    if (AUTH_CONFIGURED) await supabase().auth.signOut({ scope: 'local' }).catch(() => { /* already gone */ });
     router.replace('/login');
   }
 

@@ -27,7 +27,13 @@ export default function Menu() {
   }, [accessToken]);
 
   async function logOut() {
-    await supabase().auth.signOut();
+    // THIS device only. Left to its default, signing out ends the
+    // account's sign-in on every device at once: on 1 December Korey
+    // logged out on a second phone twenty minutes into a show and the
+    // phone running the show was signed out with it. It could no longer
+    // reach the console or end the show. "Log out of every device" is
+    // its own button, in Settings, Account.
+    await supabase().auth.signOut({ scope: 'local' });
     router.replace('/discover');
   }
 
