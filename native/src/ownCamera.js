@@ -133,6 +133,10 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
       // stand does not: its microphone would add room noise and echo to
       // a mix that already has the performer in it.
       withAudio: true,
+      // The main device draws every camera in the show, and hears the
+      // other artist in a Versus show. Never its own side of the stage.
+      see: true,
+      hear: 'others',
       onEvent: (kind, payload) => {
         if (kind === 'published') { setTrack(payload?.trackSid || true); setPhase(OWN_CAMERA_LIVE); }
         if (kind === 'state') setStatus(cam.status());

@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../../src/nav';
 import QRCode from 'react-native-qrcode-svg';
 import {
   Screen, Card, Button, Chip, ErrorPanel, Skeleton, ScreenHeader, Icon,
@@ -90,7 +91,7 @@ export default function PairCamera() {
 
   return (
     <Screen>
-      <ScreenHeader title="Add a camera" onBack={() => router.push('/settings/devices')} style={{ paddingTop: 56 }} />
+      <ScreenHeader title="Add a camera" onBack={() => goBack('/settings/devices')} style={{ paddingTop: 56 }} />
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, gap: space.l }}>
         <Card style={{ gap: space.sm }}>
           <Text style={text.rowTitle}>Where is this camera?</Text>

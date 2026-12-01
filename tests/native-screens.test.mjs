@@ -337,9 +337,14 @@ test('an artist can answer their own audience', () => {
   // reply: somebody asks a question in front of an audience and the
   // person it is addressed to has no field to type into.
   const src = readFileSync(resolve(ROOT, 'native/app/artist/console/[id].js'), 'utf8');
-  assert.match(src, /<TextInput/, 'there is somewhere to type');
+  // Since 1 December the field and the send button are the shared chat
+  // box (native/src/chat/ChatBox.js), the same one the viewer has.
+  assert.match(src, /<ChatBox/, 'there is somewhere to type');
   assert.match(src, /'\/api\/viewer\/comments', \{ method: 'POST'/, 'and it posts through the same route a viewer uses');
-  assert.match(src, /console-comment-send/, 'with a Send the thumb can reach');
+  assert.match(src, /onSend=\{sendComment\}/, 'with a send the thumb can reach');
+  const box = readFileSync(resolve(ROOT, 'native/src/chat/ChatBox.js'), 'utf8');
+  assert.match(box, /<TextInput/);
+  assert.match(box, /testID="chat-send"/);
 });
 
 test('a message on the live screen covers what it sits on', () => {

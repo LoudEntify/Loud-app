@@ -30,11 +30,13 @@ import { View } from 'react-native';
 import { CameraView } from 'expo-camera';
 import { BlurView } from 'expo-blur';
 import { MediaTile } from '../ui';
-import { REHEARSAL_READY, REHEARSAL_FAILED } from '../rehearsalRoom';
+import { REHEARSAL_FAILED } from '../rehearsalRoom';
 import { available as capturerAvailable } from '../../modules/loud-camera';
 
 let VideoTrack = null;
 try { VideoTrack = require('@livekit/react-native').VideoTrack; } catch { /* Expo Go: no native LiveKit */ }
+let RTCView = null;
+try { RTCView = require('@livekit/react-native-webrtc').RTCView; } catch { /* Expo Go: no native WebRTC */ }
 
 const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 
@@ -51,18 +53,27 @@ const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
  */
 export function ownPictureKind({ rehearsal, permitted, capturer = true }) {
   if (!permitted) return 'blocked';
-  if (rehearsal?.phase === REHEARSAL_READY && ownPublication(rehearsal)) return 'live';
+  // The camera has a picture. It does not have to be in the room yet.
+  if (rehearsal?.preview?.mediaStream) return 'live';
   if (!capturer || rehearsal?.phase === REHEARSAL_FAILED) return 'preview';
   return 'starting';
 }
 
-function ownPublication(rehearsal) {
-  const s = rehearsal?.session;
-  if (!s?.room?.localParticipant) return null;
-  const pub = s.publication || s.room.localParticipant.getTrackPublication?.('camera');
-  // LiveKit's VideoTrack reads publication.track without checking it
-  // (the spike's 14 Oct crash), so nothing is offered until both exist.
-  return pub?.track ? pub : null;
+/**
+ * This device's own picture, drawn straight from its camera track.
+ *
+ * It is the same call LiveKit's own VideoTrack makes (an RTCView on the
+ * track's media stream), without waiting for the track to be published:
+ * the artist sees themselves as soon as the camera opens. `overlay` for
+ * a small picture drawn over the big one.
+ */
+export function OwnFeed({ track, style, overlay = false, mirror = false, waiting = 'Starting your camera' }) {
+  let url = null;
+  try { url = track?.mediaStream?.toURL?.() || null; } catch { url = null; }
+  if (RTCView && url) {
+    return <RTCView streamURL={url} style={[{ flex: 1 }, style]} objectFit="cover" mirror={mirror} zOrder={overlay ? 1 : 0} />;
+  }
+  return <MediaTile label={waiting} style={[{ flex: 1 }, style]} />;
 }
 
 /** One camera from the room, or a tile that says it is waiting. `overlay` for a small picture drawn over the big one. */
@@ -93,21 +104,15 @@ export function RoomFeed({ camera, style, overlay = false, mirror = false, waiti
  */
 export function KitCanvas({ rehearsal, permitted, remote = null, facing = 'back', sharp = false }) {
   const kind = ownPictureKind({ rehearsal, permitted, capturer: capturerAvailable });
-  const pub = ownPublication(rehearsal);
 
   let picture;
   if (remote) {
     picture = <RoomFeed camera={remote} />;
   } else if (kind === 'live') {
-    picture = (
-      <RoomFeed
-        camera={{ participant: rehearsal.session.room.localParticipant, publication: pub }}
-        // A person expects to see themselves as in a mirror
-        // (lib/camera/facing.js mirrorRule). This is the self-view only;
-        // which way round viewers get it is the Flip button's business.
-        mirror={facing === 'front'}
-      />
-    );
+    // A person expects to see themselves as in a mirror
+    // (lib/camera/facing.js mirrorRule). This is the self-view only;
+    // which way round viewers get it is the Flip button's business.
+    picture = <OwnFeed track={rehearsal.preview} mirror={facing === 'front'} />;
   } else if (kind === 'starting') {
     picture = <MediaTile label="Starting your camera" style={{ flex: 1 }} />;
   } else if (kind === 'preview') {

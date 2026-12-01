@@ -28,6 +28,8 @@ import { supabase, useSession } from '../../src/session';
 import { GATED_ACTIONS } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
 import { SUPPORT_AMOUNTS, SUPPORT_MESSAGE_MAX } from '@loud/lib/support.js';
+import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
+import { ChatBox, EmojiText } from '../../src/chat/ChatBox';
 
 const POLL_SHOW_MS = 5000;
 const POLL_CHAT_MS = 3000;
@@ -86,8 +88,8 @@ export default function Show() {
     const poll = async () => {
       const r = await api(`/api/viewer/comments?show=${id}&after=${lastComment.current}`);
       if (r.ok && r.data.comments?.length) {
-        lastComment.current = Math.max(lastComment.current, ...r.data.comments.map((c) => c.id));
-        setComments((c) => [...c, ...r.data.comments].slice(-100));
+        lastComment.current = newestCommentId(lastComment.current, r.data.comments);
+        setComments((c) => mergeComments(c, r.data.comments, 100));
       }
     };
     poll();
@@ -210,12 +212,12 @@ export default function Show() {
 
         {/* The open vote */}
         {prompt ? (
-          <View style={{ marginHorizontal: space.m, marginTop: space.sm, minHeight: 56, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, borderRadius: radius.card, backgroundColor: 'rgba(1,22,39,0.82)', flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <View style={{ flex: 1 }}>
+          <View style={{ marginHorizontal: space.m, marginTop: space.sm, minHeight: 56, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, borderRadius: radius.card, backgroundColor: 'rgba(1,22,39,0.82)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}>
               <Text style={{ fontFamily: face.bold, fontSize: 12, fontWeight: '700', letterSpacing: 1, color: color.teal }}>VOTE OPEN</Text>
               <Text style={[textOnDark.rowTitle, { fontSize: 16 }]} numberOfLines={2}>{prompt.body}</Text>
             </View>
-            {(prompt.options || []).slice(0, 2).map((o, i) => (
+            {(prompt.options || []).slice(0, 4).map((o, i) => (
               <Button
                 key={i}
                 kind={myVote === i ? 'main' : 'quietDark'}
@@ -236,37 +238,37 @@ export default function Show() {
           {comments.slice(-30).map((c) => (
             <Text key={c.id} style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain }}>
               <Text style={{ fontFamily: face.bold, fontWeight: '700', color: color.orange }}>{c.author} </Text>
-              {c.body}
+              <EmojiText>{c.body}</EmojiText>
             </Text>
           ))}
         </ScrollView>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, paddingBottom: 24 }}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={live ? 'Say something' : 'Say hello'}
-            placeholderTextColor={surface.placeholderOnDark}
-            accessibilityLabel="Write a comment"
-            onFocus={() => gate('comment', () => {})}
-            style={{ flex: 1, height: 48, borderRadius: 24, paddingHorizontal: 16, backgroundColor: 'rgba(253,255,252,0.16)', color: color.porcelain, fontFamily: face.regular, fontSize: 17 }}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            onPress={() => gate('comment', async () => {
-              const body = draft.trim();
-              if (!body) return;
-              setDraft('');
-              const r = await api('/api/viewer/comments', { method: 'POST', accessToken, body: { showId: id, body, playbackPositionMs: await positionMs() } });
-              if (r.ok) setComments((c) => [...c, r.data.comment]);
-              else say('That did not send');
-            })}
-            style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: color.teal }}
-          >
-            <Icon.Send size={22} color={color.ink} />
-          </Pressable>
-        </View>
+        {/* The chat box: smiley, words, paper plane (src/chat/ChatBox.js). */}
+        <ChatBox
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={live ? 'Say something' : 'Say hello'}
+          onFocus={() => gate('comment', () => {})}
+          bottomInset={16}
+          onSend={() => gate('comment', async () => {
+            const body = draft.trim();
+            if (!body) return;
+            setDraft('');
+            const r = await api('/api/viewer/comments', { method: 'POST', accessToken, body: { showId: id, body, playbackPositionMs: await positionMs() } });
+            // Once each (lib/chatMerge.js): shown now, and the next
+            // ask for newer messages starts after it.
+            if (r.ok && r.data?.comment) {
+              lastComment.current = newestCommentId(lastComment.current, r.data.comment);
+              setComments((c) => mergeComments(c, r.data.comment, 100));
+            } else say(r.data?.error || 'That did not send');
+          })}
+          onReact={(emoji) => gate('comment', async () => {
+            // A reaction is stamped with where the viewer is in the show,
+            // not the wall clock (docs/CLAUDE.md section 5).
+            const r = await api('/api/reactions', { method: 'POST', accessToken, body: { reactions: [{ show_id: id, emoji, offset_ms: await positionMs(), room_name: show.room_name }] } });
+            say(r.ok ? `${emoji} sent` : 'That reaction did not send');
+          })}
+        />
       </KeyboardAvoidingView>
 
       {sheet === 'support' ? (

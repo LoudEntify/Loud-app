@@ -386,6 +386,21 @@ export default function KitCheck() {
   const earphones = backing.headphones || earphonesSaid;
   const setHeadphones = backing.setHeadphones;
   const onEarphones = useCallback((kind) => { setEarphonesSaid(kind); setHeadphones(kind); }, [setHeadphones]);
+  // The track stops when the artist leaves its step, by any road: Next,
+  // Previous, the sync screen, another screen opened on top, or closing
+  // kit check. Korey, 1 Dec: "when I leave the backing track page from
+  // kit check the playing audio should stop playing." It is left cued,
+  // so coming back and pressing Play carries on.
+  const onTrackStep = view === 'steps' && step.key === 'track' && focused;
+  const playing = useRef({ state: 'empty', toggle: null });
+  playing.current = { state: backing.transport.state, toggle: backing.togglePlay };
+  const wasOnTrackStep = useRef(false);
+  useEffect(() => {
+    if (wasOnTrackStep.current && !onTrackStep && playing.current.state === 'playing') playing.current.toggle();
+    wasOnTrackStep.current = onTrackStep;
+  }, [onTrackStep]);
+  useEffect(() => () => { if (playing.current.state === 'playing') playing.current.toggle?.(); }, []);
+
   const measuredDelay = useHeadphoneDelay();
   const delayMs = measuredDelay ? Math.round(usableDelayMs(measuredDelay)) : null;
 
@@ -632,7 +647,7 @@ export default function KitCheck() {
             prefs={prefs}
             zoom={zoomShown}
             limits={limits}
-            controls={picture === 'live' ? 'full' : 'lens'}
+            controls={picture === 'live' && rehearsal.limits ? 'full' : 'lens'}
             viewersSee={viewersSeeLine(prefs.facing, prefs.flip)}
             onFacing={onFacing}
             onFlip={onFlip}
@@ -648,6 +663,7 @@ export default function KitCheck() {
           <StepCameras
             state={states.cameras}
             tiles={tiles.map((t) => (t.own ? { ...t, mirror: prefs.facing === 'front' } : t))}
+            ownTrack={rehearsal.preview}
             showingKey={showing?.key || 'own'}
             onShow={setShowingKey}
             onAdd={() => setView('add')}

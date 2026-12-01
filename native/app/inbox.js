@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../src/nav';
 import {
   Screen, MediaTile, Button, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
   color, space, surface, text, face, useLoadingPhase,
@@ -177,7 +178,7 @@ export default function Inbox() {
                 body="It may be the connection. Try again."
                 onRetry={load}
                 backLabel="Back to Discover"
-                onBack={() => router.push('/discover')}
+                onBack={() => goBack('/discover')}
               />
             ) : null}
 

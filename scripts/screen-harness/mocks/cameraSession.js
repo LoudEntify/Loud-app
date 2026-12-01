@@ -6,6 +6,9 @@ const mkPart = (identity) => { const pub = mkPub(identity); return { identity, v
 export class CameraSession {
   constructor(o) { Object.assign(this, o); this.shot = { zoom: 1, cx: 0.5, cy: 0.5 }; this.turned = Boolean(o.turned); (P().calls || []).push(['CameraSession', { facing: o.facing, flip: o.flip, zoom: o.zoom, turned: o.turned, room: o.room, orientation: o.orientation }]); }
   async start() {
+    // The camera has a picture before it is in the room.
+    this.track = { mediaStream: { toURL: () => 'camfeed-a-wide-me' } };
+    this.onEvent?.('preview', { track: this.track });
     await new Promise((r) => setTimeout(r, P().camDelay ?? 150));
     const local = mkPart('camfeed-a-wide-me');
     const remotes = new Map((P().remotes || []).map((id) => [id, mkPart(id)]));
@@ -13,7 +16,6 @@ export class CameraSession {
     this.room = { name: 'rehearsal', localParticipant: local, remoteParticipants: remotes, on: (e, f) => { (handlers[e] = handlers[e] || []).push(f); }, off: () => {}, _emit: (e) => (handlers[e] || []).forEach((f) => f()) };
     globalThis.__room = this.room;
     this.publication = local.getTrackPublication();
-    this.track = {};
     if (this.zoom > 1) await this.setZoom(this.zoom);
     this.onEvent?.('published', {});
   }

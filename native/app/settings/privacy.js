@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Screen, Card, Field, Button, Sheet, Row, ScreenHeader, ErrorPanel, Icon,
@@ -101,7 +102,7 @@ export default function PrivacySettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Privacy and safety" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Privacy and safety" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           {error ? <ErrorPanel title="That did not work" body={error} onRetry={read} /> : null}

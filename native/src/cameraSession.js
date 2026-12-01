@@ -34,8 +34,10 @@ import { facingCapability, describeFacing, mirrorRule, FACINGS } from '@loud/lib
 import { resolveFrameRate, frameRateWarnings, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
 import { orientationPlan, normaliseOrientation, physicalOrientation, orientationMismatch } from '@loud/lib/camera/orientation.js';
 import { capsFor, zoomPlan, chooseZoomMode, SHOT_HOME } from '@loud/lib/camera/zoomPlan.js';
+import { wantsTrack } from '@loud/lib/roomSubscriptions.js';
 
 const APP_VERSION = '0.1.0';
+
 
 /** The profile for this phone, normalised (the same shape the spike reports). */
 export async function readProfile() {
@@ -56,7 +58,7 @@ export async function readProfile() {
  * 'frameRate', 'published', 'state', 'warning', 'error', 'link'.
  */
 export class CameraSession {
-  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, zoom = 1, turned = false, onEvent }) {
+  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, zoom = 1, turned = false, see = false, hear = 'nobody', onEvent }) {
     this.token = token; this.url = url; this.roomName = room;
     this.facing = FACINGS.includes(facing) ? facing : 'back';
     this.frameRateWanted = Number.isFinite(Number(frameRate)) && Number(frameRate) > 0 ? Number(frameRate) : FRAME_RATE_DEFAULT;
@@ -65,6 +67,9 @@ export class CameraSession {
     // room noise and echo to a mix that already has the performer in
     // it. The phone the artist performs to turns it on.
     this.withAudio = Boolean(withAudio);
+    // What to take from the room (see `wants`). Nothing, unless asked.
+    this.see = Boolean(see);
+    this.hear = hear === 'others' ? 'others' : 'nobody';
     // The artist's saved vocal chain, or null for "whatever is already
     // set, else the preset". Only read when withAudio is on.
     this.audioSettings = audioSettings && typeof audioSettings === 'object' ? audioSettings : null;
@@ -106,8 +111,22 @@ export class CameraSession {
     this.room = new Room();
     this.room.on(RoomEvent.ConnectionStateChanged, (s) => this.onEvent('link', { state: String(s) }));
     this.room.on(RoomEvent.Disconnected, (r) => this.onEvent('link', { state: 'disconnected', detail: r != null ? String(r) : null }));
-    await this.room.connect(this.url, this.token);
-    this.onEvent('link', { state: 'connected', room: this.room.name ?? this.roomName, identity: this.room.localParticipant?.identity ?? null });
+    // Nothing is taken from the room unless this session asks for it
+    // (see `wants`, below). The old default took everything, sound
+    // included.
+    this.room.on(RoomEvent.TrackPublished, (pub, participant) => this.subscribeTo(pub, participant));
+
+    // ── THE CAMERA AND THE ROOM START TOGETHER ──────────────────
+    // They used to start one after the other: join the room, and only
+    // then open the camera. Korey, 1 Dec, on a real device: "some delay
+    // in camera connecting at kit check." The artist does not need the
+    // room to see their own picture, so the camera opens while the room
+    // is being joined, and the screen is given the picture the moment
+    // there is one ('preview'), a second or so before it is going out.
+    const joining = this.room.connect(this.url, this.token, { autoSubscribe: false });
+    // Waited on below. Marked handled here so a room that fails while
+    // the camera is still opening is not reported as an unhandled error.
+    joining.catch(() => {});
 
     const { stream, info } = await LoudCamera.start({
       facing: this.facing, width: 1080, height: 1920,
@@ -117,13 +136,19 @@ export class CameraSession {
     this.stream = stream;
     const mediaTrack = stream.getVideoTracks()[0];
     const track = new LocalVideoTrack(mediaTrack, undefined, true);
+    this.track = track;
+    this.onEvent('preview', { track });
+
+    await joining;
+    this.onEvent('link', { state: 'connected', room: this.room.name ?? this.roomName, identity: this.room.localParticipant?.identity ?? null });
+    // Whoever was in the room before this device arrived.
+    this.room.remoteParticipants?.forEach?.((p) => p.trackPublications?.forEach?.((pub) => this.subscribeTo(pub, p)));
+
     const pub = await this.room.localParticipant.publishTrack(track, {
       source: Track.Source.Camera, simulcast: false,
       videoEncoding: { maxBitrate: fr.fps > 30 ? 4_500_000 : 3_000_000, maxFramerate: fr.fps },
     });
-    // Only now is there a publication for the screen to render (the spike's
-    // 14 Oct crash: a preview mounted before the publication existed).
-    this.track = track; this.publication = pub;
+    this.publication = pub;
     this.onEvent('published', { trackSid: pub.trackSid, facing: this.facing, flip: this.mirror.flipBroadcast, sent: info?.sent ?? null, room: this.room.name ?? this.roomName, identity: this.room.localParticipant?.identity ?? null });
 
     // ── SOUND ──────────────────────────────────────────────────
@@ -138,6 +163,11 @@ export class CameraSession {
     // no sound is a bad show; a show with neither is no show, and the
     // degrade order (ARCHITECTURE §1) puts the stream above its parts.
     if (this.withAudio) {
+      // "Hear yourself" is for setting a sound up, not for a show. The
+      // phone already turns it off when a show takes the microphone;
+      // this asks as well, so a monitor left on in kit check can never
+      // be what an artist hears once they are live.
+      try { await LoudCamera.setVoiceMonitor(false, false); } catch { /* an older app has no monitor to turn off */ }
       // The vocal chain goes in HERE, before the microphone opens.
       //
       // Until 30 November it was installed in exactly one place, the
@@ -268,10 +298,29 @@ export class CameraSession {
     };
   }
 
+  /** What this device takes from the room: lib/roomSubscriptions.js has the rule and the reason. */
+  wants(pub, participant) {
+    return wantsTrack({
+      kind: String(pub?.kind ?? ''),
+      myIdentity: this.room?.localParticipant?.identity,
+      theirIdentity: participant?.identity,
+      see: this.see,
+      hear: this.hear,
+    });
+  }
+
+  subscribeTo(pub, participant) {
+    try { pub?.setSubscribed?.(this.wants(pub, participant)); } catch { /* a track that has gone is nothing to take */ }
+  }
+
   async stop() {
     try { this.stateSub?.remove?.(); } catch { /* closing */ }
     try { if (this.withAudio) await this.room?.localParticipant?.setMicrophoneEnabled(false); } catch { /* closing */ }
-    try { if (this.track) { await this.room?.localParticipant?.unpublishTrack(this.track); this.track.stop(); } } catch { /* closing */ }
+    // Each on its own: the track may never have been published (the room
+    // failed while the camera was open), and it must still be stopped or
+    // the camera stays held.
+    try { if (this.track && this.publication) await this.room?.localParticipant?.unpublishTrack(this.track); } catch { /* closing */ }
+    try { this.track?.stop?.(); } catch { /* closing */ }
     try { await LoudCamera.stop(); } catch { /* closing */ }
     try { await this.room?.disconnect(); } catch { /* closing */ }
     this.room = null; this.track = null; this.publication = null; this.stream = null;

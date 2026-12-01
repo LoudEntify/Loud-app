@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Button, Row, Section, ScreenHeader, Empty, ErrorPanel, Skeleton, Icon,
   color, space, text, useLoadingPhase,
@@ -65,7 +66,7 @@ export default function DevicesSettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.xxl }}>
-        <ScreenHeader title="Devices" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Devices" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.xxl }}>
           {failed || (!rig && phase === 'slow') ? (
@@ -74,7 +75,7 @@ export default function DevicesSettings() {
               body="It may be the connection. Try again."
               onRetry={load}
               backLabel="Back to Settings"
-              onBack={() => router.push('/settings')}
+              onBack={() => goBack('/settings')}
             />
           ) : null}
 

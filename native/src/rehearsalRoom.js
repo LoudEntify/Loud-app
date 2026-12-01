@@ -62,6 +62,10 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
   wanted.current.turned = turned;
   const [zoomNow, setZoomNow] = useState(null);
   const [limits, setLimits] = useState(null);
+  // This device's own picture, from the moment the camera has one. That
+  // is a second or so before it is in the room, and the screen does not
+  // wait for the room to show it.
+  const [preview, setPreview] = useState(null);
 
   // One thing at a time. Opening and closing a camera are both slow, and
   // changing lens is a close followed by an open. Run side by side, a
@@ -81,7 +85,7 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
     const s = session.current;
     session.current = null;
     setPhase(REHEARSAL_IDLE);
-    setZoomNow(null); setLimits(null);
+    setZoomNow(null); setLimits(null); setPreview(null);
     return inTurn(async () => { if (s) await s.stop().catch(() => {}); });
   }, [inTurn]);
 
@@ -119,14 +123,20 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
           // room with the artist's own speakers is a feedback loop, and
           // nothing here is being recorded.
           withAudio: false,
-          onEvent: (kind) => { if (kind === 'published' || kind === 'state') setTick((n) => n + 1); },
+          // The main device draws the other cameras, so it takes their
+          // pictures. It takes no sound from anyone.
+          see: true,
+          onEvent: (kind, payload) => {
+            if (kind === 'preview' && mine === run.current) setPreview(payload?.track || null);
+            if (kind === 'published' || kind === 'state') setTick((n) => n + 1);
+          },
         });
 
         try {
           await cam.start();
         } catch (e) {
           await cam.stop().catch(() => {});
-          if (mine === run.current) { setPhase(REHEARSAL_FAILED); setError(String(e?.message || e)); }
+          if (mine === run.current) { setPreview(null); setPhase(REHEARSAL_FAILED); setError(String(e?.message || e)); }
           return;
         }
         // Stopped while it was opening: close what was just opened,
@@ -183,5 +193,5 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
     return () => sub.remove();
   }, [enabled, start, stop]);
 
-  return { phase, error, degraded, room: session.current?.room || null, session: session.current, start, stop, zoomNow, limits };
+  return { phase, error, degraded, room: session.current?.room || null, session: session.current, start, stop, zoomNow, limits, preview };
 }

@@ -415,6 +415,20 @@ This is the part I can check least without devices, because it is two devices ta
 - [ ] On the second phone tap **Stop being a camera**, then **Stop**. It returns to the join screen. Open the app again: it opens normally.
 - [ ] With three cameras (this phone and two others), **Add camera** says three is the limit.
 
+## After your first device test (1 Dec, evening build)
+
+This build needs installing again: something changed underneath the screens (the camera).
+
+- [ ] **Launch.** One welcome screen, the gradient one.
+- [ ] **Kit check step 1.** Your picture appears sooner than before. Front camera, then Back camera: the picture keeps moving after each swap. *This is the one I could only reason about, not see. If it still freezes, tell me which swap.*
+- [ ] **Step 2.** One tile, This phone, showing your picture, and Add camera. No idle tile. After adding a camera, both tiles show moving pictures.
+- [ ] **Add camera, scanned with the second phone's own camera app.** It offers **Open in the Loudentify app**. With the app installed it opens and joins by itself.
+- [ ] **Step 4.** Play the track, then Next: it stops. Come back: it is still cued.
+- [ ] **From kit check, Change my sound settings, then back.** You land on kit check, not the Settings list. The same from the show.
+- [ ] **In a show.** You do not hear your own voice from any device. Send a message: it appears once, for you and for a viewer. The chat box has a smiley and a paper plane. The smiley opens Emoji and Reactions.
+- [ ] **Prompt** sends a question, and **Vote** sends a question with answers. A viewer sees them.
+- [ ] **Book a show, then open your profile.** The show is there.
+
 ## Phase 5 (website) — things only you can do
 
 The website lives in the same app, on the session branch. On the Vercel preview for the branch you can click through all of it now. Nothing below blocks review; each one is a value only you have.

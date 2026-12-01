@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Row, Section, ScreenHeader, ErrorPanel, Skeleton, Icon,
   color, space, text, useLoadingPhase,
@@ -59,7 +60,7 @@ export default function Settings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.xxl }}>
-        <ScreenHeader title="Settings" onBack={() => router.push('/profile')} />
+        <ScreenHeader title="Settings" onBack={() => goBack('/profile')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.xxl }}>
           {failed ? (

@@ -14,6 +14,7 @@
 // the part worth saying before billing exists, and it is said.
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Row, Section, ScreenHeader, Icon,
   color, gradient, radius, space, text, textOnDark,
@@ -24,7 +25,7 @@ export default function Allowance() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Allowance and packs" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Allowance and packs" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           {/* The board's dark panel, with its heading and the two things

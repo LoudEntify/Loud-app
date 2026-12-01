@@ -13,7 +13,7 @@ import { HearYourself } from '../HearYourself';
 import { OldAppNotice } from '../OldAppNotice';
 import { TrackReadout } from '../TrackReadout';
 import { useBackingTrack } from '../backingTrack';
-import { RoomFeed } from './KitCanvas';
+import { RoomFeed, OwnFeed } from './KitCanvas';
 import { CameraControls, cameraCanZoom } from './CameraControls';
 import { Panel, Pill, Mark, MarkLine, kitText, INK_CONTROL, INK_PANEL, LINE } from './KitChrome';
 
@@ -68,7 +68,7 @@ export function StepCamera({ state, prefs, zoom, limits, controls, viewersSee, p
 // nobody scanned and a phone that went to sleep last week are not
 // cameras, and listing them is how this screen came to show six "Main
 // camera" chips.
-export function StepCameras({ state, tiles, showingKey, onShow, onAdd, opening }) {
+export function StepCameras({ state, tiles, showingKey, onShow, onAdd, opening, ownTrack }) {
   return (
     <>
       <Spacer />
@@ -89,13 +89,13 @@ export function StepCameras({ state, tiles, showingKey, onShow, onAdd, opening }
                 testID={`kit-camera-tile-${t.key}`}
                 style={({ pressed }) => ({ width: 108, height: 148, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: on ? color.teal : 'rgba(253,255,252,0.5)', backgroundColor: color.ink, opacity: pressed ? 0.85 : 1 })}
               >
-                {on || !t.camera ? (
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 8 }}>
-                    <Text style={[kitText.small, { textAlign: 'center' }]}>{on ? 'On screen' : 'This device'}</Text>
-                  </View>
-                ) : (
-                  <RoomFeed camera={t.camera} overlay mirror={Boolean(t.mirror)} />
-                )}
+                {/* Always the live picture, never a blank tile: Korey, 1 Dec,
+                    "the camera placeholder should not be black, it should
+                    show the camera feed." This device's tile is its own
+                    camera; an added camera's is that camera's picture. */}
+                {t.own
+                  ? <OwnFeed track={ownTrack} overlay mirror={Boolean(t.mirror)} waiting="Starting" />
+                  : <RoomFeed camera={t.camera} overlay waiting="Connecting" />}
                 <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: 'rgba(1,22,39,0.82)' }}>
                   <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 15, color: color.porcelain }} numberOfLines={1}>{t.title}</Text>
                   <Text style={{ fontFamily: face.regular, fontSize: 13, color: '#dbe5ec' }} numberOfLines={1}>{t.sub}</Text>

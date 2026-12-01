@@ -35,3 +35,9 @@ export const VideoTrack = ({ style, trackRef, mirror, zOrder }) => (
 export default { getItem: async (k) => globalThis.localStorage.getItem(k), setItem: async (k, v) => { if (P().storageFails) throw new Error('full'); globalThis.localStorage.setItem(k, v); }, removeItem: async (k) => globalThis.localStorage.removeItem(k) };
 // expo-keep-awake
 export const useKeepAwake = () => {};
+// @livekit/react-native-webrtc
+export const RTCView = ({ style, streamURL, mirror, zOrder }) => (
+  <View style={[style, { backgroundColor: zOrder ? '#7a5c2e' : '#2a4258', alignItems: 'center', justifyContent: 'center', backgroundImage: zOrder ? undefined : 'repeating-linear-gradient(45deg, #2a4258 0 40px, #35536e 40px 80px)' }]}>
+    <Text style={{ color: '#fff', fontSize: zOrder ? 10 : 16, textAlign: 'center' }}>{`VIDEO ${streamURL}${mirror ? ' (mirrored)' : ''}`}</Text>
+  </View>
+);
