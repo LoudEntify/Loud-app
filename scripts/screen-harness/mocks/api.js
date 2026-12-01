@@ -17,6 +17,18 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (P().roomFails) return { ok: false, data: { error: 'We could not open your rehearsal room.' } };
     return { ok: true, data: { token: 't', url: 'wss://x', room: 'rehearsal-u1' } };
   }
+  if (path.startsWith('/api/viewer/show/')) {
+    if (path.endsWith('/me')) return { ok: true, data: { following: false, reminded: false, myVote: null } };
+    const show = { id: 'show1', title: 'Friday live', delivery: 'loudentify-live', performance_mode: 'solo', orientation: 'portrait', room_name: 'show-abc', derived_state: 'live', actual_started_at: new Date(Date.now() - 60000).toISOString(), cover_url: null, artist: { id: 'a1', username: 'korey', display_name: 'Korey' }, ...(P().show || {}) };
+    return { ok: true, data: { show, viewers: P().viewers ?? 248, prompt: P().prompt || null, following: false, reminded: false } };
+  }
+  if (path.startsWith('/api/viewer/comments')) {
+    if (method === 'POST') return { ok: true, data: { comment: { id: 900 + Math.floor(Math.random() * 99), author: 'You', body: body.body } } };
+    return { ok: true, data: { comments: /after=0/.test(path) ? (P().comments || [{ id: 1, author: 'Ama', body: 'This one is my favourite' }, { id: 2, author: 'Tobi', body: 'Turn it up \uD83D\uDD25' }, { id: 3, author: 'Korey', body: 'Thank you all for coming, this next one is new and it is a long message to see how it wraps' }]) : [] } };
+  }
+  if (path === '/api/viewer/vote') return { ok: true, data: { ok: true } };
+  if (path === '/api/reactions') return { ok: true, data: { ok: true } };
+  if (path.startsWith('/api/token')) return { ok: true, data: { token: 't', url: 'wss://pretend' } };
   if (path.startsWith('/api/cue-sheets')) {
     if (method === 'POST') { if (P().saveCuesFails) return { ok: false, status: 500, data: { error: 'Save failed' } }; state.sheet = { cues: body.cues }; return { ok: true, data: { sheet: state.sheet } }; }
     return { ok: true, data: { sheet: P().sheet || state.sheet || null } };

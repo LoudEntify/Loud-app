@@ -475,6 +475,16 @@ Reviews needed before promotion: `app/api/artist/cover/upload-url/route.js`, `ap
 - [ ] **Kit check step 1, back camera.** If your phone can hold 60 frames a second there are two new buttons, 30 fps and 60 fps. Choose 60: the picture restarts and is smoother. The front camera may not offer it. *If your phone shows no fps buttons, tell me the phone model: it means the camera does not report a steady 60.*
 - [ ] **Go live after choosing 60.** The show uses it.
 
+## The viewer's show, full screen (1 Dec, late build)
+
+- [ ] **Open a live show as a viewer on a phone.** The picture fills the screen. At the top: back, the artist's name, LIVE, how many are watching, Follow. On the left the last few messages. Down the right: Vote, Support, Share, Report. At the bottom the same chat box you have as the artist.
+- [ ] **Send a vote from the console.** It appears over the viewer's picture by itself. Answer it, put it away with the cross, bring it back with the Vote button.
+- [ ] **Smiley, then Reactions.** A reaction sends. Support opens the support sheet.
+- [ ] **A landscape show on an upright phone.** You see the whole picture with bars above and below, not a cropped slice.
+- [ ] **The website on a laptop, a landscape show.** There is a Full screen button beside the picture. A portrait show does not have one.
+
+Not done: reactions and support moments drawn on screen for everyone watching, and Loudentify's own reaction art. The buttons send them; nothing flies across the picture yet.
+
 ## Booking without the 30-minute wait (1 Dec, staging only)
 
 - [ ] **Schedule a show on the test app.** The first time offered is a minute or two from now, and the line under it says "While we are testing, a show can start straight away." Book it, open the console, and Go live works at once.

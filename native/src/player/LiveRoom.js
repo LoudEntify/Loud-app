@@ -60,7 +60,7 @@ function camerasIn(room) {
   return out;
 }
 
-export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, height, onState }, ref) {
+export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, height, onState, fit = 'cover' }, ref) {
   const [status, setStatus] = useState('connecting');
   const [, bump] = useReducer((n) => n + 1, 0);
   const room = useRef(null);
@@ -155,7 +155,10 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
           <VideoTrack
             trackRef={{ participant: layer.camera.participant, publication: layer.camera.publication, source: 'camera' }}
             style={{ flex: 1 }}
-            objectFit="cover"
+            // 'cover' fills the space and crops; 'contain' shows all of the
+            // picture with bars. A landscape show on an upright phone is
+            // shown whole: filling would cut away most of it.
+            objectFit={layer.role === 'corner' ? 'cover' : fit}
             // Android draws video on its own surface: the small picture
             // has to be told it sits on top of the big one.
             zOrder={layer.role === 'corner' ? 1 : 0}
