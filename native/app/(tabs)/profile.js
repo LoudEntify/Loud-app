@@ -20,6 +20,7 @@ import {
 } from '../../src/ui';
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
+import { CoverThumb } from '../../src/ShowCover';
 import { formatDuration } from '@loud/lib/insights.js';
 
 const TABS = ['Shows', 'Clips', 'Upcoming', 'Insights'];
@@ -50,7 +51,7 @@ export default function Profile() {
       // An artist's own rows, read under row-level security: there is no
       // route that lists them and the policy is already the whole rule.
       const [{ data: s }, { data: r }, { data: c }, i] = await Promise.all([
-        sb.from('shows').select('id, title, slated_at, performance_mode, state, actual_started_at, actual_ended_at, cancelled_at, genre').eq('artist_id', uid).order('slated_at', { ascending: false }).limit(50),
+        sb.from('shows').select('id, title, slated_at, performance_mode, state, actual_started_at, actual_ended_at, cancelled_at, genre, cover_url').eq('artist_id', uid).order('slated_at', { ascending: false }).limit(50),
         sb.from('recordings').select('id, title, duration_ms, recorded_at, show_id, visibility').eq('artist_id', uid).order('recorded_at', { ascending: false }).limit(50),
         sb.from('clips').select('id, title, start_ms, end_ms, created_at, recording_id').eq('artist_id', uid).order('created_at', { ascending: false }).limit(50),
         api('/api/artist/insights', { accessToken }),
@@ -259,6 +260,7 @@ function UpcomingList({ rows }) {
       {rows.map((s) => (
         <Row
           key={s.id}
+          icon={s.cover_url ? <CoverThumb url={s.cover_url} size={44} /> : null}
           title={s.title || 'Untitled show'}
           subtitle={new Date(s.slated_at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
           right={s.performance_mode === 'versus' ? <Badge kind="versus" /> : null}

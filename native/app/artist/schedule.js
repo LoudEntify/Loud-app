@@ -35,6 +35,10 @@ import { validateBooking, earliestStart, LENGTH_OPTIONS } from '@loud/lib/schedu
 import { ORIENTATION_CHOICES, DEFAULT_ORIENTATION } from '@loud/lib/orientation.js';
 import { GENRES } from '@loud/lib/genres.js';
 import { explainYouTubeError } from '@loud/lib/youtube/api.js';
+import { checkCover, MAX_COVER_MB } from '@loud/lib/showCover.js';
+import { pickFile, uploadFile } from '../../src/upload';
+import { contentTypeFor } from '../../src/uploadFlow';
+import { ShowCover } from '../../src/ShowCover';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -49,6 +53,48 @@ function Group({ title, children, style }) {
     <View style={[{ gap: space.sm }, style]}>
       <Text style={[text.label, { fontSize: 15 }]}>{title}</Text>
       {children}
+    </View>
+  );
+}
+
+/**
+ * The cover slot on the booking form. Empty, it is one button. Sending,
+ * it shows how far. Filled, it shows the cover as viewers will see it,
+ * a video playing round with its speaker button, and Change and Remove.
+ */
+function CoverSlot({ cover, busy, progress, error, onChoose, onRemove }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      {cover ? (
+        <>
+          <ShowCover url={cover.url} style={{ height: 200, borderRadius: radius.card }} soundKey={`form:${cover.url}`} />
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button kind="quiet" size="medium" onPress={onChoose} style={{ flex: 1 }} testID="cover-change">Change</Button>
+            <Button kind="quiet" size="medium" onPress={onRemove} style={{ flex: 1 }} testID="cover-remove">Remove</Button>
+          </View>
+        </>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add a cover: a picture or a video"
+          accessibilityState={{ busy }}
+          disabled={busy}
+          onPress={onChoose}
+          testID="cover-add"
+          style={({ pressed }) => ({ minHeight: 120, borderRadius: radius.card, backgroundColor: surface.card, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.l, paddingVertical: space.m, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Icon.Camera size={24} color={color.ink} />
+          <Text style={[text.rowTitle, { fontSize: 17 }]}>{busy ? `Uploading ${Math.round((progress || 0) * 100)}%` : 'Add a cover'}</Text>
+          {busy ? (
+            <View style={{ alignSelf: 'stretch', height: 6, borderRadius: 3, backgroundColor: 'rgba(1,22,39,0.12)', overflow: 'hidden' }}>
+              <View style={{ width: `${Math.round((progress || 0) * 100)}%`, height: 6, backgroundColor: color.teal }} />
+            </View>
+          ) : (
+            <Text style={[text.supporting, { textAlign: 'center' }]}>A picture or a video, up to {MAX_COVER_MB} MB. A video plays on a loop, and people can turn its sound on.</Text>
+          )}
+        </Pressable>
+      )}
+      {error ? <Text accessibilityLiveRegion="polite" style={{ fontFamily: face.regular, fontSize: 15, color: color.red }}>{error}</Text> : null}
     </View>
   );
 }
@@ -105,6 +151,11 @@ export default function Schedule() {
   const [custom, setCustom] = useState(false);
   const [pickGenre, setPickGenre] = useState(false);
   const [pickPlace, setPickPlace] = useState(false);
+  // The show's cover: { url, kind } once it has been sent.
+  const [cover, setCover] = useState(null);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverProgress, setCoverProgress] = useState(0);
+  const [coverError, setCoverError] = useState(null);
 
   useEffect(() => { if (!loading && !session) router.replace('/login'); }, [loading, session]);
   useEffect(() => {
@@ -121,11 +172,30 @@ export default function Schedule() {
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const startAt = form.date && form.time ? new Date(`${form.date}T${form.time}:00`).toISOString() : '';
 
+  async function chooseCover() {
+    if (coverBusy) return;
+    setCoverError(null);
+    const file = await pickFile('cover').catch((e) => { setCoverError(String(e?.message || e)); return null; });
+    if (!file) return;
+    // Said here, before a long wait, in the same words the server uses.
+    if (file.size > 0) {
+      const check = checkCover({ contentType: contentTypeFor('cover', file), size: file.size });
+      if (!check.ok) { setCoverError(check.error); return; }
+    }
+    setCoverBusy(true); setCoverProgress(0);
+    const r = await uploadFile({ kind: 'cover', file, accessToken, onProgress: setCoverProgress });
+    setCoverBusy(false);
+    if (!r.ok || !r.clip?.url) { setCoverError(r.error || 'We could not add that cover. Try again.'); return; }
+    setCover({ url: r.clip.url, kind: r.clip.kind });
+  }
+
   async function book() {
     const v = validateBooking({ ...form, startAt });
     if (!v.ok) { setErrors(v.errors); return; }
+    // A cover still on its way would be left off the show.
+    if (coverBusy) { setErrors({ form: 'Your cover is still uploading. Book when it has finished.' }); return; }
     setErrors({}); setBusy(true);
-    const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, startAt } });
+    const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, startAt, coverUrl: cover?.url || null } });
     setBusy(false);
     if (!r.ok) { setErrors(r.data?.errors || { form: r.data?.error || 'Could not book the show. Try again.' }); return; }
     setResult(r.data);
@@ -260,16 +330,10 @@ export default function Schedule() {
             ) : null}
           </View>
 
-          {/* The board's cover slot, and it is flat on purpose. A cover is a
-              file, and the phone has no image picker in its dependencies and
-              there is no route to upload one to (lib/schedule.js carries
-              coverUrl, nothing fills it). A button that opens nothing is a
-              worse answer than a slot that says what it is waiting for. */}
-          <View style={{ height: 120, borderRadius: radius.card, backgroundColor: surface.card, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.l }}>
-            <Icon.Camera size={24} color={color.ink} />
-            <Text style={[text.rowTitle, { fontSize: 17 }]}>Add a cover image</Text>
-            <Text style={[text.supporting, { textAlign: 'center' }]}>Not on the phone yet. Your show keeps the Loudentify cover until you add one on the website.</Text>
-          </View>
+          {/* The cover: a picture, or a short video that plays round and
+              round with a speaker button (Korey, 1 Dec). It is sent when
+              chosen, so Book has nothing left to wait for. */}
+          <CoverSlot cover={cover} busy={coverBusy} progress={coverProgress} error={errors.cover || coverError} onChoose={chooseCover} onRemove={() => { setCover(null); setCoverError(null); }} />
         </Group>
 
         <Group title="Place">

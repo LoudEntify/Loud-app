@@ -28,6 +28,7 @@ import { supabase, useSession } from '../../src/session';
 import { GATED_ACTIONS } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
 import { useViewMeter } from '../../src/viewMeter';
+import { ShowCover } from '../../src/ShowCover';
 import { SUPPORT_AMOUNTS, SUPPORT_MESSAGE_MAX } from '@loud/lib/support.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
 import { ChatBox, EmojiText } from '../../src/chat/ChatBox';
@@ -191,6 +192,18 @@ export default function Show() {
           <View accessibilityLabel="The show" style={{ width: frameW, height: frameH, borderWidth: 1, borderColor: 'rgba(253,255,252,0.28)', backgroundColor: color.inkDeep }}>
             {live ? (
               <Player ref={playerRef} show={show} width={frameW} height={frameH} onState={setPlayerState} />
+            ) : show.cover_url ? (
+              // Before and after the show the frame holds its cover: the
+              // artist's advert for it. A video plays round, silent until
+              // the speaker is pressed.
+              <View style={{ flex: 1 }}>
+                <ShowCover url={show.cover_url} style={{ flex: 1 }} />
+                <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: 'rgba(1,22,39,0.6)' }}>
+                  <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain, textAlign: 'center' }}>
+                    {show.derived_state === 'ended' ? 'The show has ended' : 'The show has not started yet'}
+                  </Text>
+                </View>
+              </View>
             ) : (
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.l }}>
                 <Text style={{ fontFamily: face.regular, fontSize: 16, color: 'rgba(253,255,252,0.7)', textAlign: 'center' }}>

@@ -26,6 +26,7 @@ const byPath = [
   [/modules\/loud-camera(\/index(\.js)?)?$/, m('loud-camera.js')],
   [/src\/session$/, m('session.js')], [/src\/api$/, m('api.js')], [/\.\/api$/, m('api.js')],
   [/cameraSession$/, m('cameraSession.js')],
+  [/src\/upload$/, m('upload.js')],
   [/\/config$/, m('misc.js')], [/micPermission$/, m('misc.js')], [/trackLoader$/, m('misc.js')],
 ];
 const byName = {
@@ -33,6 +34,7 @@ const byName = {
   'expo-battery': m('expo.js'), 'expo-device': m('expo.js'), 'expo-crypto': m('expo.js'), 'react-native-safe-area-context': m('expo.js'),
   '@livekit/react-native': m('expo.js'), '@livekit/react-native-webrtc': m('expo.js'), '@react-native-async-storage/async-storage': m('expo.js'), 'react-native-svg': m('svg.js'),
   'expo-keep-awake': m('expo.js'), 'react-native-qrcode-svg': m('qr.js'),
+  'expo-video': m('video.js'),
   'react-native': path.join(H, 'node_modules/react-native-web/dist/index.js'),
   react: path.join(H, 'node_modules/react/index.js'), 'react/jsx-runtime': path.join(H, 'node_modules/react/jsx-runtime.js'),
   'react-dom/client': path.join(H, 'node_modules/react-dom/client.js'), 'react-dom': path.join(H, 'node_modules/react-dom/index.js'),

@@ -52,4 +52,8 @@ export const Pause = (p) => <Glyph {...p}><Path d="M8 5v14M16 5v14" /></Glyph>;
 export const Send = (p) => <Glyph {...p}><Path d="M4 12l16-7-6 7 6 7z" /></Glyph>;
 export const Pin = (p) => <Glyph {...p}><Path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><Circle cx="12" cy="10" r="2.6" /></Glyph>;
 export const Note = (p) => <Glyph {...p}><Circle cx="8" cy="18" r="3" /><Path d="M11 18V5l8-2v12" /><Circle cx="16" cy="15" r="3" /></Glyph>;
+// Sound on and sound off, for a cover video (1 Dec). Not on the boards:
+// drawn to the same rule, a 1.8 stroke on the 24 grid.
+export const Sound = (p) => <Glyph {...p}><Path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" /><Path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" /></Glyph>;
+export const SoundOff = (p) => <Glyph {...p}><Path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" /><Path d="M16 9.5l5 5M21 9.5l-5 5" /></Glyph>;
 export const Doc = (p) => <Glyph {...p}><Path d="M7 3h7l5 5v13H7z" /><Path d="M14 3v5h5M10 13h7M10 17h7" /></Glyph>;
