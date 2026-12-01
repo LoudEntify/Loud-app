@@ -151,6 +151,7 @@ export default function KitCheck() {
     flip: prefs.flip,
     zoom: prefs.zoom,
     turned: prefs.turned,
+    fps: prefs.fps,
   });
   const permitted = Boolean(perm?.granted);
   const picture = ownPictureKind({ rehearsal, permitted, capturer: capturerAvailable });
@@ -570,6 +571,7 @@ export default function KitCheck() {
   const limits = rehearsal.limits;
   const onFacing = useCallback((facing) => { if (facing !== prefs.facing) saveCameraPrefs({ facing, zoom: 1 }); }, [prefs.facing]);
   const onFlip = useCallback(() => saveCameraPrefs({ flip: !prefs.flip }), [prefs.flip]);
+  const onFps = useCallback((fps) => { if (fps !== prefs.fps) saveCameraPrefs({ fps }); }, [prefs.fps]);
   const onTurn = useCallback(() => saveCameraPrefs({ turned: !prefs.turned }), [prefs.turned]);
   const onZoom = useCallback((direction) => {
     if (!limits) return;
@@ -669,6 +671,8 @@ export default function KitCheck() {
             onFlip={onFlip}
             onTurn={onTurn}
             onZoom={onZoom}
+            rates={rehearsal.rates}
+            onFps={onFps}
             problem={rehearsal.phase === REHEARSAL_FAILED ? rehearsal.error : null}
             onRetry={permitted && rehearsal.phase === REHEARSAL_FAILED ? rehearsal.start : null}
             onAllow={permitted ? null : allowCamera}

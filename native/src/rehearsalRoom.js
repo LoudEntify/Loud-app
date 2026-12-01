@@ -44,7 +44,7 @@ export const REHEARSAL_FAILED = 'failed';
  * can be short of what was asked when the camera holds it back) and
  * `limits` ({ min, max, digital }, null until the camera is running).
  */
-export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back', orientation = 'portrait', flip = false, zoom = 1, turned = false } = {}) {
+export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back', orientation = 'portrait', flip = false, zoom = 1, turned = false, fps = 30 } = {}) {
   const [phase, setPhase] = useState(REHEARSAL_IDLE);
   const [error, setError] = useState(null);
   const [degraded, setDegraded] = useState(false);
@@ -62,6 +62,8 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
   wanted.current.turned = turned;
   const [zoomNow, setZoomNow] = useState(null);
   const [limits, setLimits] = useState(null);
+  // The frame rates this lens offers and the one it is running at.
+  const [rates, setRates] = useState(null);
   // This device's own picture, from the moment the camera has one. That
   // is a second or so before it is in the room, and the screen does not
   // wait for the room to show it.
@@ -85,7 +87,7 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
     const s = session.current;
     session.current = null;
     setPhase(REHEARSAL_IDLE);
-    setZoomNow(null); setLimits(null); setPreview(null);
+    setZoomNow(null); setLimits(null); setRates(null); setPreview(null);
     return inTurn(async () => { if (s) await s.stop().catch(() => {}); });
   }, [inTurn]);
 
@@ -115,6 +117,8 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
           url: r.data.url,
           room: r.data.room,
           facing,
+          frameRate: fps,
+          steadyRate: true,
           flip: flipOverrideFor(facing, flip),
           zoom: wanted.current.zoom,
           turned: wanted.current.turned,
@@ -147,18 +151,20 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
         // What this lens can do, and where it came up. Read once it is
         // running: the range is the running camera's own.
         try { setLimits(cam.zoomLimits()); } catch { setLimits(null); }
+        try { setRates(cam.frameRates()); } catch { setRates(null); }
         setZoomNow(cam.shot?.zoom ?? 1);
         setPhase(REHEARSAL_READY);
       } finally {
         if (mine === run.current) starting.current = false;
       }
     });
-  }, [accessToken, enabled, facing, orientation, flip, inTurn]);
+  }, [accessToken, enabled, facing, orientation, flip, fps, inTurn]);
 
   useEffect(() => {
     if (enabled) start();
     return () => { stop(); };
-  }, [enabled, accessToken, facing, orientation, flip]); // eslint-disable-line react-hooks/exhaustive-deps
+    // A new frame rate is a new camera session, like a new lens.
+  }, [enabled, accessToken, facing, orientation, flip, fps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Turning the picture over needs no restart.
   useEffect(() => {
@@ -193,5 +199,5 @@ export function useRehearsalRoom({ accessToken, enabled = true, facing = 'back',
     return () => sub.remove();
   }, [enabled, start, stop]);
 
-  return { phase, error, degraded, room: session.current?.room || null, session: session.current, start, stop, zoomNow, limits, preview };
+  return { phase, error, degraded, room: session.current?.room || null, session: session.current, start, stop, zoomNow, limits, rates, preview };
 }

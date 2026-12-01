@@ -178,6 +178,11 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
       url: join.data.url,
       room: join.data.roomName,
       facing: lens,
+      // 30, or 60 where the artist chose it in kit check and this lens
+      // can hold it. The session settles it against what the camera
+      // offers, so a saved 60 on a lens that cannot is run at 30.
+      frameRate: prefs?.fps ?? 30,
+      steadyRate: true,
       flip: flipOverrideFor(lens, Boolean(prefs?.flip)),
       zoom: prefs?.zoom ?? 1,
       turned: Boolean(prefs?.turned),

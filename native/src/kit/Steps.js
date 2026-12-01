@@ -33,19 +33,22 @@ function OverPicture({ children, style }) {
 // The picture is sharp and the controls sit at the bottom, out of the
 // frame's middle, because this is the step where the artist is looking
 // at the shot.
-export function StepCamera({ state, prefs, zoom, limits, controls, viewersSee, problem, onFacing, onFlip, onTurn, onZoom, onRetry, onAllow }) {
+export function StepCamera({ state, prefs, zoom, limits, controls, viewersSee, problem, onFacing, onFlip, onTurn, onZoom, onRetry, onAllow, rates = null, onFps = null }) {
   const full = controls === 'full';
   const canZoom = cameraCanZoom(full, limits);
   return (
     <>
       <Spacer />
       <View style={{ paddingHorizontal: 12, gap: 12 }}>
-        <CameraControls prefs={prefs} zoom={zoom} limits={limits} full={full} onFacing={onFacing} onFlip={onFlip} onTurn={onTurn} onZoom={onZoom} />
+        <CameraControls prefs={prefs} zoom={zoom} limits={limits} full={full} onFacing={onFacing} onFlip={onFlip} onTurn={onTurn} onZoom={onZoom} rates={rates} onFps={onFps} />
 
         <OverPicture style={{ alignSelf: 'stretch', gap: 6 }}>
           <MarkLine mark={state.mark} line={state.line} testID="kit-camera-state" />
           {full ? <Text style={kitText.small}>{viewersSee}</Text> : null}
           {full && limits && !canZoom ? <Text style={kitText.small}>This camera has no zoom of its own.</Text> : null}
+          {full && rates?.now === 60 ? (
+            <Text style={kitText.small} testID="kit-fps-note">{rates.floats ? '60 fps uses more battery and data, and may dip in low light.' : '60 fps uses more battery and data.'}</Text>
+          ) : null}
           {problem ? <Text style={[kitText.small, { color: color.orange }]} accessibilityRole="alert" testID="kit-camera-problem">{problem}</Text> : null}
           {!full && state.mark !== 'stop' ? (
             <Text style={kitText.small}>Flip, rotate and zoom work once your camera is connected.</Text>

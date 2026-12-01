@@ -31,7 +31,7 @@ import * as LoudCamera from '../modules/loud-camera';
 import { applyVocalChain } from './vocalChain';
 import { normaliseProfile } from '@loud/lib/camera/survey.js';
 import { facingCapability, describeFacing, mirrorRule, FACINGS } from '@loud/lib/camera/facing.js';
-import { resolveFrameRate, frameRateWarnings, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
+import { resolveFrameRate, frameRateWarnings, smoothChoices, steadyFps, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
 import { orientationPlan, normaliseOrientation, physicalOrientation, orientationMismatch } from '@loud/lib/camera/orientation.js';
 import { capsFor, zoomPlan, chooseZoomMode, SHOT_HOME } from '@loud/lib/camera/zoomPlan.js';
 import { wantsTrack } from '@loud/lib/roomSubscriptions.js';
@@ -58,10 +58,11 @@ export async function readProfile() {
  * 'frameRate', 'published', 'state', 'warning', 'error', 'link'.
  */
 export class CameraSession {
-  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, zoom = 1, turned = false, see = false, hear = 'nobody', onEvent }) {
+  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, zoom = 1, turned = false, see = false, hear = 'nobody', steadyRate = false, onEvent }) {
     this.token = token; this.url = url; this.roomName = room;
     this.facing = FACINGS.includes(facing) ? facing : 'back';
     this.frameRateWanted = Number.isFinite(Number(frameRate)) && Number(frameRate) > 0 ? Number(frameRate) : FRAME_RATE_DEFAULT;
+    this.steadyRate = Boolean(steadyRate);
     this.flip = flip; this.orientation = normaliseOrientation(orientation); this.frameSource = frameSource;
     // Off by default: a paired camera on a stand across the room adds
     // room noise and echo to a mix that already has the performer in
@@ -104,7 +105,11 @@ export class CameraSession {
       this.onEvent('warning', `Could not read what this camera can do, carrying on: ${String(e?.message || e)}`);
     }
 
-    const fr = resolveFrameRate(this.frameRateWanted, this.capability?.pro?.fpsRanges ?? this.profile?.pro?.fpsRanges);
+    const ranges = this.capability?.pro?.fpsRanges ?? this.profile?.pro?.fpsRanges;
+    // An artist's choice of 30 or 60 is held to what this lens can keep
+    // up (steadyFps). Anything else that asks for a rate by number (the
+    // camera test screens) gets the nearest the lens advertises, as before.
+    const fr = resolveFrameRate(this.steadyRate ? steadyFps(this.frameRateWanted, ranges) : this.frameRateWanted, ranges);
     this.fps = fr.fps;
     this.onEvent('frameRate', { ...fr, warnings: frameRateWarnings(fr.fps, { frameSource: this.frameSource, exact: fr.exact }) });
 
@@ -225,6 +230,16 @@ export class CameraSession {
    * drop below full quality, or the 1.2x digital cap when the lens has
    * no zoom of its own.
    */
+  /**
+   * The frame rates this lens offers the artist: [30], or [30, 60] where
+   * it can hold 60 (lib/camera/frameRate.js smoothChoices), with what it
+   * is running at now. Read after start().
+   */
+  frameRates() {
+    const ranges = this.capability?.pro?.fpsRanges ?? this.profile?.pro?.fpsRanges;
+    return { ...smoothChoices(ranges), now: this.fps };
+  }
+
   zoomLimits() {
     const profile = this.facingProfile();
     if (!profile) return { min: 1, max: 1, digital: false };
