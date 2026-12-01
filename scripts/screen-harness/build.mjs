@@ -35,6 +35,8 @@ const byName = {
   '@livekit/react-native': m('expo.js'), '@livekit/react-native-webrtc': m('expo.js'), '@react-native-async-storage/async-storage': m('expo.js'), 'react-native-svg': m('svg.js'),
   'expo-keep-awake': m('expo.js'), 'react-native-qrcode-svg': m('qr.js'),
   'expo-video': m('video.js'),
+  'livekit-client': m('livekit-client.js'),
+  'react-native-youtube-iframe': m('youtube.js'),
   'react-native': path.join(H, 'node_modules/react-native-web/dist/index.js'),
   react: path.join(H, 'node_modules/react/index.js'), 'react/jsx-runtime': path.join(H, 'node_modules/react/jsx-runtime.js'),
   'react-dom/client': path.join(H, 'node_modules/react-dom/client.js'), 'react-dom': path.join(H, 'node_modules/react-dom/index.js'),

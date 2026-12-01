@@ -40,12 +40,12 @@ const FixtureSource = forwardRef(function FixtureSource({ show, width, height, o
   );
 });
 
-export const Player = forwardRef(function Player({ show, width, height, onState }, ref) {
+export const Player = forwardRef(function Player({ show, width, height, onState, fit = 'cover' }, ref) {
   const kind = show?.delivery || 'youtube';
   if (kind === 'fixture') return <FixtureSource ref={ref} show={show} width={width} height={height} onState={onState} />;
   // The show in its own room (lib/delivery.js). What a viewer gets
   // while YouTube is switched off for them.
-  if (kind === 'loudentify-live') return <LiveRoomSource ref={ref} show={show} width={width} height={height} onState={onState} />;
+  if (kind === 'loudentify-live') return <LiveRoomSource ref={ref} show={show} width={width} height={height} onState={onState} fit={fit} />;
   if (kind === 'loudentify-llhls') return <View style={{ width, height, backgroundColor: color.inkDeep, alignItems: 'center', justifyContent: 'center', padding: 12 }}><Text style={{ color: color.porcelain, textAlign: 'center' }}>Loudentify's own delivery is not switched on yet.</Text></View>;
   return <YouTubeSource ref={ref} show={show} width={width} height={height} onState={onState} />;
 });

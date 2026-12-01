@@ -396,6 +396,86 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   await context.close();
 }
 
+// ── K: watching a show, full screen ───────────────────────────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const mk = async (phone) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error' && !/BackHandler is not supported on web/.test(m.text())) problems.push(`console: ${m.text().slice(0, 300)}`); });
+    page.on('pageerror', (e) => problems.push(`pageerror: ${String(e).slice(0, 400)}`));
+    await page.addInitScript((p) => { globalThis.__phone = { calls: [], ...p }; }, phone);
+    await page.goto(url + '?screen=show'); await page.waitForTimeout(900);
+    return { page, context };
+  };
+  const boxOf = async (page, id) => t(page, id).boundingBox();
+  const tag = `show ${w}`;
+
+  // Live, on Loudentify: the picture fills the screen and everything sits over it.
+  {
+    const { page, context } = await mk({});
+    expect(await t(page, 'show-full').count() === 1, `${tag}: a show watched on Loudentify is full screen`);
+    const room = await boxOf(page, 'live-room');
+    expect(room && Math.round(room.width) === w && Math.round(room.height) === h && room.x === 0 && room.y === 0, `${tag}: the picture is the whole screen, got ${JSON.stringify(room)}`);
+    expect((await t(page, 'show-watching').innerText()) === '248 watching', `${tag}: it says how many are watching`);
+    for (const id of ['show-leave', 'follow', 'show-vote', 'show-support', 'show-share', 'show-report', 'chat-smiley', 'chat-input', 'chat-send']) expect(await t(page, id).count() === 1, `${tag}: ${id} is there`);
+    expect(await t(page, 'show-remind').count() === 0, `${tag}: a live show offers Support, not Remind`);
+    expect((await t(page, 'show-chat').innerText()).includes('Turn it up'), `${tag}: the room's messages are over the picture`);
+    await shot(page, `K1-show-live-${w}`);
+    // Full touch targets, on screen, none on top of another.
+    const ids = ['show-leave', 'follow', 'show-vote', 'show-support', 'show-share', 'show-report', 'chat-smiley', 'chat-send'];
+    const bs = []; for (const id of ids) { const r = await boxOf(page, id); bs.push({ id, ...r }); if (!r || r.height < 43.5 || r.width < 43.5) problems.push(`${tag}: "${id}" is ${Math.round(r?.width || 0)}x${Math.round(r?.height || 0)}`); if (r && (r.x < 0 || r.x + r.width > w + 0.5 || r.y + r.height > h + 0.5)) problems.push(`${tag}: "${id}" runs off the screen`); }
+    for (let i = 0; i < bs.length; i += 1) for (let j = i + 1; j < bs.length; j += 1) { const a = bs[i]; const b = bs[j]; const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x); const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y); if (ox > 1 && oy > 1) problems.push(`${tag}: "${a.id}" overlaps "${b.id}"`); }
+    // The messages do not run under the buttons.
+    const chat = await boxOf(page, 'show-chat'); const vote = await boxOf(page, 'show-vote');
+    expect(chat.x + chat.width <= vote.x, `${tag}: the messages stop before the buttons`);
+
+    // The buttons do what they say.
+    await t(page, 'show-vote').click(); await page.waitForTimeout(150);
+    expect((await page.locator('body').innerText()).includes('No vote is open right now'), `${tag}: Vote says when nothing is open`);
+    await t(page, 'show-support').click(); await page.waitForTimeout(250);
+    expect(await t(page, 'send-support').count() === 1, `${tag}: Support opens the support sheet`);
+    await context.close();
+  }
+
+  // A vote arrives: it opens by itself, can be answered, and put away.
+  {
+    const { page, context } = await mk({ prompt: { id: 'p1', kind: 'choice', body: 'Which one next?', options: ['The new one', 'An old favourite', 'You choose'] } });
+    expect(await t(page, 'vote-card').count() === 1, `${tag}: an open vote shows itself`);
+    await shot(page, `K2-show-vote-${w}`);
+    const card = await boxOf(page, 'vote-card');
+    expect(card.x >= 0 && card.x + card.width <= w + 0.5, `${tag}: the vote fits the screen`);
+    for (const id of ['vote-0', 'vote-1', 'vote-2', 'vote-close']) { const r = await boxOf(page, id); if (!r || r.height < 43.5) problems.push(`${tag}: "${id}" is only ${Math.round(r?.height || 0)}px high`); if (r && r.x + r.width > w + 0.5) problems.push(`${tag}: "${id}" runs off the side`); }
+    await t(page, 'vote-1').click(); await page.waitForTimeout(200);
+    const sent = (await calls(page, 'api')).filter((c) => c[2] === '/api/viewer/vote').at(-1)?.[3];
+    expect(sent?.promptId === 'p1' && sent?.choiceIndex === 1, `${tag}: the vote is sent, got ${JSON.stringify(sent)}`);
+    await t(page, 'vote-close').click(); await page.waitForTimeout(150);
+    expect(await t(page, 'vote-card').count() === 0, `${tag}: the vote can be put away`);
+    await t(page, 'show-vote').click(); await page.waitForTimeout(150);
+    expect(await t(page, 'vote-card').count() === 1, `${tag}: and brought back with the Vote button`);
+    await context.close();
+  }
+
+  // Not started yet: it says so, and offers Remind in place of Support.
+  {
+    const { page, context } = await mk({ show: { derived_state: 'scheduled', actual_started_at: null }, viewers: 0 });
+    expect((await t(page, 'show-not-live').innerText()) === 'The show has not started yet', `${tag}: before the show it says so`);
+    expect(await t(page, 'show-remind').count() === 1 && await t(page, 'show-support').count() === 0, `${tag}: and offers Remind`);
+    expect(await t(page, 'live-room').count() === 0, `${tag}: and is not in the room`);
+    await shot(page, `K3-show-soon-${w}`);
+    await context.close();
+  }
+
+  // On YouTube: the old framed layout, with nothing over the player.
+  {
+    const { page, context } = await mk({ show: { delivery: 'youtube', youtube_video_id: 'abc' } });
+    expect(await t(page, 'show-full').count() === 0 && await t(page, 'youtube-player').count() === 1, `${tag}: a YouTube show keeps the framed layout`);
+    const yt = await boxOf(page, 'youtube-player');
+    const over = await page.evaluate((r) => { const hits = []; for (const [x, y] of [[r.x + r.width / 2, r.y + r.height / 2], [r.x + 8, r.y + 8], [r.x + r.width - 8, r.y + r.height - 8]]) { const el = document.elementFromPoint(x, y); hits.push(el?.getAttribute('data-testid') || el?.closest('[data-testid]')?.getAttribute('data-testid') || el?.tagName); } return hits; }, yt);
+    expect(over.every((x) => x === 'youtube-player'), `${tag}: nothing sits over YouTube's player, got ${over.join(', ')}`);
+    await context.close();
+  }
+}
+
 // ── H: a cover on the booking form ────────────────────────────
 for (const [w, h] of [[390, 844], [360, 640]]) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

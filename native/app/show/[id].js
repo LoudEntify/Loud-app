@@ -1,10 +1,23 @@
-// YT-Show.dc.html — watching a show, with the YouTube player untouched.
+// Watching a show.
 //
-// The rule that shapes this screen: nothing may ever sit over the player
-// frame (CLAUDE.md §6). So the actions are a column beside it, the vote
-// bar is under it, and the chat is under that. The frame is 304x540 on a
-// 390 phone, scaled here to the real one and never under YouTube's 200x200
-// minimum (lib/design/tokens.js playerFrame).
+// ── TWO LAYOUTS, CHOSEN BY WHERE THE SHOW PLAYS ───────────────
+// FULL SCREEN, when the show is watched on Loudentify (lib/delivery.js).
+// Korey, 1 Dec: "Make camera feed full screen for viewers just like for
+// artist with the same chat box for artist and the necessary reaction/
+// support button as agreed." It is the ViewerLive wireframe: the
+// picture fills the screen; over it, the artist and Follow at the top,
+// the chat on the left, Vote, Support and Share down the right, and the
+// same chat box the artist has (smiley, words, paper plane) at the
+// bottom. A landscape show on an upright phone is shown whole, not
+// filled and cropped.
+//
+// FRAMED, when the show plays in YouTube's player. The rule there is
+// that nothing may ever sit over the player frame (CLAUDE.md §6), so
+// the actions are a column beside it, the vote bar is under it, and the
+// chat is under that. The frame is 304x540 on a 390 phone, scaled here
+// to the real one and never under YouTube's 200x200 minimum
+// (lib/design/tokens.js playerFrame). This is the layout from before,
+// unchanged, and it comes back whenever YouTube does.
 //
 // Four buttons on this screen used to be theatre: Follow said "Following"
 // and wrote nothing, Remind me showed a toast, Support opened the website
@@ -17,13 +30,16 @@
 //   Report    goes to site_messages via /api/site/contact with topic
 //             'report' — a real place a human reads, rather than nowhere
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, TextInput, useWindowDimensions, KeyboardAvoidingView } from 'react-native';
+import { View, Text, Pressable, ScrollView, TextInput, useWindowDimensions, KeyboardAvoidingView, Share as RNShare } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
 import {
   Screen, Sheet, Button, Badge, ErrorPanel, Skeleton, Icon,
   color, space, radius, surface, playerFrame, text, textOnDark, face, useLoadingPhase, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET,
 } from '../../src/ui';
 import { api } from '../../src/api';
+import { API_BASE } from '../../src/config';
+import { viewerLayout, pictureFit, bubblesFor, voteButtonState } from '@loud/lib/viewerLayout.js';
 import { supabase, useSession } from '../../src/session';
 import { GATED_ACTIONS } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
@@ -38,7 +54,12 @@ const POLL_CHAT_MS = 3000;
 
 export default function Show() {
   const { id } = useLocalSearchParams();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // The space the picture really has, measured, for the full-screen layout.
+  const [box, setBox] = useState(null);
+  // The vote card over the picture: opens by itself when a new vote arrives.
+  const [voteOpen, setVoteOpen] = useState(false);
+  const seenPrompt = useRef(null);
   const { session, accessToken } = useSession();
   const [p, setP] = useState(null);
   const [failure, setFailure] = useState(null);     // 'notfound' | 'error'
@@ -100,6 +121,12 @@ export default function Show() {
     const t = setInterval(poll, POLL_CHAT_MS);
     return () => clearInterval(t);
   }, [id]);
+
+  const promptId = p?.prompt?.id || null;
+  useEffect(() => {
+    if (promptId && seenPrompt.current !== promptId) { seenPrompt.current = promptId; setVoteOpen(true); }
+    if (!promptId) setVoteOpen(false);
+  }, [promptId]);
 
   const onAir = p?.show?.derived_state === 'live';
   useViewMeter({ showId: id, userId: session?.user?.id || null, playerState: onAir ? playerState : null, playerRef });
@@ -165,6 +192,189 @@ export default function Show() {
   const frameW = Math.max(playerFrame.min.w, Math.min(bigger ? playerFrame.bigger.w : playerFrame.phone.w, width - 12 - 56 - 18));
   const frameH = Math.max(playerFrame.min.h, Math.round((frameW * 16) / 9));
 
+  const vote = (i) => gate('vote', async () => {
+    const r = await api('/api/viewer/vote', { method: 'POST', accessToken, body: { promptId: prompt.id, choiceIndex: i, playbackPositionMs: await positionMs() } });
+    if (r.ok) setMyVote(i); else say(r.data?.error || 'That vote did not go through');
+  });
+  const share = () => {
+    const url = `${API_BASE}/s/${id}`;
+    RNShare.share({ url, message: `${show.title || name} on Loudentify: ${url}` }).catch(() => { /* the person closed the sheet */ });
+  };
+
+  // The chat box: smiley, words, paper plane (src/chat/ChatBox.js). The
+  // same one in both layouts, and the same one the artist has.
+  const chatBox = (
+        <ChatBox
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={live ? 'Say something' : 'Say hello'}
+          onFocus={() => gate('comment', () => {})}
+          bottomInset={16}
+          onSend={() => gate('comment', async () => {
+            const body = draft.trim();
+            if (!body) return;
+            setDraft('');
+            const r = await api('/api/viewer/comments', { method: 'POST', accessToken, body: { showId: id, body, playbackPositionMs: await positionMs() } });
+            // Once each (lib/chatMerge.js): shown now, and the next
+            // ask for newer messages starts after it.
+            if (r.ok && r.data?.comment) {
+              lastComment.current = newestCommentId(lastComment.current, r.data.comment);
+              setComments((c) => mergeComments(c, r.data.comment, 100));
+            } else say(r.data?.error || 'That did not send');
+          })}
+          onReact={(emoji) => gate('comment', async () => {
+            // A reaction is stamped with where the viewer is in the show,
+            // not the wall clock (docs/CLAUDE.md section 5).
+            const r = await api('/api/reactions', { method: 'POST', accessToken, body: { reactions: [{ show_id: id, emoji, offset_ms: await positionMs(), room_name: show.room_name }] } });
+            say(r.ok ? `${emoji} sent` : 'That reaction did not send');
+          })}
+        />
+  );
+
+  const sheets = (
+    <>
+      {sheet === 'support' ? (
+        <SupportSheet
+          artist={name}
+          accessToken={accessToken}
+          showId={id}
+          positionMs={positionMs}
+          onDone={(msg) => { setSheet(null); if (msg) say(msg); }}
+        />
+      ) : null}
+
+      {sheet === 'report' ? (
+        <ReportSheet showId={id} title={show.title} onDone={(msg) => { setSheet(null); if (msg) say(msg); }} />
+      ) : null}
+
+      {toast ? (
+        <View style={{ position: 'absolute', left: space.l, right: space.l, bottom: 90, padding: space.m, borderRadius: radius.card, backgroundColor: color.porcelain }}>
+          <Text style={[text.rowTitle, { textAlign: 'center' }]}>{toast}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+
+  // ── FULL SCREEN: the show watched on Loudentify ──────────────
+  if (viewerLayout(show) === 'full') {
+    const w = box?.w || width; const h = box?.h || height;
+    const voteState = voteButtonState({ prompt, myVote });
+    const notLiveLine = show.derived_state === 'ended' ? 'The show has ended' : 'The show has not started yet';
+    return (
+      <View style={{ flex: 1, backgroundColor: color.inkDeep }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} testID="show-full">
+        {/* The picture, edge to edge. */}
+        <View style={FILL} accessibilityLabel="The show">
+          {live ? (
+            <Player ref={playerRef} show={show} width={w} height={h} fit={pictureFit(show, { width: w, height: h })} onState={setPlayerState} />
+          ) : show.cover_url ? (
+            // Before and after the show the screen holds its cover: the
+            // artist's advert for it. A video plays round, silent until
+            // the speaker is pressed.
+            <ShowCover url={show.cover_url} style={FILL} soundCorner={{ left: 12, top: 112 }} />
+          ) : null}
+        </View>
+
+        {/* Two scrims, so the words read over any picture. They take no touches. */}
+        <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0.72)', 'rgba(1,22,39,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 150 }} />
+        <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0)', 'rgba(1,22,39,0.82)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 360 }} />
+
+        {!live ? (
+          <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center', padding: space.xl }]}>
+            <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, backgroundColor: 'rgba(1,22,39,0.8)' }}>
+              <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 18, color: color.porcelain, textAlign: 'center' }} testID="show-not-live">{notLiveLine}</Text>
+            </View>
+          </View>
+        ) : null}
+
+        <KeyboardAvoidingView behavior={KEYBOARD_BEHAVIOR} keyboardVerticalOffset={KEYBOARD_OFFSET} style={{ flex: 1 }} pointerEvents="box-none">
+          {/* Who is on, and Follow. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 52, paddingHorizontal: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Leave show" onPress={() => router.back()} testID="show-leave" style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.6)', borderWidth: 1, borderColor: 'rgba(253,255,252,0.5)' }}>
+              <Icon.Back size={22} color={color.porcelain} />
+            </Pressable>
+            <Pressable style={{ flex: 1, gap: 2 }} accessibilityRole="button" accessibilityLabel={`${name}, open their page`} onPress={() => show.artist?.username && router.push(`/artist/${show.artist.username}`)}>
+              <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.porcelain }} numberOfLines={1}>{name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {live ? <Badge kind="live" /> : <Badge kind="soon" />}
+                <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.porcelain }} testID="show-watching">{p.viewers} watching</Text>
+              </View>
+            </Pressable>
+            {!versus ? (
+              <Button kind={p.following ? 'quietDark' : 'main'} size="medium" onPress={() => gate('follow', toggleFollow)} testID="follow">
+                {p.following ? 'Following' : 'Follow'}
+              </Button>
+            ) : null}
+          </View>
+
+          <View style={{ flex: 1 }} pointerEvents="none" />
+
+          {/* The open vote, over the picture until it is answered or put away. */}
+          {prompt && voteOpen ? (
+            <View style={{ marginHorizontal: 12, marginBottom: 10, padding: 12, borderRadius: 16, backgroundColor: 'rgba(1,22,39,0.9)', gap: 10 }} testID="vote-card">
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontFamily: face.bold, fontSize: 12, fontWeight: '700', letterSpacing: 1, color: color.teal }}>{(prompt.options || []).length ? 'VOTE OPEN' : 'FROM THE ARTIST'}</Text>
+                  <Text style={[textOnDark.rowTitle, { fontSize: 17 }]}>{prompt.body}</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Put the vote away" onPress={() => setVoteOpen(false)} testID="vote-close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon.Close size={20} color={color.porcelain} />
+                </Pressable>
+              </View>
+              {(prompt.options || []).length ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {(prompt.options || []).slice(0, 4).map((o, i) => (
+                    <Button key={i} kind={myVote === i ? 'main' : 'quietDark'} size="medium" onPress={() => vote(i)} testID={`vote-${i}`}>
+                      {typeof o === 'string' ? o : o.label}
+                    </Button>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* The room talking on the left, the three buttons down the right. */}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 12 }} pointerEvents="box-none">
+            <View style={{ flex: 1, gap: 8 }} pointerEvents="none" testID="show-chat">
+              {bubblesFor(comments).map((c) => (
+                <View key={c.id} style={{ alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(1,22,39,0.8)' }}>
+                  <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain }}>
+                    <Text style={{ fontFamily: face.bold, fontWeight: '700' }}>{c.author} </Text>
+                    <EmojiText>{c.body}</EmojiText>
+                  </Text>
+                </View>
+              ))}
+            </View>
+            <View style={{ width: 60, gap: 10 }}>
+              <ColumnButton label="Vote" dot={voteState === 'waiting'} onPress={() => (prompt ? setVoteOpen((v) => !v) : say('No vote is open right now'))} testID="show-vote">
+                <Icon.Check size={24} color={color.porcelain} />
+              </ColumnButton>
+              {live ? (
+                <ColumnButton label="Support" strong onPress={() => gate('support', () => setSheet('support'))} testID="show-support">
+                  <Icon.Coin size={24} color={color.ink} />
+                </ColumnButton>
+              ) : (
+                <ColumnButton label={p.reminded ? 'Reminding' : 'Remind'} strong onPress={() => gate('remind', toggleRemind)} testID="show-remind">
+                  <Icon.Bell size={24} color={color.ink} />
+                </ColumnButton>
+              )}
+              <ColumnButton label="Share" onPress={share} testID="show-share">
+                <Icon.Share size={24} color={color.porcelain} />
+              </ColumnButton>
+              <ColumnButton label="Report" onPress={() => setSheet('report')} testID="show-report">
+                <Icon.Flag size={22} color={color.porcelain} />
+              </ColumnButton>
+            </View>
+          </View>
+
+          {chatBox}
+        </KeyboardAvoidingView>
+
+        {sheets}
+      </View>
+    );
+  }
+
+  // ── FRAMED: the show in YouTube's player, nothing over the frame ──
   return (
     <Screen dark>
       <KeyboardAvoidingView behavior={KEYBOARD_BEHAVIOR} keyboardVerticalOffset={KEYBOARD_OFFSET} style={{ flex: 1 }}>
@@ -223,7 +433,7 @@ export default function Show() {
                 <Icon.Bell size={22} color={color.ink} />
               </SideAction>
             )}
-            <SideAction label="Share" onPress={() => say('Link copied')} quiet><Icon.Share size={22} color={color.porcelain} /></SideAction>
+            <SideAction label="Share" onPress={share} quiet><Icon.Share size={22} color={color.porcelain} /></SideAction>
             <SideAction label="Bigger" onPress={() => setBigger((b) => !b)} quiet><Icon.Expand size={22} color={color.porcelain} /></SideAction>
             <SideAction label="Report" onPress={() => setSheet('report')} quiet><Icon.Flag size={22} color={color.porcelain} /></SideAction>
           </View>
@@ -241,10 +451,7 @@ export default function Show() {
                 key={i}
                 kind={myVote === i ? 'main' : 'quietDark'}
                 size="medium"
-                onPress={() => gate('vote', async () => {
-                  const r = await api('/api/viewer/vote', { method: 'POST', accessToken, body: { promptId: prompt.id, choiceIndex: i, playbackPositionMs: await positionMs() } });
-                  if (r.ok) setMyVote(i); else say(r.data?.error || 'That vote did not go through');
-                })}
+                onPress={() => vote(i)}
               >
                 {typeof o === 'string' ? o : o.label}
               </Button>
@@ -262,53 +469,10 @@ export default function Show() {
           ))}
         </ScrollView>
 
-        {/* The chat box: smiley, words, paper plane (src/chat/ChatBox.js). */}
-        <ChatBox
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={live ? 'Say something' : 'Say hello'}
-          onFocus={() => gate('comment', () => {})}
-          bottomInset={16}
-          onSend={() => gate('comment', async () => {
-            const body = draft.trim();
-            if (!body) return;
-            setDraft('');
-            const r = await api('/api/viewer/comments', { method: 'POST', accessToken, body: { showId: id, body, playbackPositionMs: await positionMs() } });
-            // Once each (lib/chatMerge.js): shown now, and the next
-            // ask for newer messages starts after it.
-            if (r.ok && r.data?.comment) {
-              lastComment.current = newestCommentId(lastComment.current, r.data.comment);
-              setComments((c) => mergeComments(c, r.data.comment, 100));
-            } else say(r.data?.error || 'That did not send');
-          })}
-          onReact={(emoji) => gate('comment', async () => {
-            // A reaction is stamped with where the viewer is in the show,
-            // not the wall clock (docs/CLAUDE.md section 5).
-            const r = await api('/api/reactions', { method: 'POST', accessToken, body: { reactions: [{ show_id: id, emoji, offset_ms: await positionMs(), room_name: show.room_name }] } });
-            say(r.ok ? `${emoji} sent` : 'That reaction did not send');
-          })}
-        />
+        {chatBox}
       </KeyboardAvoidingView>
 
-      {sheet === 'support' ? (
-        <SupportSheet
-          artist={name}
-          accessToken={accessToken}
-          showId={id}
-          positionMs={positionMs}
-          onDone={(msg) => { setSheet(null); if (msg) say(msg); }}
-        />
-      ) : null}
-
-      {sheet === 'report' ? (
-        <ReportSheet showId={id} title={show.title} onDone={(msg) => { setSheet(null); if (msg) say(msg); }} />
-      ) : null}
-
-      {toast ? (
-        <View style={{ position: 'absolute', left: space.l, right: space.l, bottom: 90, padding: space.m, borderRadius: radius.card, backgroundColor: color.porcelain }}>
-          <Text style={[text.rowTitle, { textAlign: 'center' }]}>{toast}</Text>
-        </View>
-      ) : null}
+      {sheets}
     </Screen>
   );
 }
@@ -395,6 +559,25 @@ function ReportSheet({ showId, title, onDone }) {
       {err ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.red }}>{err}</Text> : null}
       <Button kind="strong" busy={busy} onPress={send} testID="send-report">Send the report</Button>
     </Sheet>
+  );
+}
+
+const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
+
+/** One of the buttons down the right of the full-screen show: an icon with a short word under it. */
+function ColumnButton({ label, onPress, children, strong = false, dot = false, testID }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={dot ? `${label}, a vote is waiting for you` : label}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => ({ height: 60, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: strong ? color.orange : 'rgba(1,22,39,0.7)', opacity: pressed ? 0.8 : 1 })}
+    >
+      {children}
+      <Text style={{ fontFamily: strong ? face.bold : face.regular, fontWeight: strong ? '700' : '400', fontSize: 13, color: strong ? color.ink : color.porcelain }} numberOfLines={1}>{label}</Text>
+      {dot ? <View style={{ position: 'absolute', right: 8, top: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: color.teal }} /> : null}
+    </Pressable>
   );
 }
 

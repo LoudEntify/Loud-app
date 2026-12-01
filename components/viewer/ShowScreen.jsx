@@ -23,6 +23,7 @@ import { PreviewMeter, loadWatchedMs, saveWatchedMs, GATED_ACTIONS } from '../..
 import { ViewMeter } from '../../lib/metering';
 import { SUPPORT_AMOUNTS, SUPPORT_MESSAGE_MAX } from '../../lib/support';
 import { REACTION_EMOJI } from '../../lib/reactions';
+import { canMaximise } from '../../lib/viewerLayout';
 import { followArtist, unfollowArtist } from '../../lib/follows';
 import { getSupabase } from '../../lib/supabaseClient';
 import { Skeleton, ErrorState, OfflineBar, useOnline } from './States';
@@ -213,6 +214,20 @@ export default function ShowScreen({ showId, initialShow = null }) {
   }
   function showToast(text) { setToast(text); setTimeout(() => setToast(null), 2600); }
   function openSupport() { gate('support', () => { supportKey.current = newIdempotencyKey(); setSheet('support'); }); }
+  // Whether filling the screen suits this show on this screen.
+  const [canFill, setCanFill] = useState(false);
+  useEffect(() => {
+    const measure = () => setCanFill(canMaximise(show, { width: window.innerWidth, height: window.innerHeight }));
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show?.orientation, show?.delivery]);
+  function maximise() {
+    const el = document.querySelector('[data-testid="player-frame"]');
+    const go = el?.requestFullscreen || el?.webkitRequestFullscreen;
+    try { const r = go?.call(el); r?.catch?.(() => {}); track('fullscreen.used', {}, { showId }); } catch { /* the browser said no; the show carries on in its frame */ }
+  }
   function toggleBigger() { setBigger((b) => { if (!b) track('bigger.used', {}, { showId }); return !b; }); }
 
   // ── layout ──
@@ -266,6 +281,10 @@ export default function ShowScreen({ showId, initialShow = null }) {
       {live ? sideButton('Support', Token, openSupport, { orange: true, testid: 'support' }) : sideButton(payload.reminded ? 'Reminded' : 'Remind me', Bell, toggleRemind, { orange: true, testid: 'remind' })}
       {sideButton('Share', Share, share)}
       {live && sideButton('Bigger', Bigger, toggleBigger, { testid: 'bigger' })}
+      {/* A landscape show on a wide screen can fill it. A portrait show is
+          not offered this: full screen on a laptop it would be a thin
+          strip with most of the screen empty (lib/viewerLayout.js). */}
+      {live && canFill && sideButton('Full screen', Bigger, maximise, { testid: 'maximise' })}
       {sideButton('Report', Flag, () => setSheet('report'))}
     </div>
   );
