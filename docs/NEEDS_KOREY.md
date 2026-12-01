@@ -468,6 +468,16 @@ Not done yet: changing the cover of a show that is already booked, and adding a 
 
 Reviews needed before promotion: `app/api/artist/cover/upload-url/route.js`, `app/api/artist/cover/register/route.js`, the cover check in `app/api/artist/shows/route.js`, and migration `20261201200000_show_covers_bucket.sql` (a new public storage bucket).
 
+## Cue the cuts (1 Dec)
+
+- [ ] **Kit check step 4, with a track chosen.** There are three buttons: Play, Change, Cue cuts. Press Cue cuts.
+- [ ] **Press Play, and tap Main, Side or Close as the song goes.** Each tap appears in the list with its time. Tap a time to jump there. The cross removes a cut.
+- [ ] **Save these cuts, then Back.** You are on kit check step 4 again, the track has stopped, and the line above the title says how many cuts are saved.
+- [ ] **In the console, with the director on Auto, play the track.** The picture changes at your cuts. *This is the part I could only test as rules, not on a phone with two cameras.*
+- [ ] **Tap a camera yourself.** The director goes to Manual and your cuts wait. Back to Auto, and they carry on from where the song is.
+
+Not on the phone yet: cueing a clip from your library, or a moving shot. Those are still made on the website and are kept when you save from the phone.
+
 ## Phase 5 (website) — things only you can do
 
 The website lives in the same app, on the session branch. On the Vercel preview for the branch you can click through all of it now. Nothing below blocks review; each one is a value only you have.

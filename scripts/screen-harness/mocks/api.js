@@ -17,6 +17,10 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (P().roomFails) return { ok: false, data: { error: 'We could not open your rehearsal room.' } };
     return { ok: true, data: { token: 't', url: 'wss://x', room: 'rehearsal-u1' } };
   }
+  if (path.startsWith('/api/cue-sheets')) {
+    if (method === 'POST') { if (P().saveCuesFails) return { ok: false, status: 500, data: { error: 'Save failed' } }; state.sheet = { cues: body.cues }; return { ok: true, data: { sheet: state.sheet } }; }
+    return { ok: true, data: { sheet: P().sheet || state.sheet || null } };
+  }
   if (path === '/api/artist/direction') { if (method === 'PUT') state.direction = body.settings; return { ok: true, data: { settings: state.direction } }; }
   if (path === '/api/artist/audio') { if (method === 'PUT') state.audio = body.settings; return { ok: true, data: { settings: state.audio } }; }
   if (path.includes('/kit-check')) return P().saveFails ? { ok: false, data: {} } : { ok: true, data: { ok: true, saved: 7 } };

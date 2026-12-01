@@ -194,7 +194,7 @@ export function StepMic({ state, watch, onVerdict, ensureChain, onSoundSettings 
 }
 
 // ── 4. Track and headphones ────────────────────────────────────
-export function StepTrack({ state, earphones, onEarphones, onSync, onChooseTrack }) {
+export function StepTrack({ state, earphones, onEarphones, onSync, onChooseTrack, onCueCuts = null, cutsLine = null }) {
   const backing = useBackingTrack();
   const t = backing.transport;
   const has = t.state !== 'empty';
@@ -205,7 +205,7 @@ export function StepTrack({ state, earphones, onEarphones, onSync, onChooseTrack
         {has ? (
           <View style={{ gap: 12 }}>
             <View style={{ gap: 4 }}>
-              <Text style={kitText.small}>Backing track for this show</Text>
+              <Text style={kitText.small} testID="kit-track-cues-line">{cutsLine ? `Backing track for this show · ${cutsLine}` : 'Backing track for this show'}</Text>
               <Text style={[kitText.heading, { fontSize: 20 }]} numberOfLines={2} testID="kit-track-title">{backing.title || 'Your cued track'}</Text>
             </View>
             <TrackReadout dark testID="kit-track-readout" />
@@ -213,7 +213,12 @@ export function StepTrack({ state, earphones, onEarphones, onSync, onChooseTrack
               <Pill kind="solid" onPress={backing.togglePlay} style={{ flex: 1 }} testID="kit-track-play">
                 {t.state === 'playing' ? 'Pause' : t.state === 'ended' ? 'Play again' : 'Play'}
               </Pill>
-              <Pill onPress={onChooseTrack} style={{ flex: 1 }} testID="kit-track-change">Change track</Pill>
+              <Pill onPress={onChooseTrack} style={{ flex: 1 }} testID="kit-track-change" accessibilityLabel="Change track">{onCueCuts ? 'Change' : 'Change track'}</Pill>
+              {/* The way to cueing the cuts for this track (Korey, 1 Dec,
+                  point 7). In this row and not under it: this step is the
+                  tallest in kit check and has to fit a small phone above
+                  Previous and Next. */}
+              {onCueCuts ? <Pill onPress={onCueCuts} style={{ flex: 1 }} testID="kit-track-cues" accessibilityLabel="Cue the cuts for this track">Cue cuts</Pill> : null}
             </View>
             {backing.error ? <Text style={kitText.small}>{backing.error}</Text> : null}
           </View>
