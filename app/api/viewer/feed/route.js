@@ -8,7 +8,7 @@ import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { rateLimit, clientKey } from '../../../../lib/rateLimit';
 import { correlationFrom, withCorrelation } from '../../../../lib/correlation';
 import { optionalSession } from '../../../../lib/viewerAuth';
-import { SHOW_COLUMNS, PUBLIC_PROFILE_COLUMNS, derivedState } from '../../../../lib/showPayload';
+import { SHOW_COLUMNS, PUBLIC_PROFILE_COLUMNS, derivedState, forViewer } from '../../../../lib/showPayload';
 
 export const NEW_ARTIST_SHARE = 0.2;
 
@@ -67,7 +67,7 @@ export async function GET(request) {
   for (const r of recordings || []) ids.add(r.artist_id);
   const { data: profiles } = ids.size ? await admin.from('public_profiles').select(PUBLIC_PROFILE_COLUMNS + ', created_at').in('id', [...ids]) : { data: [] };
   const profilesById = new Map((profiles || []).map((p) => [p.id, p]));
-  const attach = (s) => s && { ...s, derived_state: derivedState(s), artist: profilesById.get(s.artist_id) || null, artist_b: profilesById.get(s.artist_b_id) || null };
+  const attach = (s) => s && { ...forViewer(s), derived_state: derivedState(s), artist: profilesById.get(s.artist_id) || null, artist_b: profilesById.get(s.artist_b_id) || null };
   const cards = orderFeed({ shows: shows || [], recordings: recordings || [], followedIds, genres, profilesById })
     .map((c) => (c.show ? { ...c, show: attach(c.show) } : { ...c, recording: { ...c.recording, artist: profilesById.get(c.recording.artist_id) || null } }));
   return withCorrelation(NextResponse.json({ cards, serverNow: nowIso, signedIn: Boolean(session.user) }), cid);

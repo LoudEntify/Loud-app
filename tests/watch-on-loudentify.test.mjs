@@ -327,3 +327,10 @@ test('a solo show is one picture; Versus is two, in the compositor\'s own shapes
   // Nobody is recognisable but somebody is sending: still a picture.
   assert.equal(stageFor({ cameras: [{ identity: 'someone' }], mode: 'versus' }).length, 1);
 });
+
+test('every route that hands a viewer a show hands it the same delivery', () => {
+  for (const p of ['app/api/viewer/feed/route.js', 'app/api/viewer/search/route.js', 'app/api/viewer/live/route.js', 'lib/site/publicShows.js']) {
+    assert.match(read(p), /forViewer\(/, `${p} shapes its shows through forViewer`);
+  }
+  assert.match(read('lib/showPayload.js'), /const show = forViewer\(row\);/);
+});

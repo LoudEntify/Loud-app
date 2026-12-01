@@ -6,7 +6,7 @@ import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { rateLimit, clientKey } from '../../../../lib/rateLimit';
 import { correlationFrom, withCorrelation } from '../../../../lib/correlation';
 import { optionalSession } from '../../../../lib/viewerAuth';
-import { SHOW_COLUMNS, PUBLIC_PROFILE_COLUMNS, derivedState } from '../../../../lib/showPayload';
+import { SHOW_COLUMNS, PUBLIC_PROFILE_COLUMNS, derivedState, forViewer } from '../../../../lib/showPayload';
 
 export async function GET(request) {
   const cid = correlationFrom(request);
@@ -40,7 +40,7 @@ export async function GET(request) {
   const { data: profiles } = ids.length ? await admin.from('public_profiles').select(PUBLIC_PROFILE_COLUMNS).in('id', ids) : { data: [] };
   const byId = new Map((profiles || []).map((p) => [p.id, p]));
   const now = Date.now();
-  const shaped = list.map((s) => ({ ...s, derived_state: derivedState(s, now), artist: byId.get(s.artist_id) || null, artist_b: byId.get(s.artist_b_id) || null, reminded: reminded.has(s.id), followed: followed.has(s.artist_id) }));
+  const shaped = list.map((s) => ({ ...forViewer(s), derived_state: derivedState(s, now), artist: byId.get(s.artist_id) || null, artist_b: byId.get(s.artist_b_id) || null, reminded: reminded.has(s.id), followed: followed.has(s.artist_id) }));
   const liveNow = shaped.filter((s) => s.derived_state === 'live').sort((a, b) => Number(b.followed) - Number(a.followed));
   const soon = shaped.filter((s) => s.derived_state !== 'live' && s.derived_state !== 'ended' && Date.parse(s.slated_at) - now < 4 * 3600000);
   const upcoming = shaped.filter((s) => s.derived_state !== 'live' && s.derived_state !== 'ended' && Date.parse(s.slated_at) - now >= 4 * 3600000);
