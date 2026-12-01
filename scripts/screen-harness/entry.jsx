@@ -5,6 +5,7 @@ import { useBackingTrack } from '../../native/src/backingTrack.js';
 import KitCheck from '../../native/app/artist/kit-check.js';
 import CameraOnly from '../../native/app/camera.js';
 import Schedule from '../../native/app/artist/schedule.js';
+import Cues from '../../native/app/artist/cues.js';
 import { ChatBox, EmojiText } from '../../native/src/chat/ChatBox.js';
 import { Text } from 'react-native';
 function ChatDemo() {
@@ -24,6 +25,6 @@ function ChatDemo() {
 globalThis.fetch = async (url, o) => ({ ok: true, json: async () => ({ bytes: 400 * 1024 }) });
 function Grab() { const b = useBackingTrack(); globalThis.__backing = b; return null; }
 const root = createRoot(document.getElementById('root'));
-globalThis.__mount = () => root.render(<View style={{ width: '100vw', height: '100vh' }}><Grab />{({ camera: <CameraOnly />, chat: <ChatDemo />, schedule: <Schedule /> })[new URLSearchParams(location.search).get('screen')] || <KitCheck />}</View>);
+globalThis.__mount = () => root.render(<View style={{ width: '100vw', height: '100vh' }}><Grab />{({ camera: <CameraOnly />, chat: <ChatDemo />, schedule: <Schedule />, cues: <Cues /> })[new URLSearchParams(location.search).get('screen')] || <KitCheck />}</View>);
 globalThis.__unmount = () => root.render(null);
 globalThis.__mount();

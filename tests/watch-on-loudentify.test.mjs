@@ -334,3 +334,20 @@ test('every route that hands a viewer a show hands it the same delivery', () => 
   }
   assert.match(read('lib/showPayload.js'), /const show = forViewer\(row\);/);
 });
+
+test('a viewer\'s phone is set up for listening to music, not for a call, and put back afterwards', () => {
+  const phone = read('native/src/player/LiveRoom.js');
+  assert.match(phone, /configureAudio\?\.\(\{ android: \{ audioTypeOptions: AndroidAudioTypePresets\.media \} \}\)/);
+  // Set before joining: the preset only applies to a room joined after it.
+  assert.ok(phone.indexOf('await soundForWatching();') < phone.indexOf('await r.connect('), 'sound is set up before the room is joined');
+  assert.match(phone, /soundPutBack\(\);/);
+  assert.match(phone, /AndroidAudioTypePresets\.communication/);
+});
+
+test('the website does not trust a flag about sound: it tries, looks, and offers one touch', () => {
+  const web = read('lib/player/liveRoom.js');
+  assert.match(web, /if \(el\.paused\) ok = false;/, 'an element the browser paused is not counted as playing');
+  assert.match(web, /el\.muted = true; el\.play\?\.\(\)\.catch/, 'refused sound leaves the show running silently');
+  assert.match(web, /firstTouch = \(\) => \{ wantSound\(\); \};/, 'and any touch turns it on');
+  assert.match(web, /unmute\(\) \{ soundOn = true; wantSound\(\); \}/);
+});

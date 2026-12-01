@@ -62,6 +62,7 @@ import {
   goLiveVerdict, goLiveLine, nextZoom, sendingTiles,
 } from '@loud/lib/kitSteps.js';
 import { defaultSetupName } from '@loud/lib/kitSetup.js';
+import { cuesFromSheet, cueCountLine } from '@loud/lib/cueTake.js';
 import { useRehearsalRoom, REHEARSAL_FAILED } from '../../src/rehearsalRoom';
 import { AudioMeterProvider } from '../../src/audioMeter';
 import { useHeadphoneDelay, restoreHeadphoneDelay } from '../../src/headphoneDelay';
@@ -386,6 +387,21 @@ export default function KitCheck() {
   const earphones = backing.headphones || earphonesSaid;
   const setHeadphones = backing.setHeadphones;
   const onEarphones = useCallback((kind) => { setEarphonesSaid(kind); setHeadphones(kind); }, [setHeadphones]);
+  // What is saved for this track's cuts, for the line under "Cue the
+  // cuts". Read again each time kit check comes back to the front, so
+  // it is right after the artist has been to the cue screen and saved.
+  const trackHash = backing.rowHash || null;
+  const [cutsLine, setCutsLine] = useState(null);
+  useEffect(() => {
+    if (!accessToken || !trackHash || !focused) return undefined;
+    let stop = false;
+    api(`/api/cue-sheets?track_hash=${trackHash}`, { accessToken }).then((r) => {
+      if (stop || !r.ok) return;
+      const n = cuesFromSheet(r.data?.sheet).cues;
+      setCutsLine(n.length ? `${cueCountLine(n)} saved` : null);
+    }, () => {});
+    return () => { stop = true; };
+  }, [accessToken, trackHash, focused]);
   // The track stops when the artist leaves its step, by any road: Next,
   // Previous, the sync screen, another screen opened on top, or closing
   // kit check. Korey, 1 Dec: "when I leave the backing track page from
@@ -688,6 +704,8 @@ export default function KitCheck() {
             onEarphones={onEarphones}
             onSync={() => setView('sync')}
             onChooseTrack={() => router.push('/settings/studio')}
+            onCueCuts={() => router.push('/artist/cues')}
+            cutsLine={cutsLine}
           />
         ) : null}
 

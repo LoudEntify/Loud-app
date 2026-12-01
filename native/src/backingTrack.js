@@ -16,7 +16,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import {
   newTransport, loadTrack, unloadTrack, togglePlay, seekTo, reportPosition,
   setVolume, nativeTrackConfig, trackIdentityOk, describeIdentity,
-  trackPlaybackAllowed, MAX_TRACK_SECONDS,
+  trackPlaybackAllowed, MAX_TRACK_SECONDS, playheadMs,
 } from '@loud/lib/audio/tracks.js';
 import { usableDelayMs } from '@loud/lib/audio/sync.js';
 import * as LoudCamera from '../modules/loud-camera';
@@ -72,6 +72,21 @@ const ACTIONS = Object.freeze({
   seek: controller.seek,
   setHeadphones: setTrackHeadphones,
 });
+
+/**
+ * Where the playhead is this instant, in milliseconds. Asked of the
+ * mixer itself rather than read from the last poll, which can be a
+ * quarter of a second old: a cue placed on a beat has to land on it
+ * (app/artist/cues.js). Falls back to the last poll if the mixer does
+ * not answer.
+ */
+export async function playheadNowMs() {
+  try {
+    const r = await LoudCamera.backingTrackState();
+    if (Number.isFinite(r?.positionSeconds)) return Math.max(0, Math.round(r.positionSeconds * 1000));
+  } catch { /* the last poll will do */ }
+  return playheadMs(getBackingTrackHost().transport || EMPTY);
+}
 
 /**
  * The backing track, for a SCREEN.

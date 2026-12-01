@@ -28,9 +28,11 @@ import { useOwnCamera, OWN_CAMERA_LIVE } from '../../../src/ownCamera';
 import { LOOK_CHOICES } from '@loud/lib/direction.js';
 import { describeTransport } from '@loud/lib/audio/tracks.js';
 import { useBackingTrack } from '../../../src/backingTrack';
+import { CueFollower } from '../../../src/cueFollow';
 import { TrackReadout } from '../../../src/TrackReadout';
 import { showOrientation } from '@loud/lib/orientation.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
+import { cuesFromSheet } from '@loud/lib/cueTake.js';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
 import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, DEFAULT_CUT } from '@loud/lib/liveCuts.js';
@@ -179,6 +181,31 @@ export default function Console() {
     Haptics.selectionAsync().catch(() => {});
   }
 
+  // ── THE TRACK'S CUE SHEET ───────────────────────────────────
+  // The cuts the artist cued for this backing track (app/artist/cues.js,
+  // Korey 1 Dec point 7). With the director on Auto the picture follows
+  // them while the track plays. A cut to a camera that is not there is
+  // skipped and whatever is on air stays on air (lib/liveCuts.js rule
+  // 1). It does not make the director Manual: only a hand on a camera
+  // does that, and then the sheet waits until Auto.
+  const trackHash = backing.rowHash || null;
+  const [sheetCues, setSheetCues] = useState([]);
+  useEffect(() => {
+    setSheetCues([]);
+    if (!accessToken || !trackHash) return undefined;
+    let stop = false;
+    api(`/api/cue-sheets?track_hash=${trackHash}`, { accessToken }).then((r) => {
+      if (!stop && r.ok) setSheetCues(cuesFromSheet(r.data?.sheet).cues);
+    }, () => {});
+    return () => { stop = true; };
+  }, [accessToken, trackHash]);
+  const followRef = useRef(null);
+  followRef.current = (role) => {
+    const r = resolveCut({ current: cut, requested: role, mode, cameras, brollCount, settings: data?.direction || null });
+    if (!r.refused && r.role !== cut) setCut(r.role);
+  };
+  const followCue = useCallback((role) => followRef.current?.(role), []);
+
   async function goLive() {
     setBusy('live'); setErr(null);
     const r = await api(`/api/artist/shows/${id}/go-live`, { method: 'POST', accessToken });
@@ -323,10 +350,14 @@ export default function Console() {
           <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>{viewers}</Text>
         </View>
         <View style={{ flex: 1 }} />
+        {/* Follows the playhead and takes each cue as the track reaches
+            it. It draws nothing, and is its own component so the track's
+            position does not redraw the console four times a second. */}
+        <CueFollower key={trackHash || 'none'} cues={sheetCues} mode={mode} onTake={followCue} delayMs={backing.delayMs} />
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: mode === 'manual' }}
-          accessibilityLabel={directorLabel(mode)}
+          accessibilityLabel={sheetCues.length && mode === 'auto' ? `${directorLabel(mode)}, following your cuts` : directorLabel(mode)}
           onPress={() => takeCut(mode === 'auto' ? cut : 'auto')}
           style={{ height: 36, paddingHorizontal: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: mode === 'manual' ? color.teal : 'rgba(1,22,39,0.6)' }}
         >

@@ -426,6 +426,75 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   await context.close();
 }
 
+// ── I: cue the cuts ───────────────────────────────────────────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/BackHandler is not supported on web/.test(m.text())) problems.push(`console: ${m.text().slice(0, 300)}`); });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${String(e).slice(0, 400)}`));
+  await page.addInitScript(() => { globalThis.__phone = { available: true, current: true, track: null, playing: false, pos: 0, calls: [] }; });
+  await page.goto(url + '?screen=cues'); await page.waitForTimeout(700);
+  const tag = `cues ${w}`;
+  const HASH = 'ab'.repeat(32);
+
+  // No track cued: it says so and offers the library.
+  expect(await t(page, 'cues-no-track').count() === 1, `${tag}: with no track it says to choose one first`);
+  await shot(page, `I0-cues-no-track-${w}`);
+
+  // A track with a sheet already saved on the website, including a clip cue the phone does not edit.
+  await page.evaluate((hash) => {
+    globalThis.__phone.sheet = { cues: [
+      { timestamp_ms: 4000, shot_type: 'closeUp', slot_role: 'close' },
+      { timestamp_ms: 9000, shot_type: 'bRollClip', slot_role: 'broll', clip_id: 'clip-1' },
+    ] };
+    return globalThis.__backing.load({ path: 'file:///t1', trackId: 't1', rowHash: hash, fileHash: hash, headphones: 'wired', title: 'Korey - No Other Name (1)' });
+  }, HASH);
+  await page.waitForTimeout(600);
+  expect((await t(page, 'cues-track').innerText()).includes('No Other Name'), `${tag}: it names the track`);
+  expect(await t(page, 'cue-row-0').count() === 1 && await t(page, 'cue-row-1').count() === 0, `${tag}: the saved camera cut is listed, the clip cue is not`);
+  expect((await t(page, 'cue-row-0').innerText()).replace(/\s+/g, ' ').includes('0:04.0 Close'), `${tag}: as a time and a camera`);
+  expect(await t(page, 'cues-save').getAttribute('aria-disabled') === 'true', `${tag}: nothing to save yet`);
+
+  // Play, and tap cameras as it goes.
+  await t(page, 'cues-play').click(); await page.waitForTimeout(900);
+  await t(page, 'cue-side').click(); await page.waitForTimeout(300);
+  expect((await t(page, 'cues-note').innerText()).startsWith('Cut to Side at '), `${tag}: a tap says what it did, got "${await t(page, 'cues-note').innerText()}"`);
+  await page.waitForTimeout(900);
+  await t(page, 'cue-main').click(); await page.waitForTimeout(300);
+  const rows = await page.locator('[data-testid^="cue-row-"]').count();
+  expect(rows === 3, `${tag}: three cuts after two taps, got ${rows}`);
+  const times = await page.locator('[data-testid^="cue-go-"]').evaluateAll((els) => els.map((e) => e.textContent));
+  expect(JSON.stringify(times) === JSON.stringify([...times].sort()), `${tag}: in time order, got ${times.join(' | ')}`);
+  expect(new Set(times.map((x) => x.slice(0, 6))).size === 3, `${tag}: each tap landed at its own moment, not all at one, got ${times.join(' | ')}`);
+  expect((await t(page, 'cues-save').innerText()).includes('Save these cuts'), `${tag}: Save is offered`);
+  await t(page, 'cues-play').click(); await page.waitForTimeout(300);
+  await t(page, 'cues-save').scrollIntoViewIfNeeded();
+  await shot(page, `I1-cues-${w}`);
+
+  // Every control is a full touch target and none run off the side.
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cue-"],[data-testid^="cues-"]')].filter((e) => e.getAttribute('role') === 'button').map((e) => { const r = e.getBoundingClientRect(); return { id: e.getAttribute('data-testid'), x: r.x, w: r.width, h: r.height }; }));
+  for (const b of boxes) { if (b.h < 43.5) problems.push(`${tag}: "${b.id}" is only ${Math.round(b.h)}px high`); if (b.x < -0.5 || b.x + b.w > w + 0.5) problems.push(`${tag}: "${b.id}" runs off the side`); }
+  expect(boxes.length >= 10, `${tag}: found the controls to measure, got ${boxes.length}`);
+
+  // Remove one, then save: the clip cue made on the website goes back with it.
+  await t(page, 'cue-remove-0').click(); await page.waitForTimeout(150);
+  expect(await page.locator('[data-testid^="cue-row-"]').count() === 2, `${tag}: Remove takes one out`);
+  await t(page, 'cues-save').click(); await page.waitForTimeout(300);
+  const posted = (await calls(page, 'api')).filter((c) => c[1] === 'POST' && c[2] === '/api/cue-sheets').at(-1)?.[3];
+  expect(posted?.track_hash === HASH && posted?.name === 'Default' && posted?.fallback_behaviour === 'hold_last', `${tag}: saved under the track, got ${JSON.stringify(posted).slice(0, 160)}`);
+  expect(posted?.cues?.length === 3 && posted.cues.some((c) => c.clip_id === 'clip-1'), `${tag}: two camera cuts and the clip cue that was already there, got ${JSON.stringify(posted?.cues)}`);
+  expect((await t(page, 'cues-note').innerText()).startsWith('Saved. 2 cuts'), `${tag}: it says it saved`);
+  expect(await t(page, 'cues-save').getAttribute('aria-disabled') === 'true', `${tag}: and Save rests`);
+
+  // A failed save says so and keeps the cuts.
+  await page.evaluate(() => { globalThis.__phone.saveCuesFails = true; });
+  await t(page, 'cue-close').click(); await page.waitForTimeout(250);
+  await t(page, 'cues-save').click(); await page.waitForTimeout(300);
+  expect((await t(page, 'cues-note').innerText()).includes('could not save'), `${tag}: a failed save says so`);
+  expect(await page.locator('[data-testid^="cue-row-"]').count() >= 2, `${tag}: and nothing is lost`);
+  await context.close();
+}
+
 await browser.close();
 console.log(problems.length ? problems.join('\n') : 'ALL GOOD');
 console.log(`${problems.length} problems`);

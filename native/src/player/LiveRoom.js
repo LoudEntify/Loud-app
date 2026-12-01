@@ -24,7 +24,26 @@ import {
 
 let VideoTrack = null;
 let AudioSession = null;
-try { ({ VideoTrack, AudioSession } = require('@livekit/react-native')); } catch { /* Expo Go: no native LiveKit */ }
+let AndroidAudioTypePresets = null;
+try { ({ VideoTrack, AudioSession, AndroidAudioTypePresets } = require('@livekit/react-native')); } catch { /* Expo Go: no native LiveKit */ }
+
+// ── A VIEWER IS LISTENING TO MUSIC, NOT ON A CALL ─────────────
+// LiveKit sets a phone up for a two-way call unless told otherwise:
+// Android's call mode, the call volume, a loudspeaker tuned for speech.
+// A viewer sends nothing and is listening to a show, so the phone is
+// told this is media: the ordinary speaker or earphones, the media
+// volume the side buttons change, and no speech tuning on the music.
+// It is LiveKit's own preset for this ("media playback"). It has to be
+// set before joining, and it is put back to the call preset on leaving
+// so nothing that opens a room afterwards inherits it.
+async function soundForWatching() {
+  try { if (AndroidAudioTypePresets?.media) await AudioSession?.configureAudio?.({ android: { audioTypeOptions: AndroidAudioTypePresets.media } }); } catch { /* the default still plays */ }
+  try { await AudioSession?.startAudioSession?.(); } catch { /* sound still plays on Android */ }
+}
+async function soundPutBack() {
+  try { await AudioSession?.stopAudioSession?.(); } catch { /* closing */ }
+  try { if (AndroidAudioTypePresets?.communication) await AudioSession?.configureAudio?.({ android: { audioTypeOptions: AndroidAudioTypePresets.communication } }); } catch { /* closing */ }
+}
 
 const LINES = {
   connecting: 'Connecting to the show',
@@ -69,9 +88,8 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
     const connectOnce = async () => {
       const got = await api(`/api/token?room=${encodeURIComponent(roomName)}&identity=${encodeURIComponent(viewerIdentity(showRef.current?.id))}`);
       if (!got.ok || !got.data?.token) throw new Error(got.data?.error || 'could not get in');
-      // The phone has to be told it is playing sound, or an iPhone
-      // stays silent. Harmless where it is already so.
-      try { await AudioSession?.startAudioSession?.(); } catch { /* sound still plays on Android */ }
+      // The phone has to be told it is playing sound, and what kind.
+      await soundForWatching();
 
       const r = new Room({ adaptiveStream: false });
       const redraw = () => { if (alive) bump(); };
@@ -107,7 +125,7 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
       alive = false;
       sub.remove();
       link.stop();
-      try { AudioSession?.stopAudioSession?.(); } catch { /* closing */ }
+      soundPutBack();
     };
   }, [roomName, onState]);
 
