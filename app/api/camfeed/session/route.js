@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { effectiveState } from '../../../../lib/showState';
+import { isOverForCameras } from '../../../../lib/showState';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import {
   REHEARSAL_TOKEN_TTL,
@@ -119,13 +119,19 @@ export async function POST(request) {
     //
     // effectiveState needs the window columns, so the select widens from
     // 'state' to the four it reads. That is the whole change.
+    //
+    // 1 DECEMBER: the clock no longer takes a camera off a show that is
+    // ON. A show that has started and that nobody has ended keeps its
+    // cameras past its booked length (lib/showState.js isOverForCameras).
+    // The clock still ends the ones nobody started, which is the case
+    // above.
     if (isShow) {
       const { data: show } = await admin
         .from('shows')
-        .select('state, slated_at, ends_at, duration_minutes')
+        .select('state, slated_at, ends_at, duration_minutes, actual_started_at, actual_ended_at, cancelled_at')
         .eq('room_name', room)
         .maybeSingle();
-      if (show && effectiveState(show) === 'ended') {
+      if (show && isOverForCameras(show)) {
         return NextResponse.json({
           supported: true,
           revoked: false,

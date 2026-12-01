@@ -1,7 +1,7 @@
 import { AccessToken } from 'livekit-server-sdk';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
-import { WINDOW_OPENS_BEFORE_MS, showWindowClosesAt } from '../../../../lib/showWindow';
+import { performerGate } from '../../../../lib/showWindow';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
 
@@ -30,19 +30,6 @@ import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
 // an artist could be told their window was shut by a screen and let in
 // by this route, or the reverse.
 
-function windowState(show, now = Date.now()) {
-  const slated = new Date(show.slated_at).getTime();
-  if (Number.isNaN(slated)) return { open: false, reason: 'This show has no valid start time.' };
-  if (show.state === 'ended') return { open: false, reason: 'This show has ended.' };
-  const opens = slated - WINDOW_OPENS_BEFORE_MS;
-  const closes = showWindowClosesAt(show);
-  if (now < opens) {
-    const mins = Math.ceil((opens - now) / 60000);
-    return { open: false, reason: `Too early — your window opens in ${mins} minute${mins === 1 ? '' : 's'}.` };
-  }
-  if (now >= closes) return { open: false, reason: 'This show\'s window has closed.' };
-  return { open: true };
-}
 
 export async function POST(request) {
   try {
@@ -73,7 +60,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Show not found' }, { status: 404 });
     }
 
-    const gate = windowState(show);
+    const gate = performerGate(show);
     if (!gate.open) {
       return NextResponse.json({ error: gate.reason }, { status: 403 });
     }
