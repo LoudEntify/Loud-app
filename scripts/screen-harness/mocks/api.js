@@ -2,7 +2,17 @@ const P = () => (globalThis.__phone || {});
 const state = { direction: { openingCut: 'main' }, audio: { preset: 'warm' } };
 export async function api(path, { method = 'GET', body } = {}) {
   (P().calls || []).push(['api', method, path, body]);
+  if (path === '/api/camfeed/session') {
+    return P().sessionAnswer || { ok: true, status: 200, data: { supported: true, token: 't2', url: 'wss://x', room: 'rehearsal-u1', role: 'close', context: 'rehearsal', generation: 1 } };
+  }
   if (path === '/api/camfeed/pair') {
+    if (body?.code) {
+      return P().codeBad
+        ? { ok: false, status: 410, data: { error: 'That pairing code has expired. Generate a new one.' } }
+        : { ok: true, status: 200, data: { token: 't', url: 'wss://x', room: 'rehearsal-u1', role: 'close', context: 'rehearsal', pairingId: 'p1', deviceSecret: 's1', generation: 1 } };
+    }
+    if (body?.action === 'invite') return { ok: true, status: 200, data: { pairing: { code: 'ABC2K9', expiresAt: new Date(Date.now() + 600000).toISOString(), role: body.role } } };
+    if (body?.action === 'migrate') return { ok: true, status: 200, data: { migrated: 0 } };
     if (body?.action === 'list') return { ok: true, data: { pairings: [] } };
     if (P().roomFails) return { ok: false, data: { error: 'We could not open your rehearsal room.' } };
     return { ok: true, data: { token: 't', url: 'wss://x', room: 'rehearsal-u1' } };

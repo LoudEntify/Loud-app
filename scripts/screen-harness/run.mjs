@@ -82,8 +82,9 @@ async function tapCheck(page, label) {
   await shot(page, 'A2b-cameras-remote');
   await t(page, 'kit-open-on-this').click(); await page.waitForTimeout(300);
   expect(await t(page, 'kit-opening-on').count() === 1, 'opening cut was saved to the close camera');
-  await t(page, 'kit-add-camera').click();
-  expect((await calls(page, 'push')).some((c) => c[1] === '/settings/pair'), 'Add camera opens pairing');
+  await t(page, 'kit-add-camera').click(); await page.waitForTimeout(300);
+  expect(await t(page, 'kit-add-camera-panel').count() === 1, 'Add camera opens the code on the same picture');
+  await t(page, 'kit-add-cancel').click(); await page.waitForTimeout(200);
   // a camera joins late
   await page.evaluate(() => { const id = 'camfeed-a-side-3333'; const pub = { track: {}, isMuted: false }; globalThis.__room.remoteParticipants.set(id, { identity: id, videoTrackPublications: new Map([[id, pub]]) }); globalThis.__room._emit('participantConnected'); });
   await page.waitForTimeout(200);
@@ -256,6 +257,82 @@ async function tapCheck(page, label) {
   const made = await calls(page, 'CameraSession'); const stopped = await calls(page, 'stop');
   expect(made.length === stopped.length, `leaving kit check closes the camera (opened ${made.length}, closed ${stopped.length})`);
   expect(await page.evaluate(() => globalThis.__phone.meterOpen) === false, 'and the microphone');
+  await context.close();
+}
+
+// ── E: Add camera, from kit check step 2 ──────────────────────
+{
+  const { page, context } = await open({});
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  await t(page, 'kit-next').click(); await page.waitForTimeout(250);
+  await t(page, 'kit-add-camera').click(); await page.waitForTimeout(500);
+  expect((await t(page, 'kit-add-code').innerText()) === 'ABC 2K9', `the code is shown spaced: ${await t(page, 'kit-add-code').innerText()}`);
+  expect((await calls(page, 'api')).some((c) => c[3]?.action === 'invite' && c[3].role === 'close'), 'the first added camera is given Close without asking');
+  expect(await t(page, 'kit-canvas-dim').count() === 1, 'the picture is dimmed behind the code');
+  await shot(page, 'E1-add-camera'); await tapCheck(page, 'add-camera');
+  // the other device joins
+  await page.evaluate(() => { const id = 'camfeed-a-close-2222'; const pub = { track: {}, isMuted: false }; globalThis.__room.remoteParticipants.set(id, { identity: id, videoTrackPublications: new Map([[id, pub]]) }); globalThis.__room._emit('participantConnected'); });
+  await page.waitForTimeout(400);
+  expect(await t(page, 'kit-add-arrived').count() === 1, 'it says the camera connected');
+  await shot(page, 'E2-arrived');
+  await page.waitForTimeout(1500);
+  expect(await t(page, 'kit-view-steps-cameras').count() === 1 && await t(page, 'kit-camera-tile-camfeed-a-close-2222').count() === 1, 'and goes back to step 2 with the new tile');
+  await t(page, 'kit-add-camera').click(); await page.waitForTimeout(400);
+  expect((await calls(page, 'api')).some((c) => c[3]?.action === 'invite' && c[3].role === 'side'), 'the next one is given Side');
+  await t(page, 'kit-add-cancel').click(); await page.waitForTimeout(200);
+  expect(await t(page, 'kit-view-steps-cameras').count() === 1, 'Cancel goes back');
+  await page.evaluate(() => { const id = 'camfeed-a-side-3333'; const pub = { track: {}, isMuted: false }; globalThis.__room.remoteParticipants.set(id, { identity: id, videoTrackPublications: new Map([[id, pub]]) }); globalThis.__room._emit('participantConnected'); });
+  await page.waitForTimeout(300);
+  await t(page, 'kit-add-camera').click(); await page.waitForTimeout(300);
+  expect(await t(page, 'kit-add-full').count() === 1, 'with three cameras it says that is all, in words');
+  await shot(page, 'E3-full'); await tapCheck(page, 'add-full');
+  await context.close();
+}
+
+// ── F: a device as a camera only ──────────────────────────────
+for (const [w, h, tag] of [[390, 844, ''], [360, 640, '-small']]) {
+  const { page, context } = await open({ width: w, height: h });
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(url + '?screen=camera'); await page.waitForTimeout(800);
+  expect(await t(page, 'camera-join').count() === 1, 'an ordinary device sees Join as a camera');
+  await shot(page, `F1-join${tag}`); await tapCheck(page, `camera-join${tag}`);
+  expect(await t(page, 'camera-join-typed').getAttribute('aria-disabled') === 'true', 'Join waits for a code');
+  await page.evaluate(() => { globalThis.__phone.codeBad = true; });
+  await t(page, 'camera-code').fill('abc 2k9'); await t(page, 'camera-join-typed').click(); await page.waitForTimeout(400);
+  expect((await t(page, 'camera-join-error').innerText()).includes('expired'), 'a bad code is said in words');
+  await page.evaluate(() => { globalThis.__phone.codeBad = false; });
+  await t(page, 'camera-join-typed').click(); await page.waitForTimeout(700);
+  expect(await t(page, 'camera-only').count() === 1, 'a good code makes this device a camera');
+  expect((await t(page, 'camera-title').innerText()) === 'Close camera', 'it says which camera it is');
+  expect((await page.locator('body').innerText()).includes('REHEARSAL'), 'and that this is rehearsal');
+  await shot(page, `F2-camera${tag}`); await tapCheck(page, `camera-only${tag}`);
+  await t(page, 'kit-zoom-in').click(); await page.waitForTimeout(250);
+  expect((await t(page, 'kit-zoom-value').innerText()) === '1.5x', 'zoom works here');
+  await t(page, 'kit-rotate').click(); await page.waitForTimeout(600);
+  expect((await calls(page, 'CameraSession')).at(-1)[1].orientation === 'landscape', 'Rotate turns it on its side');
+  // the artist goes live
+  await page.evaluate(() => { globalThis.__phone.sessionAnswer = { ok: true, status: 200, data: { supported: true, token: 't3', url: 'wss://x', room: 'show-42', role: 'close', context: 'show', generation: 2 } }; });
+  await page.waitForTimeout(4800);
+  expect((await page.locator('body').innerText()).includes('ON AIR'), 'when the artist goes live it follows and says ON AIR');
+  expect((await calls(page, 'CameraSession')).at(-1)[1].room === 'show-42', 'in the show room');
+  await shot(page, `F3-on-air${tag}`);
+  // closed and opened again
+  await page.goto(url + '?screen=camera'); await page.waitForTimeout(1200);
+  expect(await t(page, 'camera-only').count() === 1, 'closed and opened again it is still the camera');
+  // stop
+  await t(page, 'camera-stop').click(); await page.waitForTimeout(150);
+  await shot(page, `F4-stop-confirm${tag}`); await tapCheck(page, `camera-stop${tag}`);
+  await t(page, 'camera-stop-confirm').click(); await page.waitForTimeout(500);
+  expect(await t(page, 'camera-join').count() === 1, 'Stop being a camera returns it to an ordinary device');
+  expect(await page.evaluate(() => localStorage.getItem('loud.pairedCamera.v1')) === null, 'and forgets the pairing');
+  const made = await calls(page, 'CameraSession'); const stopped = await calls(page, 'stop');
+  expect(made.length === stopped.length, `with every camera closed (opened ${made.length}, closed ${stopped.length})`);
+  // removed on the main device
+  await t(page, 'camera-code').fill('ABC2K9'); await t(page, 'camera-join-typed').click(); await page.waitForTimeout(700);
+  await page.evaluate(() => { globalThis.__phone.sessionAnswer = { ok: true, status: 200, data: { supported: true, revoked: true } }; });
+  await page.waitForTimeout(4800);
+  expect((await t(page, 'camera-stopped-line').innerText()).includes('removed on the main device'), 'removed on the main device: it stops and says why');
+  await shot(page, `F5-removed${tag}`);
   await context.close();
 }
 

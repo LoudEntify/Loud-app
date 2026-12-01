@@ -93,6 +93,16 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
       return;
     }
 
+    // Bring the added cameras along. A camera paired during kit check is
+    // in the rehearsal room; this points every one of the artist's
+    // cameras at this show's room, and each follows within a few seconds
+    // (src/pairedCameraController.js on a phone, the camera page in a
+    // browser). Until 1 December only the pilot's old browser kit check
+    // did this, so cameras added from the app were never in the show.
+    // It changes nothing for a camera that is already there, and a
+    // failure is not a reason to hold the main camera back.
+    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'migrate', show_id: showId } }).catch(() => {});
+
     // The artist's saved vocal chain, for the session to install before
     // the microphone opens (src/cameraSession.js says why it is there).
     // A read that fails does not hold a show up: the session keeps

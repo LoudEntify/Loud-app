@@ -8,13 +8,13 @@ import { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { color, face, size, Icon, LevelMeter } from '../ui';
 import { micWatchStep } from '@loud/lib/audio/meter.js';
-import { zoomLabel } from '@loud/lib/kitSteps.js';
 import { useMeter, IS_EMULATOR, EMULATOR_MIC_HINT, meterIsDigitallySilent } from '../audioMeter';
 import { HearYourself } from '../HearYourself';
 import { OldAppNotice } from '../OldAppNotice';
 import { TrackReadout } from '../TrackReadout';
 import { useBackingTrack } from '../backingTrack';
 import { RoomFeed } from './KitCanvas';
+import { CameraControls, cameraCanZoom } from './CameraControls';
 import { Panel, Pill, Mark, MarkLine, kitText, INK_CONTROL, INK_PANEL, LINE } from './KitChrome';
 
 const Spacer = () => <View style={{ flex: 1 }} />;
@@ -35,36 +35,12 @@ function OverPicture({ children, style }) {
 // at the shot.
 export function StepCamera({ state, prefs, zoom, limits, controls, viewersSee, problem, onFacing, onFlip, onTurn, onZoom, onRetry, onAllow }) {
   const full = controls === 'full';
-  const canZoom = full && limits && limits.max > limits.min + 0.001;
+  const canZoom = cameraCanZoom(full, limits);
   return (
     <>
       <Spacer />
       <View style={{ paddingHorizontal: 12, gap: 12 }}>
-        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Which camera on this device">
-          {['back', 'front'].map((f) => (
-            <Pill
-              key={f}
-              kind={prefs.facing === f ? 'solid' : 'outline'}
-              selected={prefs.facing === f}
-              onPress={() => onFacing(f)}
-              style={{ flex: 1 }}
-              testID={`kit-facing-${f}`}
-            >
-              {f === 'back' ? 'Back camera' : 'Front camera'}
-            </Pill>
-          ))}
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <Pill kind={prefs.flip ? 'solid' : 'outline'} selected={prefs.flip} disabled={!full} onPress={onFlip} accessibilityLabel="Flip the picture left to right" testID="kit-flip">Flip</Pill>
-          <Pill kind={prefs.turned ? 'solid' : 'outline'} selected={prefs.turned} disabled={!full} onPress={onTurn} accessibilityLabel="Rotate the picture half a turn" testID="kit-rotate">Rotate</Pill>
-          <View style={{ flex: 1 }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 48, paddingHorizontal: 4, borderRadius: 24, backgroundColor: INK_CONTROL, borderWidth: 1, borderColor: 'rgba(253,255,252,0.6)' }}>
-            <ZoomButton label="Zoom out" disabled={!canZoom || zoom <= limits.min + 0.001} onPress={() => onZoom(-1)} testID="kit-zoom-out">−</ZoomButton>
-            <Text style={[kitText.body, { fontFamily: face.bold, fontWeight: '700', minWidth: 44, textAlign: 'center' }]} accessibilityLabel={`Zoom ${zoomLabel(zoom)}`} testID="kit-zoom-value">{zoomLabel(zoom)}</Text>
-            <ZoomButton label="Zoom in" disabled={!canZoom || zoom >= limits.max - 0.001} onPress={() => onZoom(1)} testID="kit-zoom-in">+</ZoomButton>
-          </View>
-        </View>
+        <CameraControls prefs={prefs} zoom={zoom} limits={limits} full={full} onFacing={onFacing} onFlip={onFlip} onTurn={onTurn} onZoom={onZoom} />
 
         <OverPicture style={{ alignSelf: 'stretch', gap: 6 }}>
           <MarkLine mark={state.mark} line={state.line} testID="kit-camera-state" />
@@ -79,23 +55,6 @@ export function StepCamera({ state, prefs, zoom, limits, controls, viewersSee, p
         </OverPicture>
       </View>
     </>
-  );
-}
-
-function ZoomButton({ children, label, disabled, onPress, testID }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      testID={testID}
-      hitSlop={{ top: 2, bottom: 2 }}
-      style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}
-    >
-      <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 24, color: color.porcelain, lineHeight: 28 }}>{children}</Text>
-    </Pressable>
   );
 }
 

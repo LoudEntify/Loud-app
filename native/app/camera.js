@@ -1,111 +1,70 @@
-// CameraMode.dc.html — this phone becomes one camera for a show.
+// This device as a camera, and nothing else.
 //
-// The screen a second phone sits on, on a stand, for the length of a
-// performance. Everything about it follows from that: it keeps the screen
-// awake, it says plainly when it is on air and when it is not, and the
-// board's one instruction — "Keep this phone plugged in and on this
-// screen" — is the only copy on it that is not a status.
+// Korey, 1 Dec: "once a device pairs as a camera and it is not the main
+// device, the only thing we should be able to see on the app is the
+// camera view, and any other related setting for the camera on that
+// view e.g flip, rotate, zoom."
 //
-// The publishing underneath is unchanged and device-tested (orientation,
-// device zoom, lens switching, pans, the bop, pro mode, frame rate, the
-// front camera's mirror). This rewrite is the board, not the behaviour.
+// So this screen has two faces and no way to anything else while it is
+// a camera:
 //
-// Two cameras live here, and only one at a time: Expo's CameraView while
-// scanning, then the capturer once paired. They never run together,
-// because two owners of one camera is how a phone ends up with a black
-// preview and no error.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, AppState, ScrollView } from 'react-native';
-import { router } from 'expo-router';
+//   not joined   point at the code on the main device, or type it
+//   a camera     the picture, full screen, with its own four controls
+//                and one way out: Stop being a camera
+//
+// The phone's back button does nothing while it is a camera, and the
+// app opens here again if it is closed (app/index.js), because a camera
+// on a stand that forgets what it is when the screen locks is no use in
+// a show.
+//
+// The machine underneath is src/pairedCameraController.js: it follows
+// the artist from rehearsal into the show and stops when the main
+// device removes it. This file draws its state.
+//
+// Two cameras live here, and only one at a time: Expo's CameraView
+// while scanning, then the capturer once joined. They never run
+// together, because two owners of one camera is how a phone ends up
+// with a black preview and no error.
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, TextInput, AppState, BackHandler, KeyboardAvoidingView } from 'react-native';
+import { router, useIsFocused } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
-import {
-  Screen, MediaTile, Button, Badge, Chip, ErrorPanel, Icon,
-  color, space, radius, surface, textOnDark, face,
-} from '../src/ui';
-import { api } from '../src/api';
-import { CameraSession } from '../src/cameraSession';
-import { FACINGS } from '@loud/lib/camera/facing.js';
-import { FRAME_RATE_CHOICES, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Screen, MediaTile, Button, Badge, color, space, face, textOnDark, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET } from '../src/ui';
+import { cameraTitle, cameraBadge, cleanPairCode } from '@loud/lib/cameraLink.js';
+import { viewersSeeLine } from '@loud/lib/camera/facing.js';
+import { nextZoom } from '@loud/lib/kitSteps.js';
+import { pairedCamera, usePairedCamera } from '../src/pairedCamera';
+import { RoomFeed } from '../src/kit/KitCanvas';
+import { CameraControls } from '../src/kit/CameraControls';
+import { Pill, kitText, INK_PANEL } from '../src/kit/KitChrome';
 
-let VideoTrack = null;
-try { VideoTrack = require('@livekit/react-native').VideoTrack; } catch { /* Expo Go: no native LiveKit */ }
+const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 
-export default function CameraMode() {
+export default function CameraOnly() {
   useKeepAwake();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const [perm, requestPerm] = useCameraPermissions();
-  const [pairing, setPairing] = useState(null);
-  const [scanning, setScanning] = useState(true);
-  const [facing, setFacing] = useState('back');
-  const [frameRate, setFrameRate] = useState(FRAME_RATE_DEFAULT);
-  const [orientation, setOrientation] = useState('portrait');
+  const cam = usePairedCamera({ resume: Boolean(perm?.granted) });
+  const [typed, setTyped] = useState('');
   const [away, setAway] = useState(false);
-  const [err, setErr] = useState(null);
-  const [notes, setNotes] = useState([]);
-  const [publishing, setPublishing] = useState(false);
-  const [status, setStatus] = useState(null);
-  const [track, setTrack] = useState(null);
-  const [settings, setSettings] = useState(false);
-  const session = useRef(null);
-
-  const note = useCallback((line) => setNotes((n) => [line, ...n].slice(0, 3)), []);
+  const [leaving, setLeaving] = useState(false);
+  const isCamera = cam.phase !== 'idle';
 
   useEffect(() => { const sub = AppState.addEventListener('change', (s) => setAway(s !== 'active')); return () => sub.remove(); }, []);
-  useEffect(() => () => { session.current?.stop?.(); }, []);
 
-  async function onScan({ data }) {
-    if (!scanning) return;
-    setScanning(false);
-    const code = (String(data).match(/code=([A-Za-z0-9-]+)/) || [])[1] || String(data).trim();
-    const r = await api('/api/camfeed/pair', { method: 'POST', body: { code } });
-    if (!r.ok) { setErr(r.data?.error || 'That code did not work. Ask the artist for a fresh one.'); setScanning(true); return; }
-    setPairing(r.data);
-    setErr(null);
-    publish(r.data).catch((e) => setErr(String(e?.message || e)));
-  }
+  // A camera has one way out, and it is the button that says so.
+  useEffect(() => {
+    if (!focused || !isCamera) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [focused, isCamera]);
 
-  const handler = useCallback((kind, payload) => {
-    if (kind === 'state') setStatus(() => session.current?.status?.() || null);
-    else if (kind === 'warning') note(payload);
-    else if (kind === 'error') setErr(String(payload));
-    else if (kind === 'capability') note(payload.line);
-    else if (kind === 'frameRate' && payload.changed) note(payload.reason);
-    else if (kind === 'published') setPublishing(true);
-    else if (kind === 'link' && payload.state === 'disconnected') setPublishing(false);
-  }, [note]);
-
-  /** Join the room this pairing names and send the picture. */
-  async function publish(p, overrides = {}) {
-    if (session.current) await session.current.stop().catch(() => {});
-    setNotes([]);
-    const next = { facing, frameRate, orientation, ...overrides };
-    const cam = new CameraSession({
-      token: p.token, url: p.url, room: p.room,
-      facing: next.facing, frameRate: next.frameRate, orientation: next.orientation,
-      onEvent: handler,
-    });
-    session.current = cam;
-    await cam.start();
-    setTrack(cam.track);
-    setStatus(cam.status());
-  }
-
-  async function unpair() {
-    await session.current?.stop().catch(() => {});
-    session.current = null;
-    setTrack(null); setPublishing(false); setStatus(null); setNotes([]);
-    setPairing(null); setScanning(true); setSettings(false);
-  }
-
-  /** Camera, frame rate and which way up all restart the capture. */
-  async function restartWith(changes) {
-    if (changes.facing !== undefined) setFacing(changes.facing);
-    if (changes.frameRate !== undefined) setFrameRate(changes.frameRate);
-    if (changes.orientation !== undefined) setOrientation(changes.orientation);
-    if (!pairing) return;
-    setPublishing(false);
-    try { await publish(pairing, changes); } catch (e) { setErr(String(e?.message || e)); }
-  }
+  const onScan = useCallback(({ data }) => { if (pairedCamera.get().phase === 'idle') pairedCamera.join(data); }, []);
+  const joinTyped = useCallback(() => { pairedCamera.join(typed); }, [typed]);
+  const stop = useCallback(async () => { setLeaving(false); await pairedCamera.stop({ forget: true }); }, []);
 
   if (!perm) return <Screen dark />;
 
@@ -113,8 +72,8 @@ export default function CameraMode() {
     return (
       <Screen dark>
         <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.m }}>
-          <Text style={textOnDark.screenTitle}>Use this phone as a camera</Text>
-          <Text style={textOnDark.body}>Loudentify needs the camera to be a camera. Nothing is recorded until an artist pairs this phone to a show.</Text>
+          <Text style={textOnDark.screenTitle}>Join as a camera</Text>
+          <Text style={textOnDark.body}>Loudentify needs the camera to be a camera. Nothing is sent until this device joins an artist&apos;s show with their code.</Text>
           <Button kind="main" onPress={requestPerm} testID="allow-camera">Allow the camera</Button>
           <Button kind="quietDark" size="medium" onPress={() => router.back()}>Not now</Button>
         </View>
@@ -122,136 +81,121 @@ export default function CameraMode() {
     );
   }
 
-  const onAir = pairing?.context === 'show' && publishing;
-  const slotLabel = pairing ? `${String(pairing.role || 'Side').replace(/^\w/, (c) => c.toUpperCase())} camera` : null;
+  // ── Not joined: scan the code, or type it ────────────────────
+  if (!isCamera) {
+    const canJoin = Boolean(cleanPairCode(typed));
+    return (
+      <View style={{ flex: 1, backgroundColor: color.ink }} testID="camera-join">
+        <CameraView style={FILL} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={onScan} />
+        <KeyboardAvoidingView behavior={KEYBOARD_BEHAVIOR} keyboardVerticalOffset={KEYBOARD_OFFSET} style={{ flex: 1, justifyContent: 'space-between' }}>
+          <View style={{ paddingTop: Math.max(insets.top, 16) + 8, paddingHorizontal: 12 }}>
+            <View style={{ padding: 14, borderRadius: 16, backgroundColor: INK_PANEL, gap: 4 }}>
+              <Text style={kitText.title} accessibilityRole="header">Join as a camera</Text>
+              <Text style={kitText.small}>Point this device at the code on the main device. It becomes a camera only: sound, cues and the show are run from the main one.</Text>
+            </View>
+          </View>
+          <View style={{ margin: 12, marginBottom: Math.max(insets.bottom, 8) + 12, padding: 16, borderRadius: 20, backgroundColor: INK_PANEL, gap: 12 }}>
+            {cam.line ? <Text style={kitText.body} accessibilityLiveRegion="polite" testID="camera-stopped-line">{cam.line}</Text> : null}
+            {cam.error ? <Text style={[kitText.body, { color: color.orange }]} accessibilityRole="alert" testID="camera-join-error">{cam.error}</Text> : null}
+            <Text style={kitText.small}>Or type the code</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput
+                value={typed}
+                onChangeText={setTyped}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={12}
+                returnKeyType="go"
+                onSubmitEditing={() => { if (canJoin) joinTyped(); }}
+                placeholder="ABC 123"
+                placeholderTextColor="rgba(253,255,252,0.45)"
+                accessibilityLabel="Camera code"
+                testID="camera-code"
+                style={{ flex: 1, height: 52, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(253,255,252,0.6)', paddingHorizontal: 14, fontFamily: face.bold, fontWeight: '700', fontSize: 22, letterSpacing: 3, color: color.porcelain, backgroundColor: 'rgba(1,22,39,0.6)' }}
+              />
+              <Pill kind="go" onPress={joinTyped} disabled={!canJoin} height={52} testID="camera-join-typed">Join</Pill>
+            </View>
+            <Pill onPress={() => router.back()} height={48} testID="camera-leave">Not now</Pill>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    );
+  }
+
+  // ── A camera ─────────────────────────────────────────────────
+  const session = pairedCamera.session();
+  const pub = session?.room?.localParticipant
+    ? (session.publication || session.room.localParticipant.getTrackPublication?.('camera'))
+    : null;
+  const live = cam.phase === 'live' && pub?.track;
+  const badge = cameraBadge({ context: cam.context, sending: cam.sending });
+  // Rotate reads as "on" whenever the picture is not the plain upright one.
+  const prefs = { facing: cam.facing, flip: cam.flip, turned: cam.turned || cam.orientation !== 'portrait' };
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.ink }}>
-      {/* What this phone is sending, or the scanner before it is paired. */}
-      {pairing ? (() => {
-        // LiveKit's VideoTrack reads trackRef.publication.track without a
-        // guard, which crashed the spike on 14 Oct: render only once the
-        // publication and its track both exist.
-        const cam = session.current;
-        const pub = track && cam?.room ? (cam.publication || cam.room.localParticipant.getTrackPublication('camera')) : null;
-        if (VideoTrack && pub?.track) {
-          return <VideoTrack trackRef={{ participant: cam.room.localParticipant, publication: pub, source: 'camera' }} style={{ flex: 1 }} objectFit="cover" />;
-        }
-        return (
-          <MediaTile label={publishing ? 'Sending your picture' : 'Starting the camera'} style={{ flex: 1 }} />
-        );
-      })() : (
-        <CameraView style={{ flex: 1 }} facing={facing} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={onScan} />
-      )}
-
-      {/* The rule-of-thirds grid the board draws over the viewfinder. */}
-      {pairing ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-          {[1 / 3, 2 / 3].map((f) => <View key={`h${f}`} style={{ position: 'absolute', left: 0, right: 0, top: `${f * 100}%`, height: 1, backgroundColor: 'rgba(253,255,252,0.18)' }} />)}
-          {[1 / 3, 2 / 3].map((f) => <View key={`v${f}`} style={{ position: 'absolute', top: 0, bottom: 0, left: `${f * 100}%`, width: 1, backgroundColor: 'rgba(253,255,252,0.18)' }} />)}
-        </View>
-      ) : null}
-
-      {/* Top strip: what this phone is, and whether it is actually sending. */}
-      <View style={{ position: 'absolute', left: space.m, right: space.m, top: 52, gap: 6 }}>
-        {pairing ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-            {onAir ? <Badge kind="live">ON AIR</Badge> : <Badge kind="versus">REHEARSAL</Badge>}
-            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(1,22,39,0.7)' }}>
-              <Text style={{ fontFamily: face.bold, fontSize: 15, fontWeight: '700', color: color.porcelain }}>{slotLabel}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(1,22,39,0.7)' }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: publishing ? color.teal : color.orange }} />
-              <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>{publishing ? 'Connected' : 'Not sending'}</Text>
-            </View>
-          </View>
-        ) : (
-          <Text style={[textOnDark.rowTitle, { fontSize: 17 }]}>Scan the code on the artist&apos;s main device</Text>
-        )}
-
-        {status ? (
-          <Text style={{ fontFamily: face.regular, fontSize: 13, color: 'rgba(253,255,252,0.75)' }}>
-            {status.facing} camera{status.mirrored ? ' (flipped)' : ''} · {Math.round(status.fps || 0)} of {status.fpsTarget} fps · dropped {status.dropped} · {status.width}×{status.height}
-          </Text>
-        ) : null}
-
-        {away ? (
-          <Text style={{ fontFamily: face.bold, fontSize: 15, fontWeight: '700', color: color.orange }}>
-            Keep Loudentify in front: the camera stops in the background.
-          </Text>
-        ) : null}
-
-        {notes.length ? (
-          <ScrollView style={{ maxHeight: 92 }}>
-            {notes.map((n, i) => <Text key={i} style={{ fontFamily: face.regular, fontSize: 13, color: 'rgba(253,255,252,0.75)', marginTop: 2 }}>{n}</Text>)}
-          </ScrollView>
-        ) : null}
+    <View style={{ flex: 1, backgroundColor: color.ink }} testID="camera-only">
+      <View style={FILL}>
+        {live
+          ? <RoomFeed camera={{ participant: session.room.localParticipant, publication: pub }} mirror={cam.facing === 'front'} />
+          : <MediaTile label={cam.phase === 'failed' ? 'Not sending' : 'Starting the camera'} style={{ flex: 1 }} />}
       </View>
 
-      {err ? (
-        <View style={{ position: 'absolute', left: space.l, right: space.l, top: 160 }}>
-          <ErrorPanel title="That did not work" body={err} onRetry={() => { setErr(null); setScanning(true); }} retryLabel="Try again" />
-        </View>
-      ) : null}
-
-      {/* The panel the board puts at the foot. */}
-      <View style={{ position: 'absolute', left: space.l, right: space.l, bottom: 36, borderRadius: radius.cardLg, backgroundColor: 'rgba(1,22,39,0.78)', padding: space.l, gap: space.m }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-          <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: surface.quietDark }}>
-            <Icon.Camera size={22} color={color.porcelain} />
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[textOnDark.rowTitle, { fontSize: 18 }]} numberOfLines={1}>
-              {pairing ? `Camera for ${pairing.artistName || 'this show'}` : 'Not paired yet'}
-            </Text>
-            <Text style={textOnDark.supporting}>
-              {pairing ? 'Keep this phone plugged in and on this screen' : 'Point this phone at the code on the main device'}
-            </Text>
-          </View>
-        </View>
-
-        {settings && pairing ? (
-          <View style={{ gap: space.sm }}>
-            <Text style={textOnDark.label}>Camera</Text>
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              {FACINGS.map((f) => (
-                <Chip key={f} dark selected={f === facing} onPress={() => restartWith({ facing: f })}>{f === 'back' ? 'Back' : 'Front'}</Chip>
-              ))}
+      <View style={{ flex: 1, justifyContent: 'space-between' }}>
+        <View style={{ paddingTop: Math.max(insets.top, 16) + 8, paddingHorizontal: 12, gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Badge kind={badge.kind}>{badge.text}</Badge>
+            <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: INK_PANEL }}>
+              <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.porcelain }} testID="camera-title">{cameraTitle(cam.role)}</Text>
             </View>
-            <Text style={textOnDark.label}>Frames per second</Text>
-            <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-              {FRAME_RATE_CHOICES.map((r) => (
-                <Chip key={r} dark selected={r === frameRate} onPress={() => restartWith({ frameRate: r })}>{String(r)}</Chip>
-              ))}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: INK_PANEL }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: cam.sending ? color.teal : color.orange }} />
+              <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.porcelain }} accessibilityLiveRegion="polite" testID="camera-connection">{cam.sending ? 'Connected' : 'Not sending'}</Text>
             </View>
           </View>
-        ) : null}
+          {away ? (
+            <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: INK_PANEL }}>
+              <Text style={[kitText.small, { color: color.orange }]}>Keep Loudentify in front. The camera stops in the background.</Text>
+            </View>
+          ) : null}
+          {cam.notes.length ? (
+            <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: INK_PANEL, gap: 2 }}>
+              {cam.notes.map((n, i) => <Text key={i} style={[kitText.small, { fontSize: 13 }]} numberOfLines={2}>{n}</Text>)}
+            </View>
+          ) : null}
+        </View>
 
-        <View style={{ flexDirection: 'row', gap: space.s }}>
-          {pairing ? (
-            <>
-              <Button
-                kind="quietDark"
-                size="medium"
-                style={{ flex: 1 }}
-                icon={<Icon.Rotate size={18} color={color.porcelain} />}
-                onPress={() => restartWith({ orientation: orientation === 'portrait' ? 'landscape' : 'portrait' })}
-              >
-                Rotate
-              </Button>
-              <Button kind="quietDark" size="medium" style={{ flex: 1 }} onPress={() => setSettings((s) => !s)}>
-                {settings ? 'Done' : 'Adjust'}
-              </Button>
-              <Button kind="quietDark" size="medium" style={{ flex: 1 }} icon={<Icon.Close size={18} color={color.porcelain} />} onPress={unpair} testID="unpair">
-                Unpair
-              </Button>
-            </>
+        <View style={{ paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 8) + 12, gap: 12 }}>
+          {cam.phase === 'failed' ? (
+            <View style={{ padding: 14, borderRadius: 16, backgroundColor: INK_PANEL, gap: 10 }}>
+              <Text style={[kitText.body, { color: color.orange }]} accessibilityRole="alert" testID="camera-error">{cam.error || 'The camera is not sending.'}</Text>
+              <Pill kind="go" onPress={pairedCamera.retry} height={48} testID="camera-retry">Try again</Pill>
+            </View>
           ) : (
-            <>
-              <Button kind="quietDark" size="medium" style={{ flex: 1 }} onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}>Flip</Button>
-              <Button kind="quietDark" size="medium" style={{ flex: 1 }} onPress={() => router.back()}>Leave</Button>
-            </>
+            <CameraControls
+              prefs={prefs}
+              zoom={cam.zoom}
+              limits={cam.limits}
+              full={Boolean(live)}
+              onFacing={(facing) => pairedCamera.setLens({ facing })}
+              onFlip={() => pairedCamera.setLens({ flip: !cam.flip })}
+              onTurn={pairedCamera.rotate}
+              onZoom={(direction) => { if (cam.limits) pairedCamera.setZoom(nextZoom(cam.zoom, direction, cam.limits)); }}
+            />
           )}
+
+          <View style={{ padding: 14, borderRadius: 16, backgroundColor: INK_PANEL, gap: 10 }}>
+            <Text style={kitText.small}>
+              This device is a camera only. Sound, cues and the show itself are run from the main device. Keep it plugged in and on this screen. Sending {cam.orientation === 'landscape' ? 'landscape' : 'portrait'}{cam.turned ? ', turned over' : ''}. {viewersSeeLine(cam.facing, cam.flip)}
+            </Text>
+            {leaving ? (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pill onPress={() => setLeaving(false)} height={48} style={{ flex: 1 }} testID="camera-stay">Keep being a camera</Pill>
+                <Pill onPress={stop} height={48} style={{ flex: 1, backgroundColor: color.red, borderColor: color.red }} testID="camera-stop-confirm">Stop</Pill>
+              </View>
+            ) : (
+              <Pill onPress={() => setLeaving(true)} height={48} testID="camera-stop">Stop being a camera</Pill>
+            )}
+          </View>
         </View>
       </View>
     </View>

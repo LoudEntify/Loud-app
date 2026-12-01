@@ -124,7 +124,7 @@ export default function Profile() {
               // ProfileEmpty.dc.html: two things left before a first show.
               <Card style={{ gap: space.m }}>
                 <Text style={text.rowTitle}>Two things left before your first show</Text>
-                <Row icon={<Icon.Camera size={22} color={color.ink} />} title="Pair a camera" subtitle="Use this phone, or a second one" onPress={() => router.push('/camera')} />
+                <Row icon={<Icon.Camera size={22} color={color.ink} />} title="Join as a camera" subtitle="Make this device a camera for a show, with the artist's code" onPress={() => router.push('/camera')} />
                 <Row icon={<Icon.Calendar size={22} color={color.ink} />} title="Book your first show" subtitle="At least thirty minutes ahead" onPress={() => router.push('/artist/schedule')} />
               </Card>
             ) : null}

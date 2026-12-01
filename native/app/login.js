@@ -101,6 +101,10 @@ export default function Login() {
               </Pressable>
               <Button kind="main" size="medium" busy={busy} onPress={logIn} testID="login" style={{ paddingHorizontal: 28 }}>Log in</Button>
             </View>
+
+            {/* A device that is only going to be a camera for somebody
+                else's show needs no account: it joins with their code. */}
+            <Button kind="quiet" size="medium" onPress={() => router.push('/camera')} testID="login-join-camera">Join a show as a camera</Button>
           </ScrollView>
         </View>
       </KeyboardAvoidingView>

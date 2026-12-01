@@ -399,7 +399,7 @@ test('there are two routes to the rig, and they describe it the same way', () =>
   // The saved rig still goes into the record of the check.
   const steps = readFileSync(resolve(ROOT, 'native/src/kit/Steps.js'), 'utf8');
   assert.match(steps, /kit-add-camera/, 'and Kit Check has the way in to add to it');
-  assert.match(kit, /router\.push\('\/settings\/pair'\)/);
+  assert.match(kit, /onAdd=\{\(\) => setView\('add'\)\}/, 'which opens the code on the same picture (tests/camera-link.test.mjs)');
   assert.match(kit, /rigSummary\(/, 'recording the state of the rig rather than the rig');
   // Neither screen may keep its own idea of what the roles are.
   assert.ok(!/ROLE_LABEL = \{/.test(settings), 'no second table of role names in Settings');

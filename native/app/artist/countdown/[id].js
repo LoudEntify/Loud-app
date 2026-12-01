@@ -170,7 +170,7 @@ export default function Countdown() {
         >
           <Icon.Mic size={24} color={micOn ? color.porcelain : color.mutedOnDark} />
         </RoundAction>
-        <RoundAction label="Cameras" caption="Cameras" onPress={() => router.push('/camera')}>
+        <RoundAction label="Cameras" caption="Cameras" onPress={() => router.push(`/artist/kit-check?show=${id}&step=cameras`)}>
           <Icon.Camera size={24} color={color.porcelain} />
         </RoundAction>
         <RoundAction label="Fix something" caption="Fix" strong onPress={() => router.push(`/artist/fix/${id}`)}>

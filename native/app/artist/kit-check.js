@@ -58,7 +58,7 @@ import { newMicWatch } from '@loud/lib/audio/meter.js';
 import { usableDelayMs } from '@loud/lib/audio/sync.js';
 import { viewersSeeLine } from '@loud/lib/camera/facing.js';
 import {
-  KIT_STEPS, stepAt, stepIndex, nextStep, previousStep, kitStepStates, summaryRows,
+  KIT_STEPS, STEP_KEYS, stepAt, stepIndex, nextStep, previousStep, kitStepStates, summaryRows,
   goLiveVerdict, goLiveLine, nextZoom, sendingTiles,
 } from '@loud/lib/kitSteps.js';
 import { defaultSetupName } from '@loud/lib/kitSetup.js';
@@ -76,6 +76,7 @@ import { KitHeader, KitFooter, StepArea, Pill } from '../../src/kit/KitChrome';
 import { StepCamera, StepCameras, StepMic, StepTrack, StepPhone, StepReady } from '../../src/kit/Steps';
 import { SyncHeadphones } from '../../src/kit/SyncHeadphones';
 import { SavedSetups, SaveSetupSheet } from '../../src/kit/Setups';
+import { AddCamera } from '../../src/kit/AddCamera';
 import { useRoomCameras } from '../../src/kit/useRoomCameras';
 
 /** Two minutes of frames, as the board's "Held frames for 2 minutes" says. */
@@ -111,17 +112,21 @@ const START = {
 const DEVICE_WORD = Device.deviceType === Device.DeviceType?.TABLET ? 'tablet' : 'phone';
 
 export default function KitCheck() {
-  const { show: showParam } = useLocalSearchParams();
+  const { show: showParam, step: stepParam } = useLocalSearchParams();
   const { session, profile, loading, accessToken } = useSession();
   const focused = useIsFocused();
   const isArtist = profile?.role === 'artist';
   const [perm, requestPerm] = useCameraPermissions();
 
   // ── Where the artist is ──────────────────────────────────────
-  // 'setups' (pick a saved one), 'steps', 'sync' (the delay check, from
-  // step 4) or 'save' (the sheet, from step 6).
-  const [view, setView] = useState(null);
-  const [stepKey, setStepKey] = useState(KIT_STEPS[0].key);
+  // 'setups' (pick a saved one), 'steps', 'add' (a code for another
+  // device, from step 2), 'sync' (the delay check, from step 4) or
+  // 'save' (the sheet, from step 6).
+  // A screen can ask for one step by name (the countdown's Cameras
+  // button does), which opens straight on it.
+  const asked = STEP_KEYS.includes(stepParam) ? stepParam : null;
+  const [view, setView] = useState(asked ? 'steps' : null);
+  const [stepKey, setStepKey] = useState(asked || KIT_STEPS[0].key);
   const step = stepAt(stepIndex(stepKey));
 
   const { setups, ready: setupsReady } = useKitSetups();
@@ -512,6 +517,9 @@ export default function KitCheck() {
 
   // ── Moving about ─────────────────────────────────────────────
   const goTo = useCallback((key) => { setStepKey(key); setShowingKey('own'); }, []);
+  const backToSteps = useCallback(() => setView('steps'), []);
+  // The jobs the added cameras hold, for giving the next one a free job.
+  const rolesSending = tiles.filter((t) => !t.own).map((t) => t.cut);
   const close = useCallback(() => router.back(), []);
 
   // The phone's own back button goes back one thing, the way Previous
@@ -520,7 +528,7 @@ export default function KitCheck() {
   useEffect(() => {
     if (!focused) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (view === 'sync' || view === 'save') { setView('steps'); return true; }
+      if (view === 'sync' || view === 'save' || view === 'add') { setView('steps'); return true; }
       if (view === 'steps' && stepIndex(stepKey) > 0) { goTo(previousStep(stepKey)); return true; }
       return false;
     });
@@ -589,6 +597,17 @@ export default function KitCheck() {
         </StepArea>
       </>
     );
+  } else if (view === 'add') {
+    body = (
+      <>
+        <KitHeader stepKey="cameras" title="More cameras" sub="Part of step 2" onClose={backToSteps} closeLabel="Back to your cameras" bar={false} />
+        <StepArea>
+          <View style={{ flex: 1 }} />
+          <AddCamera accessToken={accessToken} rolesSending={rolesSending} onDone={backToSteps} />
+          <View style={{ height: 24 }} />
+        </StepArea>
+      </>
+    );
   } else if (view === 'save') {
     body = (
       <SaveSetupSheet
@@ -631,7 +650,7 @@ export default function KitCheck() {
             tiles={tiles.map((t) => (t.own ? { ...t, mirror: prefs.facing === 'front' } : t))}
             showingKey={showing?.key || 'own'}
             onShow={setShowingKey}
-            onAdd={() => router.push('/settings/pair')}
+            onAdd={() => setView('add')}
             opening={opening}
           />
         ) : null}
