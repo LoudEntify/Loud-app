@@ -3,13 +3,15 @@
 //   youtube  react-native-youtube-iframe (a WebView on youtube-nocookie),
 //            which exposes getCurrentTime() for the playback position
 //   fixture  a plain view with a running clock (seeded shows, tests)
+//   loudentify-live  the show in its own room (./LiveRoom.js)
 // Screens render <Player show={...} apiRef={...} /> and never care which.
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { View, Text } from 'react-native';
 import YoutubePlayer from 'react-native-youtube-iframe';
 import { color } from '../shared';
+import { LiveRoomSource } from './LiveRoom';
 
-export const DELIVERY_KINDS = ['youtube', 'loudentify-llhls', 'fixture'];
+export const DELIVERY_KINDS = ['youtube', 'loudentify-live', 'loudentify-llhls', 'fixture'];
 
 const YouTubeSource = forwardRef(function YouTubeSource({ show, width, height, onState }, ref) {
   const player = useRef(null);
@@ -41,6 +43,9 @@ const FixtureSource = forwardRef(function FixtureSource({ show, width, height, o
 export const Player = forwardRef(function Player({ show, width, height, onState }, ref) {
   const kind = show?.delivery || 'youtube';
   if (kind === 'fixture') return <FixtureSource ref={ref} show={show} width={width} height={height} onState={onState} />;
+  // The show in its own room (lib/delivery.js). What a viewer gets
+  // while YouTube is switched off for them.
+  if (kind === 'loudentify-live') return <LiveRoomSource ref={ref} show={show} width={width} height={height} onState={onState} />;
   if (kind === 'loudentify-llhls') return <View style={{ width, height, backgroundColor: color.inkDeep, alignItems: 'center', justifyContent: 'center', padding: 12 }}><Text style={{ color: color.porcelain, textAlign: 'center' }}>Loudentify's own delivery is not switched on yet.</Text></View>;
   return <YouTubeSource ref={ref} show={show} width={width} height={height} onState={onState} />;
 });

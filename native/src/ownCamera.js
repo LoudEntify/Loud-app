@@ -32,6 +32,8 @@ import { CameraSession } from './cameraSession';
 import { api } from './api';
 import { loadCameraPrefs } from './cameraPrefs';
 import { flipOverrideFor } from '@loud/lib/camera/facing.js';
+import { reconnectDelayMs } from '@loud/lib/player/liveRoomRules.js';
+import { rejoinVerdict } from '@loud/lib/delivery.js';
 
 export const OWN_CAMERA_IDLE = 'idle';
 export const OWN_CAMERA_STARTING = 'starting';
@@ -47,7 +49,8 @@ export const OWN_CAMERA_FAILED = 'failed';
  *                      the lens chosen in kit check is used
  * @param orientation   the show's orientation, for the upright plan
  *
- * Returns { phase, error, session, track, status, start, stop, retry }.
+ * Returns { phase, error, session, track, status, audio, rejoining, start, stop, retry }.
+ * `rejoining` is true while a dropped connection is being put back.
  * `session` and `track` are what a preview needs; everything else is the
  * screen's status line.
  */
@@ -69,8 +72,51 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
   // CameraSessions against one native camera is the black-preview bug.
   const starting = useRef(false);
 
+  // ── STAYING IN THE SHOW ─────────────────────────────────────
+  // Korey, 1 Dec: "viewers do not lose artist audio or video at any
+  // time. Except if the artist closes the show." Viewers now watch the
+  // room itself, so the artist's own connection IS the show. Two things
+  // used to take it away without anyone closing anything:
+  //
+  //   1. The sign-in renews itself about once an hour. This hook
+  //      restarted on every new token, so the camera and microphone
+  //      were torn down and put back once an hour, mid-show. The token
+  //      is now read when it is needed and renewing it restarts nothing.
+  //   2. A connection LiveKit could not mend by itself (a longer loss of
+  //      signal) ended the session, and nothing put it back until the
+  //      artist left the screen and returned. Now it is put back here,
+  //      quickly at first and then every eight seconds, for as long as
+  //      this screen is open.
+  const tokenRef = useRef(accessToken);
+  tokenRef.current = accessToken;
+  const signedIn = Boolean(accessToken);
+  const again = useRef({ on: false, attempt: 0, timer: null });
+  const startRef = useRef(null);
+  const [rejoining, setRejoining] = useState(false);
+
+  const rejoin = useCallback(() => {
+    const a = again.current;
+    if (a.timer) return;
+    a.on = true;
+    const wait = reconnectDelayMs(a.attempt);
+    a.attempt += 1;
+    setRejoining(true); setPhase(OWN_CAMERA_STARTING); setError(null);
+    a.timer = setTimeout(async () => {
+      a.timer = null;
+      const s = session.current;
+      session.current = null;
+      setTrack(null); setAudio(false);
+      if (s) await s.stop().catch(() => {});
+      if (again.current.on) startRef.current?.();
+    }, wait);
+  }, []);
+
   const stop = useCallback(async () => {
     starting.current = false;
+    const a = again.current;
+    if (a.timer) clearTimeout(a.timer);
+    again.current = { on: false, attempt: 0, timer: null };
+    setRejoining(false);
     const s = session.current;
     session.current = null;
     setTrack(null); setStatus(null); setAudio(false); setPhase(OWN_CAMERA_IDLE);
@@ -78,14 +124,21 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
   }, []);
 
   const start = useCallback(async () => {
+    const accessToken = tokenRef.current;
     if (!showId || !accessToken || !enabled) return;
     if (starting.current || session.current) return;
     starting.current = true;
     setPhase(OWN_CAMERA_STARTING); setError(null);
 
-    const join = await api('/api/performer/join-show', { method: 'POST', accessToken, body: { show_id: showId } });
+    // No signal at all makes this throw rather than answer.
+    const join = await api('/api/performer/join-show', { method: 'POST', accessToken, body: { show_id: showId } }).catch(() => ({ ok: false, status: 0, data: null }));
     if (!join.ok || !join.data?.livekitToken) {
       starting.current = false;
+      // Being put back after a drop: no answer, or a server having a bad
+      // moment, is a reason to try again. A plain "no" (the show is
+      // over, it is not your show) is not.
+      if (again.current.on && rejoinVerdict(join.status) === 'again') { rejoin(); return; }
+      again.current.on = false; setRejoining(false);
       setPhase(OWN_CAMERA_FAILED);
       // join-show says why in plain words — too early, window closed,
       // not your show — and those are better than anything invented here.
@@ -138,7 +191,14 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
       see: true,
       hear: 'others',
       onEvent: (kind, payload) => {
-        if (kind === 'published') { setTrack(payload?.trackSid || true); setPhase(OWN_CAMERA_LIVE); }
+        if (kind === 'published') {
+          setTrack(payload?.trackSid || true); setPhase(OWN_CAMERA_LIVE);
+          again.current.on = false; again.current.attempt = 0; setRejoining(false);
+        }
+        // The connection is gone and LiveKit has stopped trying. Only
+        // when it is still this session's: a stop() we asked for clears
+        // `session` first, so it never lands here.
+        if (kind === 'link' && payload?.state === 'disconnected' && session.current === cam) rejoin();
         if (kind === 'state') setStatus(cam.status());
         if (kind === 'audio') setAudio(Boolean(payload?.on));
         // A warning is the camera telling the artist something about the
@@ -153,19 +213,23 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
       session.current = cam;
     } catch (e) {
       await cam.stop().catch(() => {});
+      starting.current = false;
+      if (again.current.on) { rejoin(); return; }
       setPhase(OWN_CAMERA_FAILED);
       setError(String(e?.message || e));
     } finally {
       starting.current = false;
     }
-  }, [showId, accessToken, enabled, facing, asked, orientation]);
+  }, [showId, enabled, facing, asked, orientation, rejoin]);
+  startRef.current = start;
 
   useEffect(() => {
     if (enabled) start();
     return () => { stop(); };
     // start/stop are stable per input; re-running on every render would
     // tear the camera down mid-show.
-  }, [enabled, showId, accessToken, facing, orientation]); // eslint-disable-line react-hooks/exhaustive-deps
+    // `signedIn`, not the token: a renewed sign-in must not restart it.
+  }, [enabled, showId, signedIn, facing, orientation]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Android reclaims the camera when the app goes to the background, and
   // comes back with a dead track rather than an error. Restarting on
@@ -173,10 +237,14 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
   // an artist whose show quietly stopped sending.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && enabled && !session.current && !starting.current) start();
+      if (s !== 'active' || !enabled) return;
+      // Waiting out a timer to be put back: do it now instead.
+      const a = again.current;
+      if (a.on && a.timer) { clearTimeout(a.timer); a.timer = null; a.attempt = 0; rejoin(); return; }
+      if (!session.current && !starting.current) start();
     });
     return () => sub.remove();
   }, [enabled, start]);
 
-  return { phase, error, session: session.current, track, status, audio, start, stop, retry: () => { stop().then(start); } };
+  return { phase, error, session: session.current, track, status, audio, rejoining, start, stop, retry: () => { stop().then(start); } };
 }

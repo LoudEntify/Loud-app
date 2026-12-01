@@ -14,6 +14,7 @@ import { createBroadcastsForShow } from '../../../../lib/pipeline/lifecycle';
 import { supabaseLifecycleStore } from '../../../../lib/pipeline/store';
 import { recordAuditEvent } from '../../../../lib/audit';
 import { youtubeMode } from '../../../../lib/youtube/api';
+import { OWN_DELIVERY, youtubeDeliveryOn } from '../../../../lib/delivery';
 
 export async function GET(request) {
   const cid = correlationFrom(request);
@@ -43,12 +44,24 @@ export async function POST(request) {
   const row = {
     artist_id: auth.user.id, artist_name: auth.profile.display_name, room_name: `show-${randomUUID().slice(0, 8)}`, slated_at: values.startAt, state: 'scheduled',
     title: values.title, performance_mode: values.mode, duration_minutes: values.minutes, genre: values.genre, description: values.description, cover_url: values.coverUrl,
-    delivery: youtubeMode() === 'google' ? 'youtube' : (process.env.NEXT_PUBLIC_PLAYER_SOURCE_OVERRIDE || 'fixture'), place_id: values.placeId, visibility: 'public',
+    // Where viewers will watch (lib/delivery.js). With real YouTube set
+    // up, that is Loudentify itself unless YouTube has been switched on
+    // by name. Without it (tests, a local stack) it is the fixture, as
+    // it always was.
+    delivery: youtubeMode() === 'google' ? (youtubeDeliveryOn(process.env) ? 'youtube' : OWN_DELIVERY) : (process.env.NEXT_PUBLIC_PLAYER_SOURCE_OVERRIDE || 'fixture'), place_id: values.placeId, visibility: 'public',
     orientation: values.orientation,
     // the look on screen starts as the artist's default (Direction settings); changeable per show from the console
     look: directionFromRow((await admin.from('direction_settings').select('settings').eq('artist_id', auth.user.id).maybeSingle()).data).look,
   };
-  const { data: show, error } = await admin.from('shows').insert(row).select('*').single();
+  let { data: show, error } = await admin.from('shows').insert(row).select('*').single();
+  // The website can be deployed a minute or two before the database
+  // learns the new delivery kind (migration 20261201180000). A booking
+  // made in that gap must not fail: it is stored the old way, and the
+  // viewer is handed the right kind for it regardless (lib/delivery.js
+  // viewerDelivery), so nothing the artist or a viewer sees differs.
+  if (error?.code === '23514' && row.delivery === OWN_DELIVERY) {
+    ({ data: show, error } = await admin.from('shows').insert({ ...row, delivery: 'youtube' }).select('*').single());
+  }
   if (error) return withCorrelation(NextResponse.json({ error: 'Could not book the show. Try again.' }, { status: 500 }), cid);
   // Versus: invite through show_slots (pilot mechanics) + notification
   let inviteToken = null;
@@ -65,8 +78,10 @@ export async function POST(request) {
   }
   // the broadcast(s) are created now, not at show time (PRD 141)
   const store = supabaseLifecycleStore(admin);
-  const bc = await createBroadcastsForShow(store, { showId: show.id, correlationId: cid });
+  // Only for a show that goes out through YouTube: a show watched on
+  // Loudentify needs no broadcast on anybody's channel.
+  const bc = store.youtubeOn(show) ? await createBroadcastsForShow(store, { showId: show.id, correlationId: cid }) : { broadcasts: [] };
   await recordAuditEvent(admin, { actorType: 'artist', actorId: auth.user.id, action: 'show.scheduled', subjectType: 'show', subjectId: show.id, correlationId: cid, after: { slated_at: values.startAt, mode: values.mode, minutes: values.minutes } });
   const { data: fresh } = await admin.from('shows').select('*').eq('id', show.id).single();
-  return withCorrelation(NextResponse.json({ ok: true, show: fresh || show, broadcasts: (bc.broadcasts || []).map((b) => ({ id: b.id, state: b.state, channel_user_id: b.channel_user_id, last_error: b.last_error || null })), inviteToken, remindersDue: offsets }), cid);
+  return withCorrelation(NextResponse.json({ ok: true, show: fresh || show, watchOn: store.youtubeOn(show) ? 'youtube' : 'loudentify', broadcasts: (bc.broadcasts || []).map((b) => ({ id: b.id, state: b.state, channel_user_id: b.channel_user_id, last_error: b.last_error || null })), inviteToken, remindersDue: offsets }), cid);
 }

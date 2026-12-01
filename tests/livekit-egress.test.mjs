@@ -179,3 +179,36 @@ test('a show reaching nobody says so, rather than only mentioning the recording'
   assert.match(src, /nothing is reaching YouTube/, 'no targets is a different failure from no recording');
   assert.match(src, /not being recorded/, 'and both are still said');
 });
+
+// Watched on Loudentify (1 Dec): YouTube is off for viewers, so there is
+// no target, but the composite is also what makes the recording.
+const STORAGE = { LIVEKIT_S3_ACCESS_KEY: 'a', LIVEKIT_S3_SECRET: 'b', LIVEKIT_S3_ENDPOINT: 'https://s3.example/', LIVEKIT_S3_REGION: 'eu', LIVEKIT_S3_BUCKET: 'shows' };
+
+test('a show watched on Loudentify is still recorded: the composite runs into the file alone', async () => {
+  const calls = [];
+  const e = new LiveKitEgress({ env: { ...ENV, ...STORAGE }, clientFactory: () => fakeClient(calls) });
+  const r = await e.start({ room: 'show-9', targets: [], recordOnly: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.recordingPath, 's3');
+  const [, room, outputs] = calls.find((c) => c[0] === 'start');
+  assert.equal(room, 'show-9');
+  assert.equal(outputs.stream, undefined, 'nothing is sent to YouTube');
+  assert.ok(outputs.file, 'the recording is the one output');
+});
+
+test('with nowhere to keep a recording, no composite is run for nobody', async () => {
+  const calls = [];
+  const e = new LiveKitEgress({ env: ENV, clientFactory: () => fakeClient(calls) });
+  const r = await e.start({ room: 'show-9', targets: [], recordOnly: true });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'no_targets');
+  assert.equal(calls.filter((c) => c[0] === 'start').length, 0);
+});
+
+test('with YouTube on, a show with no target ready still starts no composite, storage or not', async () => {
+  const calls = [];
+  const e = new LiveKitEgress({ env: { ...ENV, ...STORAGE }, clientFactory: () => fakeClient(calls) });
+  const r = await e.start({ room: 'show-9', targets: [] });
+  assert.equal(r.ok, false, 'unchanged: this path is as it was');
+  assert.equal(calls.filter((c) => c[0] === 'start').length, 0);
+});

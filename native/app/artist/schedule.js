@@ -200,7 +200,7 @@ export default function Schedule() {
             onChange={set('orientation')}
           />
           <Text style={text.supporting}>{orientation?.note}</Text>
-          <Text style={text.supporting}>{orientation?.youtube}</Text>
+          <Text style={text.supporting}>{orientation?.watch}</Text>
         </Group>
 
         <Group title="When">
@@ -338,7 +338,7 @@ function Booked({ result }) {
           </Text>
           {failed.length
             ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.red }}>{explainYouTubeError(failed[0].last_error)} The show itself is booked.</Text>
-            : <Text style={text.supporting}>Your YouTube broadcast is created and waiting.</Text>}
+            : <Text style={text.supporting}>{result.watchOn === 'youtube' ? 'Your YouTube broadcast is created and waiting.' : 'Viewers will watch it live on Loudentify.'}</Text>}
         </Card>
         <Button kind="main" onPress={() => router.replace(`/artist/console/${result.show.id}`)}>Open the console</Button>
         <Button kind="quiet" onPress={() => router.replace('/profile')}>Back to profile</Button>

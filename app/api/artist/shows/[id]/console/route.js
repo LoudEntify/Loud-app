@@ -7,6 +7,7 @@ import { verifyArtistAuth } from '../../../../../../lib/verifyArtistAuth';
 import { correlationFrom, withCorrelation } from '../../../../../../lib/correlation';
 import { loadOwnedShow } from '../../../../../../lib/artistShow';
 import { connectionStatus, youtubeMode } from '../../../../../../lib/youtube/connections';
+import { supabaseLifecycleStore } from '../../../../../../lib/pipeline/store';
 import { PUBLIC_PROFILE_COLUMNS, derivedState } from '../../../../../../lib/showPayload';
 import { rigCameras } from '../../../../../../lib/rigCameras';
 import { directionFromRow } from '../../../../../../lib/direction';
@@ -32,5 +33,5 @@ export async function GET(request, { params }) {
     admin.from('direction_settings').select('settings').eq('artist_id', auth.user.id).maybeSingle(),
     admin.from('broll_clips').select('id', { count: 'exact', head: true }).eq('artist_id', auth.user.id),
   ]);
-  return withCorrelation(NextResponse.json({ show: { ...show, derived_state: derivedState(show), artist: (artists || []).find((a) => a.id === show.artist_id) || null, artist_b: (artists || []).find((a) => a.id === show.artist_b_id) || null }, slot, broadcasts: broadcasts || [], connection: conn.status, youtubeMode: youtubeMode(), lastKitCheck: kit || [], cameras: pairings ? rigCameras(pairings) : null, direction: directionFromRow(direction), brollCount: brollCount || 0 }), cid);
+  return withCorrelation(NextResponse.json({ show: { ...show, derived_state: derivedState(show), artist: (artists || []).find((a) => a.id === show.artist_id) || null, artist_b: (artists || []).find((a) => a.id === show.artist_b_id) || null }, slot, broadcasts: broadcasts || [], connection: conn.status, youtubeMode: youtubeMode(), watchOn: supabaseLifecycleStore(admin).youtubeOn(show) ? 'youtube' : 'loudentify', lastKitCheck: kit || [], cameras: pairings ? rigCameras(pairings) : null, direction: directionFromRow(direction), brollCount: brollCount || 0 }), cid);
 }

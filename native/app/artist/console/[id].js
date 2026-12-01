@@ -190,8 +190,10 @@ export default function Console() {
     if (r.data?.recording === false) {
       // Two different failures, and an artist needs to tell them apart:
       // nothing is going out at all, versus going out but not kept.
-      setErr(r.data?.targets
-        ? 'Your show is live, but it is not being recorded. Nothing to do now — finish the show, and tell us afterwards.'
+      // Watched on Loudentify (lib/delivery.js): viewers are in the room
+      // the artist is in, so no YouTube target is not a fault.
+      setErr(r.data?.targets || r.data?.youtube === false
+        ? 'Your show is live, but it is not being recorded. Nothing to do now. Finish the show, and tell us afterwards.'
         : 'Your show is live here, but nothing is reaching YouTube. Nobody can watch yet. Check Settings → YouTube, then end and rebook.');
     }
     await load();
@@ -344,6 +346,14 @@ export default function Console() {
       {ownCamera.phase === OWN_CAMERA_LIVE && !ownCamera.audio ? (
         <View style={{ position: 'absolute', right: space.m, top: 236, width: 96, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 8, backgroundColor: color.red }}>
           <Text style={{ fontFamily: face.bold, fontSize: 11, fontWeight: '700', color: color.white, textAlign: 'center' }}>NO SOUND</Text>
+        </View>
+      ) : null}
+
+      {/* The connection dropped and is being put back. Said in words,
+          because for those seconds nobody watching can see or hear. */}
+      {ownCamera.rejoining ? (
+        <View accessibilityLiveRegion="assertive" testID="rejoining" style={{ position: 'absolute', left: space.m, right: space.m, top: 100, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: color.red, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontFamily: face.bold, fontSize: 15, fontWeight: '700', color: color.white, textAlign: 'center' }}>Reconnecting you to the show</Text>
         </View>
       ) : null}
 

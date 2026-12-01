@@ -40,8 +40,8 @@ test('the three Versus views: split, corner window at ~31%, mirror', () => {
   assert.deepEqual(b.a, a.b, 'the mirror uses the same corner');
 });
 
-test('the PlayerSource contract names three kinds and reports states once', () => {
-  assert.deepEqual(DELIVERY_KINDS, ['youtube', 'loudentify-llhls', 'fixture']);
+test('the PlayerSource contract names its kinds and reports states once', () => {
+  assert.deepEqual(DELIVERY_KINDS, ['youtube', 'loudentify-live', 'loudentify-llhls', 'fixture']);
   const seen = [];
   const report = makeStateReporter({ onState: (s) => seen.push(s) });
   report('loading'); report('loading'); report('playing'); report('nonsense'); report('paused');

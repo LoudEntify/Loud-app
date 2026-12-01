@@ -237,7 +237,7 @@ export default function ConsoleScreen({ showId }) {
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', padding: '52px 12px 20px', gap: 10, overflowY: 'auto' }} data-testid="console">
         <div className="v-row" style={{ gap: 8 }}>
           <span className="v-badge v-badge-live">LIVE</span><span style={{ fontSize: 17, fontWeight: 700 }}>{fmt(elapsed)}</span>
-          <span className="v-row" style={{ gap: 5, fontSize: 14 }}><Eye size={15} />{viewers}{data.youtubeMode === 'google' ? ' on YouTube' : ''}</span>
+          <span className="v-row" style={{ gap: 5, fontSize: 14 }}><Eye size={15} />{viewers}{data.youtubeMode === 'google' && data.watchOn !== 'loudentify' ? ' on YouTube' : ''}</span>
           <span style={{ flex: 1 }} />
           <span className={`v-badge ${delivery === 'ok' ? 'v-badge-soon' : 'v-badge-live'}`} style={delivery === 'ok' ? { background: 'var(--teal)' } : undefined} data-testid="delivery-state">{delivery === 'ok' ? 'DELIVERING' : delivery === 'reconnecting' ? 'RECONNECTING' : delivery === 'failed' ? 'NOT DELIVERING' : String(delivery || '').toUpperCase()}</span>
           {!isVersus && <button className="v-chip v-chip-dark" style={{ height: 32, fontSize: 14 }}>Director: Auto</button>}
