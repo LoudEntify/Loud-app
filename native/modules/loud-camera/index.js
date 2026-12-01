@@ -20,6 +20,28 @@ export const available = Boolean(native);
  */
 const has = (name) => Boolean(native) && typeof native[name] === 'function';
 const NOT_ON_THIS_PHONE = 'this is not available in the build on this phone';
+
+// ── Is the app on this phone as new as these screens? ──────────
+//
+// The screens arrive from the development server the moment they
+// change. The camera and audio code underneath them only changes when
+// the app itself is installed again. So the two can be out of step, and
+// on 1 December they were: Korey cued a track with the new screens on
+// the app from before 30 November, the new call passed two values to a
+// function that still took one, and the screen showed a red error
+// naming a source file.
+//
+// That is a thing to SAY, in words, before the artist presses anything.
+// These are the functions the newest audio work added. If the phone has
+// all of them, the app is current. Add to the list when native audio
+// code gains a function the screens depend on.
+const NEWEST_AUDIO = ['setVoiceMonitor', 'audioDiagnostics', 'sha256OfFile'];
+
+/** True when the installed app has every audio function these screens call. */
+export const audioAppIsCurrent = () => NEWEST_AUDIO.every(has);
+
+/** What to tell the artist when it does not. One sentence, one action. */
+export const OLD_APP_MESSAGE = 'This is an older version of the app, so the audio features will not work yet. Install the newest version, then try again.';
 const missing = () => Promise.reject(new Error('LoudCamera native module is not in this build: use the EAS development build (docs/NEEDS_KOREY.md).'));
 
 /** B2 capability profile, raw (normalise with src/spike/survey.js). No camera is opened. */
@@ -194,10 +216,18 @@ export function cancelSyncCalibration() {
  * track a few percent fast, which nobody hears over four bars and which
  * puts every cue in the song out by the end of it.
  */
-export function loadBackingTrack(path, maxSeconds) {
-  return has('loadBackingTrack')
-    ? native.loadBackingTrack(path, Number(maxSeconds) || 0)
-    : Promise.resolve({ ok: false, error: NOT_ON_THIS_PHONE });
+export async function loadBackingTrack(path, maxSeconds) {
+  if (!has('loadBackingTrack')) return { ok: false, error: NOT_ON_THIS_PHONE };
+  // An older app's version of this function takes the path alone and
+  // rejects a second value outright. Asked for in words instead.
+  if (!audioAppIsCurrent()) return { ok: false, error: OLD_APP_MESSAGE, outdated: true };
+  try {
+    return await native.loadBackingTrack(path, Number(maxSeconds) || 0);
+  } catch (e) {
+    // Never thrown at a screen: a track that will not load is a
+    // sentence under the button, not a red box over the app.
+    return { ok: false, error: String(e?.message || e) };
+  }
 }
 
 /**

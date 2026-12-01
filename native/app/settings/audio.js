@@ -64,6 +64,7 @@ import { describeAudioDiagnostics, diagnosticsText } from '@loud/lib/audio/diagn
 import { audioDiagnostics } from '../../modules/loud-camera';
 import { HearYourself } from '../../src/HearYourself';
 import { CuedTrackBar } from '../../src/CuedTrackBar';
+import { OldAppNotice } from '../../src/OldAppNotice';
 
 /** The controls grouped the way the board groups them, by what they do to a voice. */
 const GROUPS = [
@@ -197,6 +198,8 @@ export default function AudioSettings() {
         <ScreenHeader title="Audio" onBack={() => router.push('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
+          <OldAppNotice />
+
           {saveError ? (
             <ErrorPanel title="Not saved" body={saveError} onRetry={undefined} testID="audio-save-failed" />
           ) : null}

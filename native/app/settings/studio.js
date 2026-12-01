@@ -38,6 +38,7 @@ import { MAX_TOTAL_BYTES, megabytes } from '@loud/lib/mediaQuota.js';
 import { fetchTrack } from '../../src/trackLoader';
 import { useBackingTrack } from '../../src/backingTrack';
 import { describeTransport } from '@loud/lib/audio/tracks.js';
+import { OldAppNotice } from '../../src/OldAppNotice';
 
 const TABS = [
   { key: 'tracks', label: 'Backing tracks' },
@@ -145,13 +146,24 @@ export default function StudioLibrary() {
       return;
     }
     setCueing(item);
+    try {
+      await cueSteps(row, headphones);
+    } catch (e) {
+      // Nothing in a cue is allowed to reach the artist as a red error
+      // box. Whatever went wrong is a sentence under the buttons.
+      setCueError(`That track did not load: ${String(e?.message || e)}`);
+    }
+    setCueing(null);
+  }
+
+  async function cueSteps(row, headphones) {
     const got = await fetchTrack({
       id: row.id,
       rowHash: row.sha256,
       accessToken,
       onProgress: setCueProgress,
     });
-    if (!got.ok) { setCueError(got.reason); setCueing(null); return; }
+    if (!got.ok) { setCueError(got.reason); return; }
 
     const loaded = await backing.load({
       path: got.path,
@@ -163,7 +175,6 @@ export default function StudioLibrary() {
       fileHash: row.sha256,
       headphones,
     });
-    setCueing(null);
     if (!loaded.ok) { setCueError(loaded.error || 'That track did not load.'); return; }
     setCued({ id: row.id, title: row.title || row.original_filename || 'Untitled track' });
     setOptions(null);
@@ -281,6 +292,8 @@ export default function StudioLibrary() {
               Set lists and cue sheets are built on loudentify.app and appear here.
             </NotStored>
           )}
+
+          {tab === 'tracks' ? <OldAppNotice /> : null}
 
           {tab === 'tracks' && backing.transport.state !== 'empty' ? (
             <CuedTrack
