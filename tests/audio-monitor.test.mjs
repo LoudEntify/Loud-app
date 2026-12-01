@@ -75,9 +75,11 @@ test('off: why it went off by itself, or what it is for', () => {
 test('Settings and Kit Check draw the same switch', () => {
   const settings = code('native/app/settings/audio.js');
   const kit = code('native/app/artist/kit-check.js');
+  const steps = code('native/src/kit/Steps.js');
   assert.match(settings, /<HearYourselfHere \/>/);
   assert.match(settings, /return <HearYourself meter=\{useMeter\(\)\} \/>;/);
-  assert.match(kit, /<HearYourself dark meter=\{meter\} ensureChain=\{ensureChain\} \/>/);
+  assert.match(steps, /<HearYourself dark meter=\{meter\} ensureChain=\{ensureChain\} \/>/);
+  assert.match(kit, /<StepMic[\s\S]*?ensureChain=\{ensureChain\}/, 'and the route hands the microphone step the function that loads the saved sound');
 
   const sw = code('native/src/HearYourself.js');
   assert.match(sw, /<Toggle/, 'it is a toggle, as asked');
@@ -102,11 +104,15 @@ test('Settings and Kit Check draw the same switch', () => {
   // Both screens let go of the microphone, and so the monitor, when
   // they are not the screen in front.
   assert.match(settings, /<AudioMeterProvider enabled=\{focused\}>/);
-  assert.match(kit, /useAudioMeter\(enabled && focused\)/);
+  assert.match(kit, /const micOpen = isArtist && focused && /);
+  assert.match(kit, /<AudioMeterProvider enabled=\{micOpen\}>/);
 
-  // And both can play the cued track beside it.
+  // And both can play the cued track beside it. In kit check the track
+  // has its own step, and the microphone stays open across the two so a
+  // monitor switched on at the microphone step is still playing there.
   assert.match(settings, /<CuedTrackBar /);
-  assert.match(kit, /<CuedTrackBar dark \/>/);
+  assert.match(kit, /step\.key === 'mic' \|\| step\.key === 'track'/);
+  assert.match(steps, /onPress=\{backing\.togglePlay\}/);
 });
 
 test('what is heard is the show\'s own chain, and it cannot reach the show', () => {

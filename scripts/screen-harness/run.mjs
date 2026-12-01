@@ -1,0 +1,265 @@
+// Walks kit check in Chromium. See build.mjs for what this is and is not.
+// Playwright comes from the repo's own devDependencies; it needs its
+// browser once (`npx playwright install chromium`). PLAYWRIGHT_PATH
+// points at another copy that already has one.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+import path from 'node:path';
+import fs from 'node:fs';
+const H = path.dirname(new URL(import.meta.url).pathname);
+const SHOTS = path.join(H, 'out/shots'); fs.mkdirSync(SHOTS, { recursive: true });
+const url = 'file://' + path.join(H, 'out/index.html');
+const problems = [];
+const browser = await chromium.launch();
+
+async function open({ width = 390, height = 844, phone = {}, keep = false } = {}, ctx = null) {
+  const context = ctx || await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/BackHandler is not supported on web/.test(m.text())) problems.push(`console: ${m.text().slice(0, 300)}`); });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${String(e).slice(0, 400)}`));
+  await page.addInitScript((p) => { globalThis.__phone = { available: true, current: true, meterOpen: false, monitor: false, level: 0.2, track: null, playing: false, pos: 0, sync: null, calls: [], ...p }; }, phone);
+  await page.goto(url);
+  await page.waitForTimeout(700);
+  return { page, context };
+}
+const t = (page, id) => page.locator(`[data-testid="${id}"]`);
+const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+const calls = (page, name) => page.evaluate((n) => globalThis.__phone.calls.filter((c) => c[0] === n), name);
+const expect = (cond, msg) => { if (!cond) problems.push(`EXPECT FAILED: ${msg}`); };
+
+/** No two tappable things overlap, and each is at least 44 high. */
+async function tapCheck(page, label) {
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('[role="button"],[role="switch"],[role="radio"],input')]
+    .filter((e) => e.offsetParent !== null && !e.getAttribute('aria-disabled'))
+    .map((e) => { const r = e.getBoundingClientRect(); return { id: e.getAttribute('data-testid') || e.getAttribute('aria-label') || e.textContent.slice(0, 20), x: r.x, y: r.y, w: r.width, h: r.height }; })
+    .filter((b) => b.w > 0 && b.h > 0));
+  const vw = page.viewportSize().width; const vh = page.viewportSize().height;
+  for (const b of boxes) {
+    if (b.h < 43.5 && !/switch/.test(b.id)) problems.push(`${label}: "${b.id}" is only ${Math.round(b.h)}px high`);
+    if (b.x < -0.5 || b.x + b.w > vw + 0.5) problems.push(`${label}: "${b.id}" runs off the side (${Math.round(b.x)}..${Math.round(b.x + b.w)})`);
+  }
+  for (let i = 0; i < boxes.length; i += 1) for (let j = i + 1; j < boxes.length; j += 1) {
+    const a = boxes[i]; const b = boxes[j];
+    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x); const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    if (ox > 1 && oy > 1) problems.push(`${label}: "${a.id}" overlaps "${b.id}" by ${Math.round(ox)}x${Math.round(oy)}`);
+  }
+  // The footer is on screen.
+  for (const id of ['kit-previous']) { const el = t(page, id); if (await el.count()) { const r = await el.boundingBox(); if (!r || r.y + r.height > vh + 0.5) problems.push(`${label}: Previous/Next are off the bottom`); } }
+  return boxes.length;
+}
+
+// ── A: the walk, fresh ────────────────────────────────────────
+{
+  const { page, context } = await open({ phone: { remotes: ['camfeed-a-close-2222'] } });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  expect(await t(page, 'kit-view-steps-camera').count() === 1, 'fresh artist lands on step 1');
+  expect((await t(page, 'kit-camera-state').innerText()).includes('Picture looks good'), 'camera step says picture looks good');
+  await shot(page, 'A1-camera'); await tapCheck(page, 'camera');
+  expect(await t(page, 'kit-previous').getAttribute('aria-disabled') === 'true', 'Previous is disabled on step 1');
+  await t(page, 'kit-zoom-in').click(); await page.waitForTimeout(250);
+  expect((await t(page, 'kit-zoom-value').innerText()) === '1.5x', `zoom shows 1.5x after one press, got ${await t(page, 'kit-zoom-value').innerText()}`);
+  expect((await calls(page, 'setZoom')).some((c) => c[1] === 1.5), 'the camera was asked for 1.5x');
+  await t(page, 'kit-rotate').click(); await page.waitForTimeout(150);
+  expect((await calls(page, 'setTurned')).length === 1, 'rotate reached the camera without a restart');
+  const before = (await calls(page, 'CameraSession')).length;
+  await t(page, 'kit-flip').click(); await page.waitForTimeout(600);
+  const after = await calls(page, 'CameraSession');
+  expect(after.length === before + 1 && after.at(-1)[1].flip === 'on' && after.at(-1)[1].zoom === 1.5 && after.at(-1)[1].turned === true, `flip restarted the camera with flip on and kept zoom and turn: ${JSON.stringify(after.at(-1))}`);
+  await shot(page, 'A1b-camera-set');
+  await t(page, 'kit-facing-front').click(); await page.waitForTimeout(700);
+  expect((await t(page, 'kit-zoom-value').innerText()) === '1.0x', 'changing lens goes back to 1.0x');
+  expect((await calls(page, 'CameraSession')).at(-1)[1].facing === 'front', 'front lens opened');
+  expect((await calls(page, 'CameraSession')).at(-1)[1].flip === 'off', 'flip on a front lens is "off"');
+  await t(page, 'kit-facing-back').click(); await page.waitForTimeout(700);
+  await t(page, 'kit-flip').click(); await page.waitForTimeout(600); // un-flip
+
+  await t(page, 'kit-next').click(); await page.waitForTimeout(300);
+  expect(await t(page, 'kit-view-steps-cameras').count() === 1, 'Next goes to cameras');
+  expect((await t(page, 'kit-cameras-state').innerText()).includes('2 cameras ready'), `cameras line: ${await t(page, 'kit-cameras-state').innerText()}`);
+  await shot(page, 'A2-cameras'); await tapCheck(page, 'cameras');
+  await t(page, 'kit-camera-tile-camfeed-a-close-2222').click(); await page.waitForTimeout(200);
+  expect((await page.locator('[data-testid="kit-canvas"]').innerText()).includes('camfeed-a-close-2222'), 'tapping a camera puts it on the canvas');
+  await shot(page, 'A2b-cameras-remote');
+  await t(page, 'kit-open-on-this').click(); await page.waitForTimeout(300);
+  expect(await t(page, 'kit-opening-on').count() === 1, 'opening cut was saved to the close camera');
+  await t(page, 'kit-add-camera').click();
+  expect((await calls(page, 'push')).some((c) => c[1] === '/settings/pair'), 'Add camera opens pairing');
+  // a camera joins late
+  await page.evaluate(() => { const id = 'camfeed-a-side-3333'; const pub = { track: {}, isMuted: false }; globalThis.__room.remoteParticipants.set(id, { identity: id, videoTrackPublications: new Map([[id, pub]]) }); globalThis.__room._emit('participantConnected'); });
+  await page.waitForTimeout(200);
+  expect(await t(page, 'kit-camera-tile-camfeed-a-side-3333').count() === 1, 'a camera that joins later appears');
+
+  await t(page, 'kit-next').click(); await page.waitForTimeout(1200);
+  expect(await t(page, 'kit-view-steps-mic').count() === 1, 'Next goes to mic');
+  expect((await page.locator('[data-testid="kit-canvas"]').innerText()).includes('camfeed-a-wide-me'), 'the canvas is back on this device after the cameras step');
+  expect(await t(page, 'kit-canvas-dim').count() === 1, 'picture is dimmed on the mic step');
+  expect(await t(page, 'kit-mic-meter').count() === 1, 'the level meter is drawn');
+  await page.waitForTimeout(3500);
+  await shot(page, 'A3-mic'); await tapCheck(page, 'mic');
+  const micLine = await t(page, 'kit-mic-state').innerText();
+  await t(page, 'hear-yourself-switch').click(); await page.waitForTimeout(500);
+  expect((await calls(page, 'setVoiceMonitor')).some((c) => c[1] === true), 'Hear yourself reached the phone');
+  expect((await calls(page, 'api')).some((c) => c[2] === '/api/artist/audio' && c[1] === 'GET'), 'the saved sound was loaded before the monitor');
+  await shot(page, 'A3b-mic-monitor');
+
+  await t(page, 'kit-next').click(); await page.waitForTimeout(400);
+  expect(await page.evaluate(() => globalThis.__phone.monitor) === true, 'the monitor is still on at the track step');
+  expect((await t(page, 'kit-track-state').innerText()).includes('No track for this show'), 'no track is fine');
+  await shot(page, 'A4-track-none'); await tapCheck(page, 'track-none');
+  await page.evaluate(() => globalThis.__backing.load({ path: 'file:///t1', trackId: 't1', rowHash: 'abc', fileHash: 'abc', headphones: 'bluetooth', title: 'Korey - No Other Name (1)' }));
+  await page.waitForTimeout(400);
+  expect((await t(page, 'kit-track-title').innerText()) === 'Korey - No Other Name (1)', 'the cued track is named');
+  expect((await t(page, 'kit-track-state').innerText()).includes('Not synced yet'), 'Bluetooth with no measurement warns');
+  await shot(page, 'A4b-track-bt'); await tapCheck(page, 'track');
+  await t(page, 'kit-track-play').click(); await page.waitForTimeout(700);
+  expect(await page.evaluate(() => globalThis.__phone.playing) === true, 'Play reached the phone');
+  expect((await t(page, 'kit-track-play').innerText()) === 'Pause', 'the button says Pause while playing');
+  await t(page, 'kit-track-play').click(); await page.waitForTimeout(300);
+
+  // sync
+  await t(page, 'kit-sync-open').click(); await page.waitForTimeout(300);
+  await shot(page, 'B1-sync-idle'); await tapCheck(page, 'sync-idle');
+  await t(page, 'kit-sync-start').click(); await page.waitForTimeout(1300);
+  const count = Number(await t(page, 'kit-sync-count').innerText());
+  expect(count >= 2 && count <= 12, `the click count moves (saw ${count})`);
+  await shot(page, 'B2-sync-running'); await tapCheck(page, 'sync-running');
+  await page.waitForTimeout(3200);
+  expect(await t(page, 'kit-sync-done').count() === 1, 'the run finishes');
+  const line = await t(page, 'kit-sync-line').innerText();
+  expect(/8[5-7] ms/.test(line), `the result says 86 ms: ${line}`);
+  await shot(page, 'B3-sync-done'); await tapCheck(page, 'sync-done');
+  await t(page, 'kit-sync-finish').click(); await page.waitForTimeout(300);
+  expect((await t(page, 'kit-track-state').innerText()) .startsWith("In sync, 8"), `step 4 now says in sync: ${await t(page, 'kit-track-state').innerText()}`);
+  await shot(page, 'A4c-track-synced');
+
+  await t(page, 'kit-next').click(); await page.waitForTimeout(500);
+  expect(await page.evaluate(() => globalThis.__phone.meterOpen) === false, 'the microphone is closed once past the track step');
+  await shot(page, 'A5-phone'); await tapCheck(page, 'phone');
+  await t(page, 'kit-dnd-open').click(); await page.waitForTimeout(200);
+  await t(page, 'kit-dnd-confirm').click(); await page.waitForTimeout(200);
+  await shot(page, 'A5b-phone-dnd');
+
+  await t(page, 'kit-next').click(); await page.waitForTimeout(300);
+  expect(await t(page, 'kit-view-steps-ready').count() === 1, 'Next goes to ready');
+  await shot(page, 'A6-ready'); await tapCheck(page, 'ready');
+  const rows = await page.locator('[data-testid^="kit-summary-"]').allInnerTexts();
+  expect(rows.length === 5, 'five summary rows');
+  // Change jumps back
+  await t(page, 'kit-summary-mic').click(); await page.waitForTimeout(300);
+  expect(await t(page, 'kit-view-steps-mic').count() === 1, 'Change on a summary row jumps to that step');
+  for (let i = 0; i < 3; i += 1) { await t(page, 'kit-next').click(); await page.waitForTimeout(200); }
+
+  // save setup
+  await t(page, 'kit-save-setup').click(); await page.waitForTimeout(500);
+  await shot(page, 'C1-save-sheet'); await tapCheck(page, 'save-sheet');
+  expect((await t(page, 'kit-save-name').inputValue()) === 'Home studio, 3 cameras', `default name: ${await t(page, 'kit-save-name').inputValue()}`);
+  await t(page, 'kit-save-name').fill('Friday rig');
+  await t(page, 'kit-save-confirm').click(); await page.waitForTimeout(400);
+  expect((await t(page, 'kit-setup-note').innerText()).includes('Saved as “Friday rig”'), 'saved note shows');
+  await shot(page, 'C2-saved');
+
+  // go live
+  await t(page, 'kit-finish').click(); await page.waitForTimeout(400);
+  expect((await calls(page, 'push')).some((c) => c[1] === '/artist/countdown/show1'), 'Go live saves and opens the countdown');
+  const post = (await calls(page, 'api')).find((c) => c[2].includes('/kit-check'));
+  expect(post && post[3].items.length === 7 && post[3].items.every((i) => ['ready', 'checking', 'fix', 'skipped'].includes(i.status)), `seven items posted with valid statuses: ${JSON.stringify(post?.[3]?.items?.map((i) => [i.item, i.status]))}`);
+
+  // ── come back: saved setups ──
+  await page.evaluate(() => { globalThis.__unmount(); });
+  await page.waitForTimeout(200);
+  await page.reload(); await page.waitForTimeout(1000);
+  expect(await t(page, 'kit-setups').count() === 1, 'with a setup saved, kit check opens on the list');
+  await shot(page, 'C3-setups'); await tapCheck(page, 'setups');
+  await t(page, 'kit-setup-rename').click(); await page.waitForTimeout(200);
+  await t(page, 'kit-setup-rename-input').fill('Friday rig, renamed');
+  await shot(page, 'C3b-rename'); await tapCheck(page, 'rename');
+  await t(page, 'kit-setup-rename-save').click(); await page.waitForTimeout(300);
+  expect((await t(page, 'kit-setups').innerText()).includes('Friday rig, renamed'), 'rename sticks');
+  await page.evaluate(() => { globalThis.__phone.calls.length = 0; });
+  await t(page, 'kit-setup-use').click(); await page.waitForTimeout(1500);
+  expect(await t(page, 'kit-view-steps-camera').count() === 1, 'Use goes to step 1');
+  const note = await t(page, 'kit-setup-note').innerText();
+  expect(note.startsWith('Loaded “Friday rig, renamed”. Go through'), `use note: ${note}`);
+  expect(await page.evaluate(() => globalThis.__phone.track) === 'file:///t1', 'the track was cued again');
+  expect((await calls(page, 'api')).some((c) => c[1] === 'PUT' && c[2] === '/api/artist/audio'), 'sound settings were put back');
+  await shot(page, 'C4-used');
+  // delete
+  await page.reload(); await page.waitForTimeout(900);
+  await t(page, 'kit-setup-delete').click(); await page.waitForTimeout(150);
+  await shot(page, 'C5-delete-confirm'); await tapCheck(page, 'delete-confirm');
+  await t(page, 'kit-setup-delete-confirm').click(); await page.waitForTimeout(300);
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem('loud.kitSetups.v1') || '[]').length)) === 0, 'delete removes it from storage');
+  await context.close();
+}
+
+// ── C: small phone, tallest steps ─────────────────────────────
+{
+  const { page, context } = await open({ width: 360, height: 640, phone: { remotes: ['camfeed-a-close-2222'] } });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  await shot(page, 'S1-camera'); await tapCheck(page, 'small camera');
+  await t(page, 'kit-next').click(); await page.waitForTimeout(250); await shot(page, 'S2-cameras'); await tapCheck(page, 'small cameras');
+  await t(page, 'kit-next').click(); await page.waitForTimeout(1500); await shot(page, 'S3-mic'); await tapCheck(page, 'small mic');
+  await t(page, 'kit-next').click(); await page.waitForTimeout(250);
+  await page.evaluate(() => globalThis.__backing.load({ path: 'file:///t1', trackId: 't1', rowHash: 'abc', fileHash: 'abc', headphones: 'wired', title: 'A much longer track title than usual, live at the hall' }));
+  await page.waitForTimeout(400); await shot(page, 'S4-track'); await tapCheck(page, 'small track');
+  await t(page, 'kit-next').click(); await page.waitForTimeout(250); await shot(page, 'S5-phone'); await tapCheck(page, 'small phone');
+  await t(page, 'kit-next').click(); await page.waitForTimeout(250); await shot(page, 'S6-ready'); await tapCheck(page, 'small ready');
+  await t(page, 'kit-save-setup').click(); await page.waitForTimeout(400); await shot(page, 'S7-save'); await tapCheck(page, 'small save');
+  await context.close();
+}
+
+// ── D: things going wrong ─────────────────────────────────────
+{
+  const { page, context } = await open({ phone: { roomFails: true, noShow: true } });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  expect((await page.locator('[data-testid="kit-canvas"]').innerText()).includes('FALLBACK VIEWFINDER'), 'room failed: the fallback viewfinder shows');
+  expect(await t(page, 'kit-camera-problem').count() === 1 && await t(page, 'kit-camera-retry').count() === 1, 'the reason and Try again are shown');
+  expect(await t(page, 'kit-flip').getAttribute('aria-disabled') === 'true', 'flip is disabled without the capturer picture');
+  await shot(page, 'D1-room-failed'); await tapCheck(page, 'room-failed');
+  for (let i = 0; i < 5; i += 1) { await t(page, 'kit-next').click(); await page.waitForTimeout(200); }
+  expect((await t(page, 'kit-finish').innerText()) === 'Finish kit check', 'with no show the button finishes rather than going live');
+  await shot(page, 'D2-no-show');
+  await context.close();
+}
+{
+  const { page, context } = await open({ phone: { noCamera: true } });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  expect((await t(page, 'kit-camera-state').innerText()).includes('Allow camera access'), 'no permission says so');
+  expect(await t(page, 'kit-camera-allow').count() === 1, 'with a button to allow it');
+  await shot(page, 'D3a-allow'); await tapCheck(page, 'allow');
+  for (let i = 0; i < 5; i += 1) { await t(page, 'kit-next').click(); await page.waitForTimeout(200); }
+  expect(await t(page, 'kit-finish').getAttribute('aria-disabled') === 'true', 'no camera is the one thing that holds Go live back');
+  expect((await t(page, 'kit-summary-cameras').innerText()).includes('No camera is sending'), 'and the cameras row does not count a device with no permission');
+  await shot(page, 'D3-no-camera');
+  await context.close();
+}
+// rapid lens changes: exactly one camera left open
+{
+  const { page, context } = await open({ phone: { camDelay: 300 } });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(1200);
+  await t(page, 'kit-facing-front').click(); await page.waitForTimeout(40);
+  await t(page, 'kit-facing-back').click(); await page.waitForTimeout(40);
+  await t(page, 'kit-facing-front').click();
+  await page.waitForTimeout(2500);
+  const made = await calls(page, 'CameraSession'); const stopped = await calls(page, 'stop');
+  expect(made.length - stopped.length === 1, `rapid lens changes leave exactly one camera open (opened ${made.length}, closed ${stopped.length})`);
+  expect(made.at(-1)[1].facing === 'front', 'and it is the last one asked for');
+  expect((await page.locator('[data-testid="kit-canvas"]').innerText()).includes('mirrored'), 'the front self-view is mirrored');
+  await context.close();
+}
+// unmount closes the room and the mic
+{
+  const { page, context } = await open({});
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  await t(page, 'kit-next').click(); await t(page, 'kit-next').click(); await page.waitForTimeout(900);
+  await page.evaluate(() => globalThis.__unmount()); await page.waitForTimeout(500);
+  const made = await calls(page, 'CameraSession'); const stopped = await calls(page, 'stop');
+  expect(made.length === stopped.length, `leaving kit check closes the camera (opened ${made.length}, closed ${stopped.length})`);
+  expect(await page.evaluate(() => globalThis.__phone.meterOpen) === false, 'and the microphone');
+  await context.close();
+}
+
+await browser.close();
+console.log(problems.length ? problems.join('\n') : 'ALL GOOD');
+console.log(`${problems.length} problems`);
+process.exit(problems.length ? 1 : 0);

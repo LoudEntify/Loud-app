@@ -33,6 +33,7 @@ import { normaliseProfile } from '@loud/lib/camera/survey.js';
 import { facingCapability, describeFacing, mirrorRule, FACINGS } from '@loud/lib/camera/facing.js';
 import { resolveFrameRate, frameRateWarnings, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
 import { orientationPlan, normaliseOrientation, physicalOrientation, orientationMismatch } from '@loud/lib/camera/orientation.js';
+import { capsFor, zoomPlan, chooseZoomMode, SHOT_HOME } from '@loud/lib/camera/zoomPlan.js';
 
 const APP_VERSION = '0.1.0';
 
@@ -55,7 +56,7 @@ export async function readProfile() {
  * 'frameRate', 'published', 'state', 'warning', 'error', 'link'.
  */
 export class CameraSession {
-  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, onEvent }) {
+  constructor({ token, url, room, facing = 'back', frameRate = FRAME_RATE_DEFAULT, flip = 'auto', orientation = 'portrait', frameSource = 'auto', withAudio = false, audioSettings = null, zoom = 1, turned = false, onEvent }) {
     this.token = token; this.url = url; this.roomName = room;
     this.facing = FACINGS.includes(facing) ? facing : 'back';
     this.frameRateWanted = Number.isFinite(Number(frameRate)) && Number(frameRate) > 0 ? Number(frameRate) : FRAME_RATE_DEFAULT;
@@ -71,6 +72,15 @@ export class CameraSession {
     this.mirror = mirrorRule(this.facing, this.flip);
     this.room = null; this.track = null; this.publication = null; this.stream = null; this.profile = null; this.capability = null;
     this.stateSub = null; this.lastState = null; this.fps = FRAME_RATE_DEFAULT;
+    // How the artist set this camera in kit check (src/cameraPrefs.js):
+    // a zoom to start on, and whether the picture is turned over. Both
+    // are applied once the camera is publishing, and neither can stop it.
+    this.startZoom = Number.isFinite(Number(zoom)) && Number(zoom) > 1 ? Number(zoom) : 1;
+    this.turned = Boolean(turned);
+    // Where the framing is now. A zoom is planned FROM here, so it has
+    // to be remembered between zooms.
+    this.shot = SHOT_HOME;
+    this.zooming = null;
   }
 
   async start() {
@@ -163,7 +173,72 @@ export class CameraSession {
 
     await this.applyOrientation().catch((e) => this.onEvent('warning', `Orientation: ${String(e?.message || e)}`));
     this.stateSub = LoudCamera.addStateListener((s) => { this.lastState = s; this.onEvent('state', s); });
+    // The zoom the artist left this camera on. After the picture is
+    // going out, and inside its own guard: a zoom that will not apply
+    // leaves a wide shot, which is still a show.
+    if (this.startZoom > 1) {
+      await this.setZoom(this.startZoom).catch((e) => this.onEvent('warning', `Zoom: ${String(e?.message || e)}`));
+    }
     return { trackSid: pub.trackSid };
+  }
+
+  /** The profile as the running camera sees it: its own zoom range and lens, the rest unchanged (as the spike does it). */
+  facingProfile() {
+    if (!this.capability?.available) return this.profile;
+    return { ...this.profile, deviceZoom: this.capability.deviceZoom, qualityCeiling: this.capability.qualityCeiling, primaryCameraId: this.capability.lensId ?? this.profile?.primaryCameraId };
+  }
+
+  /**
+   * How far this camera can zoom, as { min, max, digital }. The top is
+   * the same one a zoom is clamped to (lib/camera/zoomPlan.js): the
+   * lens's own range, held under the point where the picture would
+   * drop below full quality, or the 1.2x digital cap when the lens has
+   * no zoom of its own.
+   */
+  zoomLimits() {
+    const profile = this.facingProfile();
+    if (!profile) return { min: 1, max: 1, digital: false };
+    const caps = capsFor(profile, this.lastState || LoudCamera.getState() || {});
+    const top = chooseZoomMode(profile, 99, caps);
+    return { min: 1, max: Math.max(1, top.target), digital: top.mode === 'digital' };
+  }
+
+  /**
+   * Zoom to `target` (1 is the whole frame), quickly, and remember where
+   * the framing landed. The plan and the native call are the ones the
+   * device tests proved (src/spike/runtime.js runMove); nothing here
+   * invents a second way to move a lens.
+   *
+   * Resolves { ok, zoom, clamped, reason }. One zoom at a time: a second
+   * press while the lens is moving waits for the first, so two plans
+   * never start from the same shot.
+   */
+  async setZoom(target, durationMs = 220) {
+    const want = Number(target);
+    if (!Number.isFinite(want) || want < 1) return { ok: false, zoom: this.shot.zoom, clamped: false, reason: 'that is not a zoom' };
+    if (!this.track) return { ok: false, zoom: this.shot.zoom, clamped: false, reason: 'the camera is not running yet' };
+    const run = async () => {
+      const profile = this.facingProfile();
+      const caps = capsFor(profile, this.lastState || LoudCamera.getState() || {});
+      const plan = zoomPlan({ profile, caps, shot: this.shot, target: want, durationMs, easing: 'ease-out', stepMs: 1000 / (this.fps || FRAME_RATE_DEFAULT) });
+      const r = await LoudCamera.move('zoom', plan.mode, plan.steps, want);
+      const applied = Number.isFinite(r?.stepsApplied) ? r.stepsApplied : plan.steps.length;
+      this.shot = r?.cancelled && applied < plan.steps.length ? (plan.shots[Math.max(0, applied - 1)] || this.shot) : plan.to;
+      return { ok: true, zoom: this.shot.zoom, clamped: Boolean(r?.clamped || plan.clamped), reason: r?.reason || plan.reason || null };
+    };
+    const after = (this.zooming || Promise.resolve()).then(run, run);
+    this.zooming = after.catch(() => {});
+    return after;
+  }
+
+  /**
+   * Turn the picture over (half a turn), or back. For a device mounted
+   * the other way up from how the gravity reading took it, which is the
+   * one thing the automatic plan can get wrong. Applies at once.
+   */
+  async setTurned(turned) {
+    this.turned = Boolean(turned);
+    return this.applyOrientation();
   }
 
   /** Upright for the show's orientation, from one gravity reading of how the phone is held. */
@@ -176,7 +251,8 @@ export class CameraSession {
     // sentence a person can act on when it sits the wrong way for this show.
     const check = orientationMismatch(this.orientation, physical);
     if (check.warning) this.onEvent('warning', `${check.warning}${check.fix ? `. Fix: ${check.fix}` : ''}`);
-    await LoudCamera.setOrientation(plan.orientation, plan.desiredRotation);
+    // `turned` is the artist's own half turn on top of the plan.
+    await LoudCamera.setOrientation(plan.orientation, (plan.desiredRotation + (this.turned ? 180 : 0)) % 360);
     return plan;
   }
 

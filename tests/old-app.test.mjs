@@ -68,5 +68,7 @@ test('the three audio screens say it before anything is pressed', () => {
   assert.match(notice, /OLD_APP_MESSAGE/);
   assert.match(code('native/app/settings/studio.js'), /<OldAppNotice \/>/);
   assert.match(code('native/app/settings/audio.js'), /<OldAppNotice \/>/);
-  assert.match(code('native/app/artist/kit-check.js'), /<OldAppNotice dark \/>/);
+  // Kit check: on the microphone step and before a headphone sync.
+  assert.match(code('native/src/kit/Steps.js'), /<OldAppNotice dark \/>/);
+  assert.match(code('native/src/kit/SyncHeadphones.js'), /<OldAppNotice dark \/>/);
 });

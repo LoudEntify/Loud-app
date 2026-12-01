@@ -121,6 +121,8 @@ The authoritative pilot handover is `docs/HANDOVER.md`. The rest are audits, pla
 | `tests/site.test.mjs` | Contact validation, honeypot, help search. | U | Current |
 | `tests/supabase-env.test.mjs` | The Vercel staging override and guard (14 tests). | U | Current |
 | `tests/support.test.mjs` | Support properties: double tap pays once, legs sum to zero, 72.5%, limits fail closed. | U | Current |
+| `tests/kit-steps.test.mjs` | Kit check as six steps: order, marks, the summary, only a missing camera holds Go live back, zoom buttons, which cameras are listed, Flip, and how the screens are wired. | U | Current |
+| `tests/kit-setup.test.mjs` | Saved kit check setups: names, the date and time stamp, what is saved, bad stored rows, the list, rename and delete. | U | Current |
 | `tests/window-tests.test.mjs` | Wraps `scripts/window-tests.mjs` (show window and Kit Check handover rules). | U | Current |
 | `tests/youtube.test.mjs` | Per-tenant token encryption, mock and Google API request shapes. | U | Current |
 | `tests/e2e/viewer.e2e.mjs` | 20 browser steps through the viewer experience against the local stack. | U | Current |
@@ -139,6 +141,7 @@ The authoritative pilot handover is `docs/HANDOVER.md`. The rest are audits, pla
 | `scripts/dev/fetch-postgrest.sh` | Downloads the pinned PostgREST binary into `.cache/`. | U A | Current |
 | `scripts/dev/e2e.sh` | The whole browser suite end to end: migrations, seed, stack, build, app, three suites, teardown. | U A | Current |
 | `scripts/route-auth-check.mjs` | Every API route must state an auth model or be on the written allowlist with a reason. Run by `check:lint` and CI. | U A | Current |
+| `scripts/screen-harness/` | Builds a native screen for a browser against a pretend phone, walks it in Chromium, checks buttons, overlap and tap size, saves a picture of each step. Not the phone, not in CI. `npm install && npm run walk` inside it. | U A | Current |
 | `scripts/window-tests.mjs` | Pure-function tests for the show window and Kit Check handover. | U | Current, wrapped by `tests/window-tests.test.mjs`. |
 | `scripts/smoke.mjs` and `scripts/smoke-bootstrap.mjs` | Signed-in smoke check against a deployment, and the script that creates or removes its test account. Need a deployment and credentials. | U | Current for the pilot surfaces; not yet extended to the new screens. |
 | `scripts/api-auth-probe.mjs` and `scripts/api-authz-probe.mjs` | Live probes against a deployment: things it must refuse with no credentials, and with a real session. | U | Current for the pilot routes; not yet extended to the new routes. |

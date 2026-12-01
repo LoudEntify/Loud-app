@@ -174,6 +174,7 @@ export default function StudioLibrary() {
       rowHash: row.sha256,
       fileHash: row.sha256,
       headphones,
+      title: row.title || row.original_filename || 'Untitled track',
     });
     if (!loaded.ok) { setCueError(loaded.error || 'That track did not load.'); return; }
     setCued({ id: row.id, title: row.title || row.original_filename || 'Untitled track' });

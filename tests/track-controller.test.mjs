@@ -315,7 +315,7 @@ test('screens use the still hook, and only small components use the moving one',
   assert.match(hook.slice(hook.indexOf('export function useTrackPosition')), /useSyncExternalStore\(subscribeBackingTrack, getBackingTrackVersion/);
 
   // The moving hook is used by the readout and nowhere else.
-  for (const screen of ['native/app/settings/studio.js', 'native/app/settings/audio.js', 'native/app/artist/kit-check.js', 'native/app/artist/console/[id].js', 'native/src/CuedTrackBar.js']) {
+  for (const screen of ['native/app/settings/studio.js', 'native/app/settings/audio.js', 'native/app/artist/kit-check.js', 'native/src/kit/Steps.js', 'native/app/artist/console/[id].js', 'native/src/CuedTrackBar.js']) {
     const src = code(screen);
     assert.ok(!/useTrackPosition/.test(src), `${screen} does not subscribe to the playhead`);
     assert.ok(!/transport\.positionS/.test(src), `${screen} does not draw the playhead itself`);

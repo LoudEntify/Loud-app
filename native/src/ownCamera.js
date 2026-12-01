@@ -30,6 +30,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { CameraSession } from './cameraSession';
 import { api } from './api';
+import { loadCameraPrefs } from './cameraPrefs';
+import { flipOverrideFor } from '@loud/lib/camera/facing.js';
 
 export const OWN_CAMERA_IDLE = 'idle';
 export const OWN_CAMERA_STARTING = 'starting';
@@ -41,14 +43,19 @@ export const OWN_CAMERA_FAILED = 'failed';
  * @param accessToken   the artist's session
  * @param enabled       false keeps the camera off (a viewer, or a show
  *                      the artist is not performing in)
- * @param facing        'back' | 'front'
+ * @param facing        'back' | 'front' to force a lens; leave it out and
+ *                      the lens chosen in kit check is used
  * @param orientation   the show's orientation, for the upright plan
  *
  * Returns { phase, error, session, track, status, start, stop, retry }.
  * `session` and `track` are what a preview needs; everything else is the
  * screen's status line.
  */
-export function useOwnCamera({ showId, accessToken, enabled = true, facing = 'back', orientation = 'portrait' } = {}) {
+export function useOwnCamera({ showId, accessToken, enabled = true, facing: facingAsked = null, orientation = 'portrait' } = {}) {
+  // Whether the screen named a lens. If it did not, the one the artist
+  // chose in kit check is used.
+  const asked = facingAsked === 'back' || facingAsked === 'front';
+  const facing = asked ? facingAsked : 'back';
   const [phase, setPhase] = useState(OWN_CAMERA_IDLE);
   const [error, setError] = useState(null);
   const [track, setTrack] = useState(null);
@@ -92,12 +99,25 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing = 'ba
     // whatever chain is already set, or the preset.
     const saved = await api('/api/artist/audio', { accessToken }).catch(() => null);
 
+    // How the artist set this device's camera in kit check: the lens,
+    // the zoom, flipped or not, turned over or not. Until 1 December the
+    // show ignored all of it and opened on the back camera at 1x, so
+    // the framing an artist checked was not the framing that went out.
+    // A read that fails gives the plain camera, which is what there was
+    // before. `facing` passed by the screen still wins when a screen
+    // asks for a particular lens.
+    const prefs = await loadCameraPrefs().catch(() => null);
+    const lens = asked ? facing : (prefs?.facing || facing);
+
     const cam = new CameraSession({
       audioSettings: saved?.ok ? saved.data?.settings : null,
       token: join.data.livekitToken,
       url: join.data.url,
       room: join.data.roomName,
-      facing,
+      facing: lens,
+      flip: flipOverrideFor(lens, Boolean(prefs?.flip)),
+      zoom: prefs?.zoom ?? 1,
+      turned: Boolean(prefs?.turned),
       orientation,
       // The artist's own phone carries the sound. A paired camera on a
       // stand does not: its microphone would add room noise and echo to
@@ -124,7 +144,7 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing = 'ba
     } finally {
       starting.current = false;
     }
-  }, [showId, accessToken, enabled, facing, orientation]);
+  }, [showId, accessToken, enabled, facing, asked, orientation]);
 
   useEffect(() => {
     if (enabled) start();
