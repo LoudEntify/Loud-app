@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
 import { correlationFrom, withCorrelation } from '../../../../lib/correlation';
-import { validateBooking, reminderOffsetsDue } from '../../../../lib/schedule';
+import { validateBooking, reminderOffsetsDue, bookingLeadMs } from '../../../../lib/schedule';
 import { createBroadcastsForShow } from '../../../../lib/pipeline/lifecycle';
 import { supabaseLifecycleStore } from '../../../../lib/pipeline/store';
 import { recordAuditEvent } from '../../../../lib/audit';
@@ -31,7 +31,9 @@ export async function POST(request) {
   const auth = await verifyArtistAuth(request);
   if (auth.error) return withCorrelation(NextResponse.json({ error: auth.error }, { status: auth.status }), cid);
   let body; try { body = await request.json(); } catch { body = {}; }
-  const v = validateBooking(body);
+  // How far ahead a show must be booked: 30 minutes, except on the
+  // staging site while we are building (lib/schedule.js bookingLeadMs).
+  const v = validateBooking(body, { leadMs: bookingLeadMs({ vercelEnv: process.env.VERCEL_ENV, override: process.env.LOUD_BOOKING_LEAD_MINUTES }) });
   if (!v.ok) return withCorrelation(NextResponse.json({ errors: v.errors }, { status: 400 }), cid);
   const { values } = v;
   const admin = getSupabaseAdmin();

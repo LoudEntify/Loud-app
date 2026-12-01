@@ -468,6 +468,12 @@ Not done yet: changing the cover of a show that is already booked, and adding a 
 
 Reviews needed before promotion: `app/api/artist/cover/upload-url/route.js`, `app/api/artist/cover/register/route.js`, the cover check in `app/api/artist/shows/route.js`, and migration `20261201200000_show_covers_bucket.sql` (a new public storage bucket).
 
+## Booking without the 30-minute wait (1 Dec, staging only)
+
+- [ ] **Schedule a show on the test app.** The first time offered is a minute or two from now, and the line under it says "While we are testing, a show can start straight away." Book it, open the console, and Go live works at once.
+
+This is the staging site only. The real site keeps the 30 minutes and there is nothing for you to switch back. To rehearse the real rule on staging, add `LOUD_BOOKING_LEAD_MINUTES` with the value `30` in Vercel for Preview and redeploy.
+
 ## Cue the cuts (1 Dec)
 
 - [ ] **Kit check step 4, with a track chosen.** There are three buttons: Play, Change, Cue cuts. Press Cue cuts.

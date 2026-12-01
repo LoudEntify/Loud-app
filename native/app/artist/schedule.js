@@ -31,7 +31,8 @@ import {
 } from '../../src/ui';
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
-import { validateBooking, earliestStart, LENGTH_OPTIONS } from '@loud/lib/schedule.js';
+import { validateBooking, earliestStart, LENGTH_OPTIONS, bookingLeadMs, leadLine } from '@loud/lib/schedule.js';
+import { API_HOST } from '../../src/config';
 import { ORIENTATION_CHOICES, DEFAULT_ORIENTATION } from '@loud/lib/orientation.js';
 import { GENRES } from '@loud/lib/genres.js';
 import { explainYouTubeError } from '@loud/lib/youtube/api.js';
@@ -138,7 +139,9 @@ function Choices({ options, value, onChange, label }) {
 
 export default function Schedule() {
   const { session, profile, loading, accessToken } = useSession();
-  const first = earliestStart();
+  // 30 minutes ahead, or straight away on a test build (lib/schedule.js).
+  const leadMs = bookingLeadMs({ host: API_HOST });
+  const first = earliestStart(Date.now(), leadMs);
   const [form, setForm] = useState({
     mode: 'solo', orientation: DEFAULT_ORIENTATION,
     date: localDate(first), time: localTime(first), minutes: 45,
@@ -190,7 +193,7 @@ export default function Schedule() {
   }
 
   async function book() {
-    const v = validateBooking({ ...form, startAt });
+    const v = validateBooking({ ...form, startAt }, { leadMs });
     if (!v.ok) { setErrors(v.errors); return; }
     // A cover still on its way would be left off the show.
     if (coverBusy) { setErrors({ form: 'Your cover is still uploading. Book when it has finished.' }); return; }
@@ -283,7 +286,7 @@ export default function Schedule() {
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Icon.Calendar size={20} color={color.ink} />
-            <Text style={[text.supporting, { flex: 1, color: 'rgba(1,22,39,0.8)' }]}>The earliest start is 30 minutes from now.</Text>
+            <Text style={[text.supporting, { flex: 1, color: 'rgba(1,22,39,0.8)' }]} testID="schedule-lead">{leadLine(leadMs)}</Text>
           </View>
           {errors.startAt ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.red }}>{errors.startAt}</Text> : null}
         </Group>
