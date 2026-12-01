@@ -11,7 +11,8 @@
 // What a level MEANS is not decided here. lib/audio/meter.js decides
 // that, and the browser's meter reads the same module, so a voice that
 // reads "good" on a laptop reads "good" on a phone.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import * as Device from 'expo-device';
 import { AppState } from 'react-native';
 import {
   describeLevel, describeReduction, describeNoInput, meterSource, METER_POLL_MS,
@@ -215,3 +216,41 @@ export function useAudioMeter(enabled = true) {
   // every render.
   return useMemo(() => ({ ...meter, askForMicrophone }), [meter, askForMicrophone]);
 }
+
+// ── One meter for a screen, without redrawing the screen ───────
+//
+// The meter changes ten times a second. Settings → Audio called
+// useAudioMeter() at the top of the screen, so the whole screen (seven
+// groups of controls, every stepper, the delay check, the readout) was
+// redrawn ten times a second to move one bar. With a backing track
+// playing as well, that is what Korey felt on 1 December as buttons that
+// did not answer.
+//
+// A provider holds the meter and the screen is passed through it as
+// `children`. React does not redraw children whose elements have not
+// changed, so when the meter ticks only the components that ASK for it
+// (useMeter) redraw: the bar, the level line, the switch. Kit Check
+// already does the equivalent by keeping its meter inside its mic row.
+const MeterContext = createContext(SILENT);
+
+export function AudioMeterProvider({ enabled = true, children }) {
+  const meter = useAudioMeter(enabled);
+  return createElement(MeterContext.Provider, { value: meter }, children);
+}
+
+/** The meter for this screen. Only use it in a small component: whatever calls this redraws ten times a second. */
+export const useMeter = () => useContext(MeterContext);
+
+// ── An emulator's microphone ───────────────────────────────────
+// An Android emulator delivers a steady stream of perfect silence until
+// "Virtual microphone uses host audio input" is switched on in its
+// settings, and it forgets that switch every time it restarts. On a
+// real phone "no signal" means a covered or muted microphone; on an
+// emulator it nearly always means this, so the screen says this.
+export const IS_EMULATOR = Device.isDevice === false;
+export const EMULATOR_MIC_HINT = 'This is an emulator. Open its settings (the three dots), choose Microphone, and switch on "Virtual microphone uses host audio input". It resets each time the emulator restarts.';
+
+/** True when frames are arriving and there is nothing whatsoever in them. */
+export const meterIsDigitallySilent = (meter) => Boolean(meter)
+  && meter.source === 'microphone' && !meter.blocked && meter.frames > 0
+  && !(Number.isFinite(meter.level?.peakDb) && meter.level.peakDb > -90);

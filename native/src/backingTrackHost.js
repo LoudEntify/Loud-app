@@ -37,24 +37,58 @@ const host = {
   transport: null,
   trackId: null,
   fileRate: null,
+  // What the phone last said about the track: can the artist hear it,
+  // can viewers, and the reason it stopped if it did. Here and not in a
+  // hook, so every screen showing the track shows the same answer.
+  reach: Object.freeze({ heard: false, onAir: false }),
+  error: null,
+  identity: null,
   // Bumped on every change so a subscriber can re-render without
   // deep-comparing, exactly as lib/audioHost.js does.
   version: 0,
+  // Bumped only when something other than the playhead changes.
+  shapeVersion: 0,
 };
 
-const listeners = new Set();
+// ── TWO KINDS OF CHANGE, TWO KINDS OF LISTENER (1 December) ────
+// While a track plays, its position changes four times a second and
+// nothing else about it changes at all. Every screen that showed the
+// track subscribed to "any change", so every one of them re-rendered in
+// full four times a second: the Studio library with its whole list, the
+// audio settings with all seven controls, the live console with its
+// video. Screens here stay mounted underneath each other, so that was
+// several whole screens at once, and Korey felt it as buttons that did
+// not answer (1 Dec: "the app appears to be lagging").
+//
+// So there are two subscriptions. SHAPE is what a screen needs: is there
+// a track, is it playing, how long is it, how loud. It changes when the
+// artist does something. POSITION is the playhead, which only the small
+// piece of screen that draws the progress bar needs. A screen subscribes
+// to shape; the bar subscribes to everything.
+const listeners = new Set();        // every change, the playhead included
+const shapeListeners = new Set();   // everything except the playhead
 
-function emit() {
+const SHAPE_KEYS = ['state', 'trackId', 'durationS', 'volume'];
+const sameShape = (a, b) => a === b || (Boolean(a) && Boolean(b) && SHAPE_KEYS.every((k) => a[k] === b[k]));
+
+function emit(shape) {
   host.version += 1;
-  listeners.forEach((fn) => {
-    try { fn(); } catch { /* a bad subscriber must never break audio */ }
-  });
+  if (shape) host.shapeVersion += 1;
+  const call = (fn) => { try { fn(); } catch { /* a bad subscriber must never break audio */ } };
+  listeners.forEach(call);
+  if (shape) shapeListeners.forEach(call);
 }
 
-/** Subscribe to changes. Returns an unsubscribe function. */
+/** Subscribe to every change, the playhead included. For the progress bar. Returns an unsubscribe function. */
 export function subscribeBackingTrack(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+/** Subscribe to everything except the playhead moving. For a screen. Returns an unsubscribe function. */
+export function subscribeBackingTrackShape(fn) {
+  shapeListeners.add(fn);
+  return () => shapeListeners.delete(fn);
 }
 
 /**
@@ -63,6 +97,7 @@ export function subscribeBackingTrack(fn) {
  */
 export const getBackingTrackHost = () => host;
 export const getBackingTrackVersion = () => host.version;
+export const getBackingTrackShapeVersion = () => host.shapeVersion;
 
 /**
  * Replace the transport.
@@ -70,19 +105,40 @@ export const getBackingTrackVersion = () => host.version;
  * Takes either a transport or a function of the current one, so a caller
  * can express "play from whatever is loaded now" without first reading
  * the host and racing another screen that is doing the same.
+ *
+ * Returning the transport it was given (or nothing) changes nothing and
+ * tells nobody, so "no change" costs no render anywhere.
  */
 export function setTransport(next) {
   const value = typeof next === 'function' ? next(host.transport) : next;
   if (!value || value === host.transport) return host.transport;
+  const shape = !sameShape(host.transport, value);
   host.transport = value;
-  emit();
+  emit(shape);
   return host.transport;
 }
 
 export function setLoadedTrack({ trackId = null, fileRate = null } = {}) {
   host.trackId = trackId;
   host.fileRate = fileRate;
-  emit();
+  emit(true);
+}
+
+/**
+ * What the phone reported: `reach` ({ heard, onAir }), `error`,
+ * `identity`. Only keys that are passed are touched, and a value that
+ * has not changed tells nobody.
+ */
+export function setTrackFacts(patch = {}) {
+  let changed = false;
+  if ('reach' in patch) {
+    const r = { heard: Boolean(patch.reach?.heard), onAir: Boolean(patch.reach?.onAir) };
+    if (r.heard !== host.reach.heard || r.onAir !== host.reach.onAir) { host.reach = Object.freeze(r); changed = true; }
+  }
+  for (const key of ['error', 'identity']) {
+    if (key in patch && patch[key] !== host[key]) { host[key] = patch[key] ?? null; changed = true; }
+  }
+  if (changed) emit(true);
 }
 
 /** For tests, and for a sign-out: nothing should carry a track across accounts. */
@@ -90,5 +146,8 @@ export function resetBackingTrackHost() {
   host.transport = null;
   host.trackId = null;
   host.fileRate = null;
-  emit();
+  host.reach = Object.freeze({ heard: false, onAir: false });
+  host.error = null;
+  host.identity = null;
+  emit(true);
 }

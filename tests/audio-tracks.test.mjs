@@ -419,15 +419,26 @@ test('the mixer is told the headphone delay and the follower numbers, and a bad 
 });
 
 test('the phone orchestration holds no rules of its own', () => {
-  const js = readFileSync(resolve(ROOT, 'native/src/backingTrack.js'), 'utf8');
-  assert.match(js, /nativeTrackConfig\(/);
-  assert.match(js, /trackIdentityOk\(/, 'the identity rule is the shared one');
-  assert.match(js, /trackPlaybackAllowed\(/, 'and so is the headphone rule');
+  const strip = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  // The work is in the controller, and every rule it applies is one it
+  // was handed: it imports nothing, so it cannot have one of its own.
+  const controller = strip('native/src/trackController.js');
+  assert.ok(!/^import /m.test(controller), 'the controller imports nothing');
+  assert.match(controller, /rules\.nativeTrackConfig\(/);
+  assert.match(controller, /rules\.trackIdentityOk\(/, 'the identity rule is the shared one');
+  assert.match(controller, /rules\.trackPlaybackAllowed\(/, 'and so is the headphone rule');
   // The native mixer owns the playhead, because it is the thing
   // consuming samples. A transport counting time itself would drift
   // against the audio exactly as a wrong resample ratio would.
-  assert.match(js, /reportPosition\(t, s\.positionSeconds\)/);
-  assert.ok(!/0\.91875|44100/.test(js), 'no rates written into the delivery layer');
+  assert.match(controller, /rules\.reportPosition\(t, s\.positionSeconds\)/);
+
+  // And the rules it is handed are the shared module's, by name.
+  const js = strip('native/src/backingTrack.js');
+  assert.match(js, /from '@loud\/lib\/audio\/tracks\.js'/);
+  assert.match(js, /rules: \{\s*newTransport, loadTrack, unloadTrack, togglePlay, seekTo, reportPosition,\s*setVolume, nativeTrackConfig, trackIdentityOk, describeIdentity, trackPlaybackAllowed,\s*\}/);
+  assert.ok(!/0\.91875|44100/.test(js + controller), 'no rates written into the delivery layer');
 });
 
 test('the console drives the shared transport rather than its own', () => {
@@ -448,9 +459,10 @@ test('the console drives the shared transport rather than its own', () => {
   );
 
   // The playhead drawn is the transport's, which is read back FROM the
-  // mixer (native/src/backingTrack.js) rather than counted on screen.
-  assert.match(console_, /backing\.transport\.positionS/);
-  assert.match(console_, /backing\.transport\.durationS/);
+  // mixer rather than counted on screen, and it is drawn by the shared
+  // readout so the console itself does not redraw as it moves
+  // (tests/track-controller.test.mjs counts that).
+  assert.match(console_, /<TrackReadout dark cueHint/);
 
   // And the headphone rule is stated where an artist meets it, in the
   // words of the reason rather than as an instruction to obey.
@@ -541,13 +553,12 @@ test('the studio cues a track with the hash from its row, and can play it before
   assert.match(studio, /testID="cued-play"/);
   assert.match(studio, /backing\.reach\.onAir/, 'and it says whether viewers can hear it, read from the phone');
 
+  // What load, play-from-the-end and the delay actually do is run in
+  // tests/track-controller.test.mjs. Here: that the phone is given the
+  // longest track it may hold.
   const hook = code('native/src/backingTrack.js');
-  assert.match(hook, /return \{ ok: false, error: why \}/, 'load hands its refusal back');
-  assert.match(hook, /loadBackingTrack\(path, MAX_TRACK_SECONDS\)/);
-  assert.match(hook, /nativeTrackConfig\(\{ transport, fileRate, captureRate, delayMs \}\)/, 'the measured delay goes to the mixer');
-  // Play on a finished track sends the phone back to the top first.
-  assert.match(hook, /now\?\.state === 'ended'/);
-  assert.match(hook, /seekSeconds: 0/);
+  assert.match(hook, /maxSeconds: MAX_TRACK_SECONDS/);
+  assert.match(code('native/src/trackController.js'), /native\.loadBackingTrack\(path, maxSeconds\)/);
 });
 
 test('the studio asks about headphones rather than guessing, and only for tracks', () => {
