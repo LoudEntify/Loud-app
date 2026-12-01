@@ -23,7 +23,7 @@ import {
   color, space, radius, surface, textOnDark, text, face, gradient,
 } from '../../../src/ui';
 import { api } from '../../../src/api';
-import { useSession } from '../../../src/session';
+import { supabase, useSession } from '../../../src/session';
 import { useOwnCamera, OWN_CAMERA_LIVE } from '../../../src/ownCamera';
 import { LOOK_CHOICES } from '@loud/lib/direction.js';
 import { describeTransport } from '@loud/lib/audio/tracks.js';
@@ -75,6 +75,15 @@ export default function Console() {
   const [promptError, setPromptError] = useState(null);
   const [sentNote, setSentNote] = useState(null);
   const [holdPct, setHoldPct] = useState(0);
+  // The server has stopped recognising this phone's sign-in (it answers
+  // 401). Until 1 December nothing said so: the console went quiet and
+  // End show "did not work".
+  const [signedOut, setSignedOut] = useState(false);
+  const signInAgain = useCallback(async () => {
+    try { await supabase().auth.signOut({ scope: 'local' }); } catch { /* already gone */ }
+    // Straight back here once they are in.
+    router.replace(`/login?next=${encodeURIComponent(`/artist/console/${id}`)}`);
+  }, [id]);
   const [now, setNow] = useState(Date.now());
   const [cut, setCut] = useState(DEFAULT_CUT);
   // The camera the artist chose in Kit Check, applied once when the
@@ -134,7 +143,9 @@ export default function Console() {
   const load = useCallback(async () => {
     if (!accessToken || !id) return;
     const r = await api(`/api/artist/shows/${id}/console`, { accessToken });
+    if (r.status === 401) { setSignedOut(true); return; }
     if (!r.ok) { setErr(r.data?.error || 'We could not open the console.'); return; }
+    setSignedOut(false);
     setData(r.data);
   }, [accessToken, id]);
   useEffect(() => { load(); }, [load]);
@@ -151,6 +162,11 @@ export default function Console() {
         body: { healthy: { a: true, b: true }, cut, directorMode: mode },
       });
       if (!stop && r.ok) setTick(r.data);
+      // The server no longer knows this phone's sign-in. The camera and
+      // the sound carry on (they hold their own pass into the room), but
+      // nothing on this screen can reach the server until the artist
+      // signs in again, and they need telling.
+      if (!stop && r.status === 401) setSignedOut(true);
       const c = await api(`/api/viewer/comments?show=${id}&after=${lastComment.current}`);
       if (!stop && c.ok && c.data?.comments?.length) {
         setComments((prev) => mergeComments(prev, c.data.comments, 40));
@@ -293,7 +309,8 @@ export default function Console() {
         const r = await api(`/api/artist/shows/${id}/end`, { method: 'POST', accessToken });
         setBusy(null);
         if (r.ok) router.replace(`/artist/post-show/${id}`);
-        else setErr('We could not end the show. Try the hold again.');
+        else if (r.status === 401) setSignedOut(true);
+        else setErr(r.data?.error || 'We could not end the show. Try the hold again.');
       }
     }, 50);
   }
@@ -306,9 +323,11 @@ export default function Console() {
     return (
       <Screen dark>
         <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.m }}>
-          {err
-            ? <ErrorPanel title="We could not open the console" body={err} onRetry={load} backLabel="Back to your profile" onBack={() => router.replace('/profile')} />
-            : <Text style={textOnDark.body}>Opening the console…</Text>}
+          {signedOut
+            ? <ErrorPanel title="You have been signed out" body="This phone is no longer signed in, so the console cannot open. Sign in again and come back to your show." retryLabel="Try again" onRetry={load} backLabel="Sign in again" onBack={signInAgain} testID="console-signed-out" />
+            : err
+              ? <ErrorPanel title="We could not open the console" body={err} onRetry={load} backLabel="Back to your profile" onBack={() => router.replace('/profile')} />
+              : <Text style={textOnDark.body}>Opening the console…</Text>}
         </View>
       </Screen>
     );
@@ -378,6 +397,15 @@ export default function Console() {
         <View style={{ position: 'absolute', right: space.m, top: 236, width: 96, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 8, backgroundColor: color.red }}>
           <Text style={{ fontFamily: face.bold, fontSize: 11, fontWeight: '700', color: color.white, textAlign: 'center' }}>NO SOUND</Text>
         </View>
+      ) : null}
+
+      {/* This phone has been signed out while the show is on. The show
+          itself carries on; the console cannot reach the server. */}
+      {signedOut ? (
+        <Pressable accessibilityRole="button" onPress={signInAgain} testID="signed-out" style={{ position: 'absolute', left: space.m, right: space.m, top: 100, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: color.red, justifyContent: 'center', gap: 2 }}>
+          <Text style={{ fontFamily: face.bold, fontSize: 16, fontWeight: '700', color: color.white }}>You have been signed out on this phone</Text>
+          <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.white }}>Your show is still live. Tap to sign in again. You come straight back here to control or end it.</Text>
+        </Pressable>
       ) : null}
 
       {/* The connection dropped and is being put back. Said in words,
