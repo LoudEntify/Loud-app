@@ -637,3 +637,16 @@ taught to point at /coming-soon.
 Everything else — the home page, Discover, log in, sign up, the
 dashboard, artist pages, show pages, pricing, Get the app — renders the
 mark and the words "Coming soon", with no links on it at all.
+
+## Getting back into a show (1 Dec, late build)
+
+- [ ] **Go live, then close the app completely** (swipe it away). Open it again and go to Profile. A red card at the top says LIVE with the show's name and "Back to your show". Tap it: you are back on the console and your camera is back on air.
+- [ ] **Do the same after the booked length has passed.** For example book 15 minutes, go live, wait 35 minutes with the app closed. You still get back in. Before this build you were told the show's window had closed.
+- [ ] **Hold End show.** The red card is gone from the profile and the show is over for everyone.
+- [ ] **While you are away, look at the show on another account.** It says "Waiting for the artist's picture" and stays open. When you come back the picture returns without the viewer doing anything.
+
+One thing to know. A show now ends only when End show is pressed, as you asked. So a show left on by mistake stays on: it shows as live on Discover with nobody in it, and any second phone still pointed at it keeps sending picture, which is what costs money. Nothing warns you yet. The show called "Sahaa" from tonight's test is exactly this: it is still live on staging. Open it from the red card and hold End show.
+
+If you want a warning for a show left on (a notification after some time with no artist in it, never an automatic end), say so and I will build it.
+
+Reviews needed before promotion: `app/api/performer/join-show/route.js` and `app/api/camfeed/session/route.js` (who is let into a show's room, and for how long).

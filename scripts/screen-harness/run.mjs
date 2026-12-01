@@ -476,6 +476,57 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   }
 }
 
+// ── L: the way back into a show that is on ────────────────────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const mk = async (phone) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error' && !/BackHandler is not supported on web/.test(m.text())) problems.push(`console: ${m.text().slice(0, 300)}`); });
+    page.on('pageerror', (e) => problems.push(`pageerror: ${String(e).slice(0, 400)}`));
+    await page.addInitScript((p) => { globalThis.__phone = { calls: [], ...p }; }, phone);
+    await page.goto(url + '?screen=profile'); await page.waitForTimeout(900);
+    return { page, context };
+  };
+  const tag = `profile ${w}`;
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const later = new Date(Date.now() + 26 * 3600000).toISOString();
+
+  // A show started five hours ago, booked for thirty minutes, never ended.
+  {
+    const { page, context } = await mk({ shows: [
+      { id: 'next1', title: 'Saturday set', slated_at: later, state: 'scheduled', actual_started_at: null, actual_ended_at: null, cancelled_at: null },
+      { id: 'on1', title: 'Sahaa', slated_at: ago(300), duration_minutes: 30, state: 'live', actual_started_at: ago(299), actual_ended_at: null, cancelled_at: null },
+      { id: 'old1', title: 'Last week', slated_at: ago(10000), state: 'ended', actual_started_at: ago(9999), actual_ended_at: ago(9950), cancelled_at: null },
+    ] });
+    expect(await t(page, 'back-to-show').count() === 1, `${tag}: a show that is on has its way back on the profile`);
+    const words = await t(page, 'back-to-show').innerText();
+    expect(words.includes('Sahaa') && words.includes('LIVE') && words.includes('Back to your show'), `${tag}: it names the show and says it is live, got ${JSON.stringify(words)}`);
+    const r = await t(page, 'back-to-show').boundingBox();
+    expect(r && r.x >= 0 && r.x + r.width <= w + 0.5 && r.y + r.height <= h + 0.5, `${tag}: it is on the first screen without scrolling, got ${JSON.stringify(r)}`);
+    await shot(page, `L1-profile-live-${w}`);
+    await t(page, 'back-to-show').click(); await page.waitForTimeout(150);
+    const went = (await calls(page, 'push')).at(-1)?.[1];
+    expect(went === '/artist/console/on1', `${tag}: it opens that show's console, got ${went}`);
+    await context.close();
+  }
+
+  // Ended with End show: gone for good.
+  {
+    const { page, context } = await mk({ shows: [
+      { id: 'on1', title: 'Sahaa', slated_at: ago(300), duration_minutes: 30, state: 'ended', actual_started_at: ago(299), actual_ended_at: ago(200), cancelled_at: null },
+    ] });
+    expect(await t(page, 'back-to-show').count() === 0, `${tag}: a show ended with End show is not offered`);
+    await context.close();
+  }
+
+  // Booked, not started: no way back, because there is nothing to go back to.
+  {
+    const { page, context } = await mk({ shows: [{ id: 'next1', title: 'Saturday set', slated_at: later, state: 'scheduled', actual_started_at: null, actual_ended_at: null, cancelled_at: null }] });
+    expect(await t(page, 'back-to-show').count() === 0, `${tag}: a show that has not started is not called live`);
+    await context.close();
+  }
+}
+
 // ── H: a cover on the booking form ────────────────────────────
 for (const [w, h] of [[390, 844], [360, 640]]) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

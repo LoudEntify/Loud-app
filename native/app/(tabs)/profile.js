@@ -21,6 +21,7 @@ import {
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
 import { CoverThumb } from '../../src/ShowCover';
+import { isShowRunning, runningShowOf } from '@loud/lib/showWindow.js';
 import { formatDuration } from '@loud/lib/insights.js';
 
 const TABS = ['Shows', 'Clips', 'Upcoming', 'Insights'];
@@ -102,8 +103,10 @@ export default function Profile() {
   if (phase !== 'done' && phase !== 'slow') return <ProfileSkeleton />;
 
   const name = profile?.display_name || profile?.username || 'You';
+  // A show that is on. The way back into it is the first thing here.
+  const running = artist ? runningShowOf(shows) : null;
   const nextShow = (shows || [])
-    .filter((s) => !s.cancelled_at && !s.actual_ended_at && Date.parse(s.slated_at) > Date.now() - 2 * 3600_000)
+    .filter((s) => !s.cancelled_at && !s.actual_ended_at && !isShowRunning(s) && Date.parse(s.slated_at) > Date.now() - 2 * 3600_000)
     .sort((a, b) => Date.parse(a.slated_at) - Date.parse(b.slated_at))[0];
   const past = (shows || []).filter((s) => s.actual_ended_at);
   const noShowsYet = artist && !(shows || []).length;
@@ -134,6 +137,31 @@ export default function Profile() {
                 <Row icon={<Icon.Camera size={22} color={color.ink} />} title="Join as a camera" subtitle="Make this device a camera for a show, with the artist's code" onPress={() => router.push('/camera')} />
                 <Row icon={<Icon.Calendar size={22} color={color.ink} />} title="Book your first show" subtitle="At least thirty minutes ahead" onPress={() => router.push('/artist/schedule')} />
               </Card>
+            ) : null}
+
+            {/* YOU ARE LIVE. Korey, 1 Dec: "if for any reason I close the
+                app I should be able to join the show back by going to my
+                profile." It stays here until End show is pressed, however
+                long that is and whatever the booked length was. */}
+            {running ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`You are live: ${running.title || 'your show'}. Go back to your show`}
+                onPress={() => router.push(`/artist/console/${running.id}`)}
+                testID="back-to-show"
+                style={({ pressed }) => ({ padding: 16, borderRadius: radius.card, backgroundColor: color.red, gap: space.s, opacity: pressed ? 0.9 : 1 })}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                  <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: color.white }}>
+                    <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 13, color: color.red }}>LIVE</Text>
+                  </View>
+                  <Text style={{ flex: 1, fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.white }} numberOfLines={1}>{running.title || 'Your show'}</Text>
+                </View>
+                <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.white }}>Your show is still on. It stays on until you press End show.</Text>
+                <View style={{ minHeight: 48, borderRadius: 24, backgroundColor: color.white, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 18, color: color.ink }}>Back to your show</Text>
+                </View>
+              </Pressable>
             ) : null}
 
             {nextShow ? (
@@ -263,7 +291,7 @@ function UpcomingList({ rows }) {
           icon={s.cover_url ? <CoverThumb url={s.cover_url} size={44} /> : null}
           title={s.title || 'Untitled show'}
           subtitle={new Date(s.slated_at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-          right={s.performance_mode === 'versus' ? <Badge kind="versus" /> : null}
+          right={isShowRunning(s) ? <Badge kind="live" /> : s.performance_mode === 'versus' ? <Badge kind="versus" /> : null}
           onPress={() => router.push(`/artist/console/${s.id}`)}
         />
       ))}
