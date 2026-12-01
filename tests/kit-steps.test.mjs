@@ -222,9 +222,11 @@ test('the cameras step lists what is SENDING: this device, then the added camera
   const twice = sendingTiles({ cameras: [cameras[1], cameras[1], null, {}, { identity: '' }], localIdentity: 'me' });
   assert.equal(twice.length, 1);
   // A role the director cannot cut to still shows, with no cut.
-  const panel = sendingTiles({ cameras: [{ identity: 'x', role: 'director' }] })[0];
-  assert.equal(panel.cut, null);
-  assert.equal(panel.sub, 'Connected');
+  // Only devices that were added as cameras. The same artist signed in
+  // on another device is in the room too, and is not a camera: that was
+  // the "one idle camera port" Korey saw before adding anything.
+  const ghost = sendingTiles({ cameras: [{ identity: 'me', role: 'main' }, { identity: 'contestant-a-rehearsal-9f3c', role: 'main' }, { identity: 'x', role: 'director' }], localIdentity: 'me' });
+  assert.deepEqual(ghost.map((t) => t.key), ['own']);
 });
 
 test('Flip means "the other way round from how it comes", on either lens', () => {
@@ -280,10 +282,12 @@ test('the screen is steps over the picture, with one owner for each thing there 
 test('this device is drawn from what it is SENDING, and the viewfinder never runs beside the capturer', () => {
   const canvas = code('native/src/kit/KitCanvas.js');
   // 'preview' (Expo's CameraView) is only reachable with no capturer or a failed room.
-  const kind = canvas.slice(canvas.indexOf('export function ownPictureKind'), canvas.indexOf('function ownPublication'));
+  const kind = canvas.slice(canvas.indexOf('export function ownPictureKind'), canvas.indexOf('export function OwnFeed'));
+  assert.match(kind, /if \(rehearsal\?\.preview\?\.mediaStream\) return 'live';/, 'the picture shows as soon as the camera has one, before it is in the room');
   assert.match(kind, /if \(!capturer \|\| rehearsal\?\.phase === REHEARSAL_FAILED\) return 'preview';/);
   assert.match(kind, /return 'starting';\s*\}\s*$/, 'anything else waits for the capturer rather than opening a second camera');
-  assert.match(canvas, /pub\?\.track \? pub : null/, 'nothing renders before the publication and its track exist');
+  assert.match(canvas, /if \(RTCView && url\)/, 'nothing is drawn before the track has a stream to draw');
+  assert.match(canvas, /camera\?\.publication\?\.track && camera\?\.participant/, 'and another camera is drawn only once its track has arrived');
   assert.match(canvas, /zOrder=\{overlay \? 1 : 0\}/, 'a small picture over the big one is told it is on top');
 });
 

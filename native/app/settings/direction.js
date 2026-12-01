@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Button, Chip, Toggle, Row, Section, ScreenHeader, ErrorPanel, Skeleton, Icon,
   color, space, text, useLoadingPhase,
@@ -72,7 +73,7 @@ export default function DirectionSettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Direction" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Direction" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           {failed || (!settings && phase === 'slow') ? (
@@ -81,7 +82,7 @@ export default function DirectionSettings() {
               body="It may be the connection. Try again."
               onRetry={load}
               backLabel="Back to Settings"
-              onBack={() => router.push('/settings')}
+              onBack={() => goBack('/settings')}
             />
           ) : null}
 

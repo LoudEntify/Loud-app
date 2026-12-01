@@ -116,6 +116,12 @@ async function tapCheck(page, label) {
   expect(await page.evaluate(() => globalThis.__phone.playing) === true, 'Play reached the phone');
   expect((await t(page, 'kit-track-play').innerText()) === 'Pause', 'the button says Pause while playing');
   await t(page, 'kit-track-play').click(); await page.waitForTimeout(300);
+  // leaving the track step stops the track
+  await t(page, 'kit-track-play').click(); await page.waitForTimeout(400);
+  await t(page, 'kit-previous').click(); await page.waitForTimeout(500);
+  expect(await page.evaluate(() => globalThis.__phone.playing) === false, 'leaving the track step stops the track');
+  await t(page, 'kit-next').click(); await page.waitForTimeout(300);
+  expect((await t(page, 'kit-track-play').innerText()) === 'Play', 'and it is still cued when you come back');
 
   // sync
   await t(page, 'kit-sync-open').click(); await page.waitForTimeout(300);
@@ -333,6 +339,30 @@ for (const [w, h, tag] of [[390, 844, ''], [360, 640, '-small']]) {
   await page.waitForTimeout(4800);
   expect((await t(page, 'camera-stopped-line').innerText()).includes('removed on the main device'), 'removed on the main device: it stops and says why');
   await shot(page, `F5-removed${tag}`);
+  await context.close();
+}
+
+// ── G: the chat box ───────────────────────────────────────────
+for (const [w, h, tag] of [[390, 844, ''], [360, 640, '-small']]) {
+  const { page, context } = await open({ width: w, height: h });
+  await page.goto(url + '?screen=chat'); await page.waitForTimeout(600);
+  expect(await page.locator('[data-testid="msg-1"] img').count() === 2, 'emoji in a message are drawn as pictures, and one outside the set stays a character');
+  expect(await t(page, 'chat-send').getAttribute('aria-disabled') === 'true', 'the paper plane waits for words');
+  await shot(page, `G1-chat${tag}`); await tapCheck(page, `chat${tag}`);
+  await t(page, 'chat-smiley').click(); await page.waitForTimeout(200);
+  expect(await t(page, 'chat-pane').count() === 1, 'the smiley opens the pane');
+  await shot(page, `G2-emoji${tag}`); await tapCheck(page, `chat-emoji${tag}`);
+  await t(page, 'chat-group-party').click(); await t(page, 'chat-emoji-1f525').click(); await t(page, 'chat-group-music').click(); await t(page, 'chat-emoji-1f3a4').click();
+  expect((await t(page, 'chat-input').inputValue()) === '\u{1F525}\u{1F3A4}', 'a tap on an emoji adds it to what is being typed');
+  await t(page, 'chat-tab-reactions').click(); await page.waitForTimeout(150);
+  await shot(page, `G3-reactions${tag}`); await tapCheck(page, `chat-reactions${tag}`);
+  await t(page, 'chat-reaction-1f525').click();
+  expect((await calls(page, 'react')).length === 1, 'a tap on a reaction sends it at once');
+  await t(page, 'chat-send').click(); await page.waitForTimeout(200);
+  expect((await calls(page, 'send')).at(-1)?.[1] === '\u{1F525}\u{1F3A4}', 'the paper plane sends');
+  expect((await t(page, 'chat-input').inputValue()) === '', 'and the box empties');
+  await t(page, 'chat-smiley').click(); await page.waitForTimeout(150);
+  expect(await t(page, 'chat-pane').count() === 0, 'the smiley closes the pane again');
   await context.close();
 }
 

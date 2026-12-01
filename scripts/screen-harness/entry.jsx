@@ -4,9 +4,25 @@ import { View } from 'react-native';
 import { useBackingTrack } from '../../native/src/backingTrack.js';
 import KitCheck from '../../native/app/artist/kit-check.js';
 import CameraOnly from '../../native/app/camera.js';
+import { ChatBox, EmojiText } from '../../native/src/chat/ChatBox.js';
+import { Text } from 'react-native';
+function ChatDemo() {
+  const [v, setV] = React.useState('');
+  const [log, setLog] = React.useState([{ id: 1, author: 'Ada', body: 'Love this one \u2764\uFE0F\uD83D\uDD25 play it again \uD83E\uDD84' }]);
+  return (
+    <View style={{ flex: 1, backgroundColor: '#2a4258', justifyContent: 'flex-end' }}>
+      <View style={{ padding: 12, gap: 6 }}>
+        {log.map((c) => <Text key={c.id} style={{ color: '#fdfffc', fontSize: 16 }} testID={`msg-${c.id}`}><Text style={{ color: '#ff9f1c', fontWeight: '700' }}>{c.author} </Text><EmojiText>{c.body}</EmojiText></Text>)}
+      </View>
+      <ChatBox value={v} onChangeText={setV} bottomInset={16}
+        onSend={() => { globalThis.__phone.calls.push(['send', v]); setLog((l) => [...l, { id: l.length + 1, author: 'You', body: v }]); setV(''); }}
+        onReact={(e) => globalThis.__phone.calls.push(['react', e])} />
+    </View>
+  );
+}
 globalThis.fetch = async (url, o) => ({ ok: true, json: async () => ({ bytes: 400 * 1024 }) });
 function Grab() { const b = useBackingTrack(); globalThis.__backing = b; return null; }
 const root = createRoot(document.getElementById('root'));
-globalThis.__mount = () => root.render(<View style={{ width: '100vw', height: '100vh' }}><Grab />{new URLSearchParams(location.search).get('screen') === 'camera' ? <CameraOnly /> : <KitCheck />}</View>);
+globalThis.__mount = () => root.render(<View style={{ width: '100vw', height: '100vh' }}><Grab />{({ camera: <CameraOnly />, chat: <ChatDemo /> })[new URLSearchParams(location.search).get('screen')] || <KitCheck />}</View>);
 globalThis.__unmount = () => root.render(null);
 globalThis.__mount();

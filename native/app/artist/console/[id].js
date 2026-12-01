@@ -30,6 +30,9 @@ import { describeTransport } from '@loud/lib/audio/tracks.js';
 import { useBackingTrack } from '../../../src/backingTrack';
 import { TrackReadout } from '../../../src/TrackReadout';
 import { showOrientation } from '@loud/lib/orientation.js';
+import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
+import { validatePrompt } from '@loud/lib/showPrompts.js';
+import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, DEFAULT_CUT } from '@loud/lib/liveCuts.js';
 
 const TICK_MS = 4000;
@@ -51,6 +54,9 @@ export default function Console() {
   const [tick, setTick] = useState(null);
   const [comments, setComments] = useState([]);
   const [comment, setComment] = useState('');
+  // The emoji pane needs the width of the screen, so the chat block
+  // widens while it is open.
+  const [chatPane, setChatPane] = useState(false);
   const [sending, setSending] = useState(false);
   const [hideComments, setHideComments] = useState(false);
   const [err, setErr] = useState(null);
@@ -62,6 +68,10 @@ export default function Console() {
   // one here reaches the broadcast rather than just the artist's ears.
   const backing = useBackingTrack();
   const [promptText, setPromptText] = useState('');
+  const [voteOptions, setVoteOptions] = useState(['', '']);
+  const [promptBusy, setPromptBusy] = useState(false);
+  const [promptError, setPromptError] = useState(null);
+  const [sentNote, setSentNote] = useState(null);
   const [holdPct, setHoldPct] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [cut, setCut] = useState(DEFAULT_CUT);
@@ -141,8 +151,8 @@ export default function Console() {
       if (!stop && r.ok) setTick(r.data);
       const c = await api(`/api/viewer/comments?show=${id}&after=${lastComment.current}`);
       if (!stop && c.ok && c.data?.comments?.length) {
-        setComments((prev) => [...prev, ...c.data.comments].slice(-40));
-        lastComment.current = c.data.comments[c.data.comments.length - 1].id;
+        setComments((prev) => mergeComments(prev, c.data.comments, 40));
+        lastComment.current = newestCommentId(lastComment.current, c.data.comments);
       }
     };
     beat();
@@ -210,15 +220,36 @@ export default function Console() {
     // typed it, so the slowest thing on screen should not be their own
     // words coming back.
     if (r.data?.comment) {
-      setComments((prev) => (prev.some((c) => c.id === r.data.comment.id) ? prev : [...prev, r.data.comment].slice(-40)));
+      lastComment.current = newestCommentId(lastComment.current, r.data.comment);
+      setComments((prev) => mergeComments(prev, r.data.comment, 40));
     }
   }
 
-  async function pushPrompt() {
+  // A question for viewers. `asVote` adds the answers they choose from.
+  //
+  // Until 1 December this sent kind 'question', a word the server has
+  // never known: it accepts 'text' (viewers type an answer) and 'choice'
+  // (viewers pick one). Every prompt was refused, and the screen said
+  // only "We could not send that", so the button looked dead. Staging
+  // held no prompt at all when Korey reported it. The Vote button opened
+  // this same sheet with no way to give answers, so it could not have
+  // worked either.
+  async function pushPrompt(asVote) {
     const body = promptText.trim();
-    if (!body) return;
-    const r = await api('/api/show-prompts', { method: 'POST', accessToken, body: { room: show.room_name, kind: 'question', body, source: 'composed' } });
-    if (r.ok) { setPromptText(''); setSheet(null); } else setErr('We could not send that to viewers.');
+    if (!body || promptBusy) return;
+    const options = asVote ? voteOptions.map((o) => o.trim()).filter(Boolean) : [];
+    const refused = validatePrompt({ kind: asVote ? 'choice' : 'text', body, options });
+    if (refused) { setPromptError(refused); return; }
+    setPromptBusy(true); setPromptError(null);
+    const r = await api('/api/show-prompts', { method: 'POST', accessToken, body: { room: show.room_name, kind: asVote ? 'choice' : 'text', body, options, source: 'composed' } });
+    setPromptBusy(false);
+    if (!r.ok) { setPromptError(r.data?.error || 'We could not send that to viewers. Try again.'); return; }
+    setPromptText(''); setVoteOptions(['', '']); setSheet(null);
+    // Said quietly and briefly. The console's notice panel is for things
+    // that went wrong and stays until dismissed; good news should not
+    // cover a third of a live screen.
+    setSentNote(asVote ? 'Your vote is on viewers\u2019 screens' : 'Your question is on viewers\u2019 screens');
+    setTimeout(() => setSentNote(null), 5000);
   }
 
   function holdStart() {
@@ -331,7 +362,7 @@ export default function Console() {
 
       {/* Comments */}
       {!hideComments ? (
-        <View style={{ position: 'absolute', left: space.l, bottom: 216, width: 260, gap: space.sm }}>
+        <View style={{ position: 'absolute', left: space.l, bottom: 216, gap: space.sm, ...(chatPane ? { right: space.l, backgroundColor: 'rgba(1,22,39,0.9)', borderRadius: 16, padding: 8 } : { width: 280 }) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={textOnDark.label}>Comments</Text>
             <Button kind="quietDark" size="tiny" onPress={() => setHideComments(true)}>Hide</Button>
@@ -340,7 +371,7 @@ export default function Console() {
             {comments.slice(-6).map((c) => (
               <Text key={c.id} style={{ fontFamily: face.regular, fontSize: 16, lineHeight: 21, color: color.porcelain }} numberOfLines={2}>
                 <Text style={{ fontFamily: face.bold, fontWeight: '700', color: color.orange }}>{c.author} </Text>
-                {c.body}
+                <EmojiText>{c.body}</EmojiText>
               </Text>
             ))}
             {!comments.length ? <Text style={{ fontFamily: face.regular, fontSize: 16, color: 'rgba(253,255,252,0.6)' }}>No comments yet.</Text> : null}
@@ -352,21 +383,19 @@ export default function Console() {
               audience and the person it is addressed to has no way to
               reply. Same route the viewer posts through, so one comment
               store and one set of hidden-word rules. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <TextInput
+          <View style={{ marginHorizontal: -12 }}>
+            <ChatBox
               value={comment}
               onChangeText={setComment}
-              placeholder="Say something"
-              placeholderTextColor="rgba(253,255,252,0.5)"
+              onSend={sendComment}
+              sending={sending}
               maxLength={COMMENT_MAX}
-              returnKeyType="send"
-              onSubmitEditing={sendComment}
-              blurOnSubmit={false}
-              accessibilityLabel="Say something to your audience"
-              testID="console-comment"
-              style={{ flex: 1, height: 40, paddingHorizontal: space.m, borderRadius: 20, backgroundColor: 'rgba(1,22,39,0.6)', color: color.porcelain, fontFamily: face.regular, fontSize: 16 }}
+              onPaneChange={setChatPane}
+              onReact={async (emoji) => {
+                const r = await api('/api/reactions', { method: 'POST', accessToken, body: { reactions: [{ show_id: id, emoji, room_name: show.room_name }] } });
+                if (!r.ok) setErr('That reaction did not send.');
+              }}
             />
-            <Button kind="quietDark" size="small" busy={sending} onPress={sendComment} testID="console-comment-send">Send</Button>
           </View>
         </View>
       ) : (
@@ -383,8 +412,8 @@ export default function Console() {
 
       {/* The four actions */}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 108, flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
-        <Action label="Prompt" onPress={() => setSheet('prompt')}><Icon.Chat size={24} color={color.porcelain} /></Action>
-        <Action label="Vote" onPress={() => setSheet('prompt')}><Icon.Chart size={24} color={color.porcelain} /></Action>
+        <Action label="Prompt" onPress={() => { setPromptError(null); setSheet('prompt'); }} testID="console-prompt"><Icon.Chat size={24} color={color.porcelain} /></Action>
+        <Action label="Vote" onPress={() => { setPromptError(null); setSheet('vote'); }} testID="console-vote"><Icon.Chart size={24} color={color.porcelain} /></Action>
         <Action label="Cuts" onPress={() => setSheet('cuts')} testID="cuts"><Icon.Camera size={24} color={color.porcelain} /></Action>
         <Action label="Track" onPress={() => setSheet('track')} testID="track"><Icon.Note size={24} color={color.porcelain} /></Action>
         <Action label="Fix" emphasis onPress={() => router.push(`/artist/fix/${id}`)}><Icon.Wrench size={24} color={color.ink} /></Action>
@@ -421,6 +450,13 @@ export default function Console() {
           over them, and blocks the taps aimed at them while it is up.
           240 reaches from the bottom of the screen to just under the
           comments, which is everything this message sits on top of. */}
+      {sentNote ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 96, alignItems: 'center' }}>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: color.teal }}>
+            <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 15, color: color.ink }} accessibilityLiveRegion="polite" testID="console-sent-note">{sentNote}</Text>
+          </View>
+        </View>
+      ) : null}
       <LiveNotice message={err} onDismiss={() => setErr(null)} cover={240} testID="console-notice" />
 
       {/* ── The Cuts sheet ───────────────────────────────────────────── */}
@@ -565,7 +601,30 @@ export default function Console() {
             placeholder="What should I play next?"
             testID="prompt-text"
           />
-          <Button kind="main" onPress={pushPrompt}>Send it to the show</Button>
+          {promptError ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.red }} accessibilityRole="alert" testID="prompt-error">{promptError}</Text> : null}
+          <Button kind="main" busy={promptBusy} disabled={!promptText.trim()} onPress={() => pushPrompt(false)} testID="prompt-send">Send it to the show</Button>
+        </Sheet>
+      ) : null}
+
+      {/* ── A vote: a question and the answers to pick from ──────────── */}
+      {sheet === 'vote' ? (
+        <Sheet label="Put it to a vote" onDismiss={() => setSheet(null)}>
+          <Text style={text.sectionHeading}>Put it to a vote</Text>
+          <Field label="Your question" value={promptText} onChangeText={setPromptText} placeholder="Which song next?" testID="vote-text" />
+          {voteOptions.map((o, i) => (
+            <Field
+              key={i}
+              label={`Answer ${i + 1}`}
+              value={o}
+              onChangeText={(v) => setVoteOptions((all) => all.map((x, j) => (j === i ? v : x)))}
+              testID={`vote-option-${i}`}
+            />
+          ))}
+          {voteOptions.length < 4 ? (
+            <Button kind="quiet" size="medium" onPress={() => setVoteOptions((all) => [...all, ''])} testID="vote-add-option">Add another answer</Button>
+          ) : null}
+          {promptError ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.red }} accessibilityRole="alert" testID="vote-error">{promptError}</Text> : null}
+          <Button kind="main" busy={promptBusy} disabled={!promptText.trim()} onPress={() => pushPrompt(true)} testID="vote-send">Send the vote to the show</Button>
         </Sheet>
       ) : null}
     </Screen>

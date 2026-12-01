@@ -25,6 +25,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, MediaTile, Button, Chip, Sheet, Row, ScreenHeader,
   Empty, ErrorPanel, Skeleton, Icon,
@@ -209,7 +210,7 @@ export default function StudioLibrary() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Studio library" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Studio library" onBack={() => goBack('/settings')} />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screenEdge }}>
           <View accessibilityRole="tablist" accessibilityLabel="Library" style={{ flexDirection: 'row', gap: space.sm }}>
@@ -228,7 +229,7 @@ export default function StudioLibrary() {
               body="It may be the connection. Try again."
               onRetry={load}
               backLabel="Back to Settings"
-              onBack={() => router.push('/settings')}
+              onBack={() => goBack('/settings')}
             />
           ) : null}
 

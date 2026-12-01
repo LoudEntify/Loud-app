@@ -24,7 +24,7 @@
 // yet, and a button that leads nowhere is worse than one that is absent.
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, Share as RNShare, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import {
   Screen, Card, MediaTile, Chip, Badge, Button, IconButton, Empty, ErrorPanel, Skeleton, Icon,
   color, space, radius, surface, text, face, useLoadingPhase,
@@ -106,7 +106,10 @@ export default function ArtistProfile() {
     setClips(cut.data || []);
   }, [username]);
 
-  useEffect(() => { load(); }, [load]);
+  // Read again whenever this page comes back to the front, so a show
+  // booked or started since is on it (see the same note on the profile).
+  const focused = useIsFocused();
+  useEffect(() => { if (focused) load(); }, [load, focused]);
 
   // Whether this person already follows the artist. Own follow rows are the
   // one part of the follow graph row-level security lets anyone read.

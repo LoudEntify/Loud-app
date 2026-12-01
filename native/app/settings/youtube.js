@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Linking, AppState } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Button, Badge, ErrorPanel, Skeleton, ScreenHeader, Icon,
   color, space, text, useLoadingPhase,
@@ -86,7 +87,7 @@ export default function YouTubeConnection() {
   if (profile && profile.role !== 'artist') {
     return (
       <Screen>
-        <ScreenHeader title="YouTube" onBack={() => router.push('/settings')} style={{ paddingTop: 56 }} />
+        <ScreenHeader title="YouTube" onBack={() => goBack('/settings')} style={{ paddingTop: 56 }} />
         <View style={{ padding: space.screenEdge }}>
           <Text style={text.body}>YouTube carries your shows, so this belongs to a performer account.</Text>
         </View>
@@ -105,7 +106,7 @@ export default function YouTubeConnection() {
 
   return (
     <Screen>
-      <ScreenHeader title="YouTube" onBack={() => router.push('/settings')} style={{ paddingTop: 56 }} />
+      <ScreenHeader title="YouTube" onBack={() => goBack('/settings')} style={{ paddingTop: 56 }} />
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, gap: space.l }}>
         {phase !== 'done' && phase !== 'slow' ? (
           <Card style={{ gap: space.sm }}>

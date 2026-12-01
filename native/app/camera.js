@@ -25,9 +25,9 @@
 // while scanning, then the capturer once joined. They never run
 // together, because two owners of one camera is how a phone ends up
 // with a black preview and no error.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, AppState, BackHandler, KeyboardAvoidingView } from 'react-native';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +61,18 @@ export default function CameraOnly() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => sub.remove();
   }, [focused, isCamera]);
+
+  // Opened by the link in a scanned code (loudentify://camera?code=…):
+  // the web page a phone's own camera opens hands the code to the app,
+  // and the app joins with it, once, without the person typing anything.
+  const { code: linkedCode } = useLocalSearchParams();
+  const usedLink = useRef(null);
+  useEffect(() => {
+    if (!perm?.granted || !linkedCode || usedLink.current === linkedCode) return;
+    if (pairedCamera.get().phase !== 'idle') return;
+    usedLink.current = linkedCode;
+    pairedCamera.join(String(linkedCode));
+  }, [perm?.granted, linkedCode]);
 
   const onScan = useCallback(({ data }) => { if (pairedCamera.get().phase === 'idle') pairedCamera.join(data); }, []);
   const joinTyped = useCallback(() => { pairedCamera.join(typed); }, [typed]);

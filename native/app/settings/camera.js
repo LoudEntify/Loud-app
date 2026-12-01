@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Chip, Row, ScreenHeader, ErrorPanel, Skeleton, Icon,
   color, space, text, useLoadingPhase,
@@ -61,7 +62,7 @@ export default function CameraSettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Camera" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Camera" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           {!capturerAvailable ? (
@@ -78,7 +79,7 @@ export default function CameraSettings() {
               body="It can happen if another app holds the camera. Try again."
               onRetry={load}
               backLabel="Back to Settings"
-              onBack={() => router.push('/settings')}
+              onBack={() => goBack('/settings')}
             />
           ) : null}
 

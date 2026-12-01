@@ -17,6 +17,7 @@
 // arrow points: this is the one settings screen that is two levels deep.
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Row, ScreenHeader, Icon,
   color, space, text,
@@ -27,7 +28,7 @@ export default function BlockedWords() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Blocking and filters" onBack={() => router.push('/settings/privacy')} />
+        <ScreenHeader title="Blocking and filters" onBack={() => goBack('/settings/privacy')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           <Card style={{ gap: space.s }}>

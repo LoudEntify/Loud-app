@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Field, Button, Sheet, Row, ScreenHeader, ErrorPanel, Icon,
   color, space, text,
@@ -65,7 +66,7 @@ export default function RegionSettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Region" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Region" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           {error ? <ErrorPanel title="That did not save" body={error} /> : null}

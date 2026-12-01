@@ -45,6 +45,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Card, Row, ScreenHeader, Icon, Button, Toggle, ErrorPanel, LevelMeter,
   color, space, text, radius,
@@ -169,7 +170,7 @@ export default function AudioSettings() {
     return (
       <Screen>
         <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-          <ScreenHeader title="Audio" onBack={() => router.push('/settings')} />
+          <ScreenHeader title="Audio" onBack={() => goBack('/settings')} />
         </ScrollView>
       </Screen>
     );
@@ -179,7 +180,7 @@ export default function AudioSettings() {
     return (
       <Screen>
         <View style={{ padding: space.screenEdge, paddingTop: 52, gap: space.l }}>
-          <ScreenHeader title="Audio" onBack={() => router.push('/settings')} />
+          <ScreenHeader title="Audio" onBack={() => goBack('/settings')} />
           <ErrorPanel
             title="We could not read your audio settings"
             body="Your saved preset is safe. This is the reading of it that failed."
@@ -198,7 +199,7 @@ export default function AudioSettings() {
           (src/audioMeter.js AudioMeterProvider). */}
       <AudioMeterProvider enabled={focused}>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
-        <ScreenHeader title="Audio" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Audio" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           <OldAppNotice />

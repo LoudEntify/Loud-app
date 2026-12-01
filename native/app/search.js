@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../src/nav';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Screen, MediaTile, Chip, Badge, Button, Field, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
@@ -181,7 +182,7 @@ export default function Search() {
                 body="It may be the connection. Try again."
                 onRetry={() => load(query.trim())}
                 backLabel="Back to Discover"
-                onBack={() => router.push('/discover')}
+                onBack={() => goBack('/discover')}
               />
             ) : null}
 

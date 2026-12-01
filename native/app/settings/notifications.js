@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import {
   Screen, Toggle, Row, Section, ScreenHeader, ErrorPanel, Skeleton, Icon,
   color, space, useLoadingPhase,
@@ -79,7 +80,7 @@ export default function NotificationSettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.xxl }}>
-        <ScreenHeader title="Notifications" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Notifications" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.xxl }}>
           {error ? <ErrorPanel title="That did not save" body={error} onRetry={load} /> : null}

@@ -23,6 +23,7 @@ import { Eye, Warn, Check, Close, Send } from '../viewer/Icons';
 import { useArtistPublish } from '../../lib/artistPublish';
 import AudioDeckPanel from '../AudioDeckPanel';
 import { describePublishing, canRetry, isPublishing } from '../../lib/publishing';
+import { mergeComments, newestCommentId } from '../../lib/chatMerge';
 
 const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -109,7 +110,7 @@ export default function ConsoleScreen({ showId }) {
       const r = await api(`/api/artist/shows/${showId}/tick`, { method: 'POST', accessToken, body: { healthy: { a: slot === 'a' ? camHealthy : true, b: slot === 'b' ? camHealthy : true } } });
       if (!stop && r.ok) { setTickData(r.data); if (r.data.versusView && r.data.versusView !== show.versus_view) setData((d) => ({ ...d, show: { ...d.show, versus_view: r.data.versusView } })); }
       const c = await api(`/api/viewer/comments?show=${showId}&after=${lastComment.current}`);
-      if (!stop && c.ok && c.data.comments.length) { lastComment.current = Math.max(lastComment.current, ...c.data.comments.map((x) => x.id)); setComments((p) => [...p, ...c.data.comments].slice(-60)); }
+      if (!stop && c.ok && c.data.comments.length) { lastComment.current = newestCommentId(lastComment.current, c.data.comments); setComments((p) => mergeComments(p, c.data.comments, 60)); }
     };
     beat();
     const t = setInterval(beat, 3000);

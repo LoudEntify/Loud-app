@@ -67,6 +67,17 @@ const ORANGE = '#ff9f1c';
 
 const HIGH_RES_VIDEO_CAPTURE = { resolution: { height: 1920, aspectRatio: 9 / 16 }, frameRate: { ideal: 30 } };
 
+/** The link that opens the Loudentify app on its Join as a camera screen, carrying the code. */
+export const appLinkFor = (code) => `loudentify://camera?code=${encodeURIComponent(code)}`;
+
+/** A phone or a tablet: a device the app can be on. A laptop is not. */
+function isHandheld() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  // iPadOS reports itself as a Mac; a Mac with a touch screen is an iPad.
+  return /android|iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+}
+
 export default function CamPair() {
   const searchParams = useSearchParams();
   const codeFromLink = (searchParams?.get('code') || '').trim().toUpperCase();
@@ -83,6 +94,9 @@ export default function CamPair() {
   // Null until the first attempt settles, so the pairing form does not
   // flash up for half a second on a device that is about to resume.
   const [resuming, setResuming] = useState(true);
+  // On a phone or tablet with a code in the link: offer the app before
+  // the code is used (see the start-up effect below).
+  const [offerApp, setOfferApp] = useState(false);
   const [rememberable] = useState(() => (typeof window === 'undefined' ? true : canRemember()));
 
   const startedRef = useRef(false);
@@ -170,6 +184,31 @@ export default function CamPair() {
     (async () => {
       const stored = readCredential();
 
+      // ── THE APP FIRST, ON A PHONE OR TABLET ───────────────────
+      // Korey, 1 Dec: "When I add the additional camera, it should
+      // prompt the additional device to open the app, and only when the
+      // app is not present should it go to a browser camera feed, with
+      // a warning that there is a better quality and experience when
+      // the app is used instead of web."
+      //
+      // A code works once. So on a handheld device the code from the
+      // link is NOT used here straight away: the page offers the app,
+      // which takes the code with it, and uses the code itself only if
+      // the person chooses the browser. A device that is already this
+      // camera (a stored credential) carries on as before, and so does
+      // a laptop, where there is no app to open.
+      if (codeFromLink && !stored && isHandheld()) {
+        setOfferApp(true);
+        setResuming(false);
+        // Android opens the app from a link by itself when it is
+        // installed and does nothing when it is not. An iPhone shows an
+        // error for a link it cannot open, so there it waits for a tap.
+        if (/android/i.test(navigator.userAgent || '')) {
+          try { window.location.href = appLinkFor(codeFromLink); } catch { /* the buttons are still there */ }
+        }
+        return;
+      }
+
       if (codeFromLink) {
         const ok = await redeem(codeFromLink);
         if (ok) { setResuming(false); return; }
@@ -251,6 +290,38 @@ export default function CamPair() {
   // it stops being one — the terminal screens below are a phone in
   // someone's pocket, and a wake lock there is a battery bug.
   const wake = useWakeLock(!!conn && !showOver && !revoked, 'camfeed');
+
+  if (offerApp && !conn) {
+    return (
+      <Shell>
+        <Logo surface="dark" height={36} />
+        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>Join as a camera</div>
+        <div style={{ fontSize: 13.5, color: 'rgba(253,255,252,0.75)', marginTop: 8, lineHeight: 1.55 }}>
+          The Loudentify app gives a sharper picture and a steadier connection, and keeps this device as the camera if the screen locks.
+        </div>
+        <a
+          href={appLinkFor(codeFromLink)}
+          data-testid="cam-open-app"
+          style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 18, padding: '16px 0', fontSize: 15, fontWeight: 700, color: INK, background: TEAL, borderRadius: 26 }}
+        >
+          Open in the Loudentify app
+        </a>
+        <div style={{ fontSize: 12.5, color: ORANGE, marginTop: 18, lineHeight: 1.55 }}>
+          No app on this device? You can use the browser, but the picture is lower quality and the camera stops if this page is closed or the screen locks.
+        </div>
+        {error && <div style={{ fontSize: 12.5, color: '#ff6b6b', marginTop: 10 }}>{error}</div>}
+        <button
+          type="button"
+          data-testid="cam-use-browser"
+          disabled={busy}
+          onClick={async () => { const ok = await redeem(codeFromLink); if (!ok) setOfferApp(false); }}
+          style={{ width: '100%', marginTop: 12, padding: '15px 0', fontSize: 15, fontWeight: 700, color: PORCELAIN, background: 'transparent', border: '1px solid rgba(253,255,252,0.5)', borderRadius: 26, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, fontFamily: 'inherit' }}
+        >
+          {busy ? 'Joining' : 'Use the browser instead'}
+        </button>
+      </Shell>
+    );
+  }
 
   if (resuming && !conn) {
     return (

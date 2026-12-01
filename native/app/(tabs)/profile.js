@@ -13,7 +13,7 @@
 // Money rule, unchanged: balance only, never a buy button (CLAUDE.md §4).
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import {
   Screen, Card, MediaTile, Button, Chip, Badge, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
   color, space, radius, text, face, useLoadingPhase,
@@ -71,7 +71,13 @@ export default function Profile() {
     }
   }, [accessToken, session, artist]);
 
-  useEffect(() => { if (!loading) load(); }, [loading, load]);
+  // Read again every time this tab comes to the front. Tabs stay alive
+  // underneath each other, so this used to read once and then show
+  // whatever was true when the app opened: a show booked a minute ago
+  // was on Discover (which reads on its own timer) and missing here
+  // until the app was restarted. Korey, 1 Dec, from a real device.
+  const focused = useIsFocused();
+  useEffect(() => { if (!loading && focused) load(); }, [loading, load, focused]);
 
   if (loading) return <ProfileSkeleton />;
 

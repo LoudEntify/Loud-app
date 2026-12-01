@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { goBack } from '../../src/nav';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
@@ -195,7 +196,7 @@ export default function AccountSettings() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 140, gap: space.xl }}>
-        <ScreenHeader title="Account" onBack={() => router.push('/settings')} />
+        <ScreenHeader title="Account" onBack={() => goBack('/settings')} />
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.xl }}>
           {error ? <ErrorPanel title="That did not work" body={error} /> : null}

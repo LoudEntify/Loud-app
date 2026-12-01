@@ -139,6 +139,8 @@ class LoudCameraXCapturer(
   private var helper: SurfaceTextureHelper? = null
   private var provider: ProcessCameraProvider? = null
   private var camera: Camera? = null
+  /** The one use case this capturer bound, so stopping it unbinds only its own. */
+  private var boundUseCase: androidx.camera.core.UseCase? = null
   private val lifecycle = SpikeLifecycle()
   private val main = Handler(Looper.getMainLooper())
   private val analyzerExecutor = Executors.newSingleThreadExecutor()
@@ -351,7 +353,23 @@ class LoudCameraXCapturer(
       noFrameWatchdog?.let { main.removeCallbacks(it) }; noFrameWatchdog = null
       fallbackQueue.clear()
       try { helper?.stopListening() } catch (e: Exception) { Log.w(TAG, "stopListening", e) }
-      try { provider?.unbindAll(); lifecycle.stop() } catch (e: Exception) { Log.w(TAG, "unbind", e) }
+      // Unbind THIS capturer's use case, not everything.
+      //
+      // The camera provider is one object for the whole app. This used
+      // to call unbindAll(), and a stop does not run the moment it is
+      // asked for: JavaScript stops the track and WebRTC gets round to
+      // stopCapture() shortly after. Changing lens is a stop followed by
+      // a start, so the old capturer's stop could land after the new
+      // capturer had bound and take the new camera away with it. The
+      // picture then held its last frame for good, with no error.
+      // Korey, 1 Dec, on a real device: "when I swap to Back camera, it
+      // freezes the frame."
+      try {
+        val mine = boundUseCase
+        boundUseCase = null
+        if (mine != null) provider?.unbind(mine)
+        lifecycle.stop()
+      } catch (e: Exception) { Log.w(TAG, "unbind", e) }
       camera = null
       observer?.onCapturerStopped()
       latch.countDown()
@@ -412,6 +430,7 @@ class LoudCameraXCapturer(
 
     lifecycle.start()
     val cam = provider.bindToLifecycle(lifecycle, selector, useCase)
+    boundUseCase = useCase
     camera = cam
     val info = try { Camera2CameraInfo.from(cam.cameraInfo) } catch (e: Exception) { null }
     cameraId = info?.cameraId
