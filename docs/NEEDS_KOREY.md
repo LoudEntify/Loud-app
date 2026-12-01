@@ -454,6 +454,20 @@ Things only you can do:
 
 Reviews needed before promotion: `app/api/artist/shows/route.js`, `app/api/artist/shows/[id]/tick/route.js`, `lib/pipeline/lifecycle.js`, `lib/pipeline/livekitEgress.js`, `lib/pipeline/store.js`, `lib/showPayload.js` and migration `20261201180000_shows_delivery_loudentify_live.sql`.
 
+## A cover on a show (1 Dec)
+
+This build needs installing again: a video player was added to the app.
+
+- [ ] **Schedule show, Add a cover.** Choose a picture. It appears on the form. Remove takes it off.
+- [ ] **Choose a video under 50 MB.** It shows how far the upload has got, then plays round and round with no sound. The speaker button turns the sound on and off.
+- [ ] **Choose a video over 50 MB.** It is refused at once with the size in the sentence. Nothing is uploaded.
+- [ ] **Book the show, then look at Discover on another account.** The cover is behind the show's card. A video plays on the card in front only, and its speaker button is at the top left.
+- [ ] **Open the show before it starts.** The cover fills the frame. When the show goes live the picture replaces it.
+
+Not done yet: changing the cover of a show that is already booked, and adding a cover from the website's booking form. Say if you want either next.
+
+Reviews needed before promotion: `app/api/artist/cover/upload-url/route.js`, `app/api/artist/cover/register/route.js`, the cover check in `app/api/artist/shows/route.js`, and migration `20261201200000_show_covers_bucket.sql` (a new public storage bucket).
+
 ## Phase 5 (website) — things only you can do
 
 The website lives in the same app, on the session branch. On the Vercel preview for the branch you can click through all of it now. Nothing below blocks review; each one is a value only you have.

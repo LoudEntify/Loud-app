@@ -366,6 +366,66 @@ for (const [w, h, tag] of [[390, 844, ''], [360, 640, '-small']]) {
   await context.close();
 }
 
+// ── H: a cover on the booking form ────────────────────────────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/BackHandler is not supported on web/.test(m.text())) problems.push(`console: ${m.text().slice(0, 300)}`); });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${String(e).slice(0, 400)}`));
+  await page.addInitScript(() => { globalThis.__phone = { calls: [] }; });
+  await page.goto(url + '?screen=schedule'); await page.waitForTimeout(900);
+  const tag = `cover ${w}`;
+  expect(await t(page, 'cover-add').count() === 1, `${tag}: the booking form has an Add a cover button`);
+  await t(page, 'cover-add').scrollIntoViewIfNeeded();
+  expect((await t(page, 'cover-add').innerText()).includes('up to 50 MB'), `${tag}: it says the limit`);
+  await shot(page, `H1-cover-empty-${w}`);
+
+  // Too big: said at once, in words, and nothing is sent.
+  await page.evaluate(() => { globalThis.__phone.pick = { uri: 'file:///long.mp4', name: 'long.mp4', size: 73 * 1024 * 1024, mimeType: 'video/mp4' }; });
+  await t(page, 'cover-add').click(); await page.waitForTimeout(250);
+  expect((await page.locator('body').innerText()).includes('That file is 73 MB. A cover can be up to 50 MB.'), `${tag}: an over-size file is refused in a sentence`);
+  expect((await calls(page, 'upload')).length === 0, `${tag}: and it was not uploaded`);
+
+  // The wrong kind of file.
+  await page.evaluate(() => { globalThis.__phone.pick = { uri: 'file:///song.mp3', name: 'song.mp3', size: 1024, mimeType: 'audio/mpeg' }; });
+  await t(page, 'cover-add').click(); await page.waitForTimeout(250);
+  expect((await page.locator('body').innerText()).includes('A cover is a picture'), `${tag}: a sound file is refused in a sentence`);
+
+  // A video: it goes up, then plays round, silent, with a speaker button.
+  await page.evaluate(() => { globalThis.__phone.pick = undefined; });
+  await t(page, 'cover-add').click(); await page.waitForTimeout(60);
+  expect((await t(page, 'cover-add').innerText()).includes('Uploading'), `${tag}: it says it is uploading`);
+  await page.waitForTimeout(500);
+  expect(await t(page, 'show-cover').count() === 1, `${tag}: the cover is shown once uploaded`);
+  expect(await t(page, 'video-view').count() === 1, `${tag}: as a video`);
+  const player = await page.evaluate(() => { const p = globalThis.__players.at(-1); return { loop: p.loop, muted: p.muted, playing: p.playing }; });
+  expect(player.loop === true && player.muted === true && player.playing === true, `${tag}: looping, silent and playing, got ${JSON.stringify(player)}`);
+  await t(page, 'cover-sound').scrollIntoViewIfNeeded();
+  await shot(page, `H2-cover-video-${w}`);
+  // The cover's own buttons: a full touch target each, on screen, not on top of each other.
+  // (The form's older chips are drawn 36 high and reach 44 with hitSlop, which a browser cannot see.)
+  const mine = [];
+  for (const id of ['cover-sound', 'cover-change', 'cover-remove']) { const r = await t(page, id).boundingBox(); mine.push({ id, ...r }); if (!r || r.height < 43.5) problems.push(`${tag}: "${id}" is only ${Math.round(r?.height || 0)}px high`); if (r && (r.x < 0 || r.x + r.width > w)) problems.push(`${tag}: "${id}" runs off the side`); }
+  for (let i = 0; i < mine.length; i += 1) for (let j = i + 1; j < mine.length; j += 1) { const a = mine[i]; const b = mine[j]; const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x); const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y); if (ox > 1 && oy > 1) problems.push(`${tag}: "${a.id}" overlaps "${b.id}"`); }
+  expect(await t(page, 'cover-sound').getAttribute('aria-label') === 'Turn the sound on', `${tag}: the speaker offers sound`);
+  await t(page, 'cover-sound').click(); await page.waitForTimeout(150);
+  expect(await page.evaluate(() => globalThis.__players.at(-1).muted) === false, `${tag}: pressing it turns the sound on`);
+  expect(await t(page, 'cover-sound').getAttribute('aria-label') === 'Turn the sound off', `${tag}: and the button now offers to turn it off`);
+  await t(page, 'cover-sound').click(); await page.waitForTimeout(150);
+  expect(await page.evaluate(() => globalThis.__players.at(-1).muted) === true, `${tag}: pressing again mutes it`);
+
+  // Remove puts the button back.
+  await t(page, 'cover-remove').click(); await page.waitForTimeout(150);
+  expect(await t(page, 'cover-add').count() === 1 && await t(page, 'show-cover').count() === 0, `${tag}: Remove takes the cover off`);
+
+  // A failed upload says why and leaves the button.
+  await page.evaluate(() => { globalThis.__phone.uploadFails = true; });
+  await t(page, 'cover-add').click(); await page.waitForTimeout(500);
+  expect((await page.locator('body').innerText()).includes('The connection dropped while uploading'), `${tag}: a failed upload says why`);
+  expect(await t(page, 'cover-add').count() === 1, `${tag}: and can be tried again`);
+  await context.close();
+}
+
 await browser.close();
 console.log(problems.length ? problems.join('\n') : 'ALL GOOD');
 console.log(`${problems.length} problems`);

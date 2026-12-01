@@ -33,6 +33,15 @@ export const KIND = Object.freeze({
     hashed: true,
     tooBig: 'That track is over the limit. Upload it on the website.',
   },
+  // A show's cover: a picture or a short video (lib/showCover.js). The
+  // same three steps; what comes back is the cover's address.
+  cover: {
+    api: '/api/artist/cover',
+    type: ['image/*', 'video/*'],
+    what: 'cover',
+    hashed: false,
+    tooBig: 'That file is over 50 MB. Choose a smaller picture or a shorter video.',
+  },
 });
 
 // What a file is, from its name, when the picker would not say.
@@ -47,6 +56,7 @@ const BY_EXTENSION = Object.freeze({
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg',
   opus: 'audio/ogg', flac: 'audio/flac', aif: 'audio/aiff', aiff: 'audio/aiff', weba: 'audio/webm',
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', '3gp': 'video/3gpp',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif',
 });
 
 /**
@@ -57,13 +67,15 @@ const BY_EXTENSION = Object.freeze({
  * so the route refuses it in its own words rather than this guessing.
  */
 export function contentTypeFor(kind, file) {
-  const family = KIND[kind]?.type?.[0]?.split('/')[0] || '';
+  // A cover may be a picture or a video, so a kind can have two families.
+  const families = (KIND[kind]?.type || []).map((t) => t.split('/')[0]).filter(Boolean);
+  const inFamily = (t) => !families.length || families.some((f) => t.startsWith(`${f}/`));
   const said = String(file?.mimeType || '').toLowerCase();
   const real = said && !said.includes('*') && said !== 'application/octet-stream';
-  if (real && (!family || said.startsWith(`${family}/`))) return said;
+  if (real && inFamily(said)) return said;
   const ext = String(file?.name || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
   const guessed = ext ? BY_EXTENSION[ext] : null;
-  if (guessed && (!family || guessed.startsWith(`${family}/`))) return guessed;
+  if (guessed && inFamily(guessed)) return guessed;
   return real ? said : '';
 }
 
@@ -108,7 +120,8 @@ export function createUploader({ api, hashFile, putFile, storageRoot, sizeOf = n
 
     const contentType = contentTypeFor(kind, file);
     if (!contentType) {
-      return { ok: false, error: `We could not tell what kind of file that is. Choose ${spec.what === 'track' ? 'an audio file, such as an MP3 or M4A' : 'a video file, such as an MP4'}.` };
+      const choose = { track: 'an audio file, such as an MP3 or M4A', cover: 'a picture, such as a JPG or PNG, or a video, such as an MP4' }[spec.what] || 'a video file, such as an MP4';
+      return { ok: false, error: `We could not tell what kind of file that is. Choose ${choose}.` };
     }
     // The picker usually knows the size. When it does not, ask the file:
     // the route needs a real number to check the allowance against.

@@ -15,6 +15,7 @@ import { supabaseLifecycleStore } from '../../../../lib/pipeline/store';
 import { recordAuditEvent } from '../../../../lib/audit';
 import { youtubeMode } from '../../../../lib/youtube/api';
 import { OWN_DELIVERY, youtubeDeliveryOn } from '../../../../lib/delivery';
+import { isOwnCoverUrl } from '../../../../lib/showCover';
 
 export async function GET(request) {
   const cid = correlationFrom(request);
@@ -39,6 +40,12 @@ export async function POST(request) {
     const { data: p } = await admin.from('public_profiles').select('id, role').eq('username', String(values.inviteeUsername).toLowerCase().replace(/^@/, '')).maybeSingle();
     if (!p || p.role !== 'artist') return withCorrelation(NextResponse.json({ errors: { invitee: 'No artist with that username.' } }, { status: 400 }), cid);
     inviteeId = p.id;
+  }
+  // A cover is one of this artist's own uploads or it is nothing
+  // (lib/showCover.js). Any other address is refused: every viewer's
+  // phone would fetch it.
+  if (values.coverUrl && !isOwnCoverUrl(values.coverUrl, { root: process.env.NEXT_PUBLIC_SUPABASE_URL, userId: auth.user.id })) {
+    return withCorrelation(NextResponse.json({ errors: { cover: 'That cover could not be used. Choose it again.' } }, { status: 400 }), cid);
   }
   if (inviteeId === auth.user.id) return withCorrelation(NextResponse.json({ errors: { invitee: 'You cannot invite yourself.' } }, { status: 400 }), cid);
   const row = {

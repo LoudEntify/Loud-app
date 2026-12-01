@@ -3,6 +3,8 @@
 // screen itself is /show/:id. Five states: loading (streamed), the show
 // (upcoming / live / ended), not found, and a database error.
 import { siteUrl } from '../../../lib/siteUrl';
+import CoverMedia from '../../../components/site/CoverMedia';
+import { coverKindOfUrl } from '../../../lib/showCover';
 import SiteShell from '../../../components/site/SiteShell';
 import Countdown from '../../../components/site/Countdown';
 import ShareBox from '../../../components/site/ShareBox';
@@ -22,7 +24,7 @@ export async function generateMetadata({ params }) {
   const url = `${base()}/s/${show.id}`;
   return {
     title, description, alternates: { canonical: url },
-    openGraph: { title, description, url, siteName: 'Loudentify', type: 'video.other', images: [{ url: show.cover_url || `${base()}/logo/loudentify-on-dark.png`, width: 1200, height: 630 }] },
+    openGraph: { title, description, url, siteName: 'Loudentify', type: 'video.other', images: [{ url: (coverKindOfUrl(show.cover_url) === 'picture' && show.cover_url) || `${base()}/logo/loudentify-on-dark.png`, width: 1200, height: 630 }] },
     twitter: { card: 'summary_large_image', title, description },
     robots: show.visibility === 'unlisted' ? { index: false } : undefined,
   };
@@ -39,7 +41,7 @@ export default async function SharePage({ params }) {
     <SiteShell cta={{ href: `/signup?trigger=share&next=/show/${show.id}`, label: 'Sign up free' }}>
       <div className="w-cols" style={{ paddingTop: 16 }} data-testid="share-page" data-state={show.derived_state}>
         <div className="w-main">
-          <div className="w-cover">{show.cover_url ? <img src={show.cover_url} alt="" /> : null}<span className={`w-badge ${badge[1]}`}>{badge[0]}</span></div>
+          <div className="w-cover">{show.cover_url ? <CoverMedia url={show.cover_url} /> : null}<span className={`w-badge ${badge[1]}`}>{badge[0]}</span></div>
           <h1 className="w-h1" style={{ fontSize: 48 }}>{show.title || 'Live show'}</h1>
           <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', fontSize: 18 }}>
             <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Calendar size={20} /><LocalTime iso={show.slated_at} mode="full" /></span>
@@ -63,7 +65,7 @@ export default async function SharePage({ params }) {
           <ShareBox url={url} showId={show.id} title={show.title || who} />
           {more?.length > 0 && (
             <div className="w-card"><h2 className="w-h3" style={{ fontSize: 22 }}>More from {a?.display_name || who}</h2>
-              {more.map((m) => <a key={m.id} href={`/s/${m.id}`} style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="w-rthumb" style={{ width: 76, height: 56, borderRadius: 10, background: 'var(--silk-card)', flexShrink: 0, overflow: 'hidden' }}>{m.cover_url ? <img src={m.cover_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span><span style={{ display: 'flex', flexDirection: 'column' }}><strong>{m.title || 'Live show'}</strong><span style={{ opacity: .72, fontSize: 15 }}>{m.actual_ended_at || m.state === 'ended' ? 'Recording' : 'Upcoming'} · <LocalTime iso={m.slated_at} mode="day" /></span></span></a>)}
+              {more.map((m) => <a key={m.id} href={`/s/${m.id}`} style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="w-rthumb" style={{ width: 76, height: 56, borderRadius: 10, background: 'var(--silk-card)', flexShrink: 0, overflow: 'hidden' }}>{coverKindOfUrl(m.cover_url) === 'picture' ? <img src={m.cover_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span><span style={{ display: 'flex', flexDirection: 'column' }}><strong>{m.title || 'Live show'}</strong><span style={{ opacity: .72, fontSize: 15 }}>{m.actual_ended_at || m.state === 'ended' ? 'Recording' : 'Upcoming'} · <LocalTime iso={m.slated_at} mode="day" /></span></span></a>)}
             </div>
           )}
         </aside>

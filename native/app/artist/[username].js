@@ -30,6 +30,7 @@ import {
   color, space, radius, surface, text, face, useLoadingPhase,
 } from '../../src/ui';
 import { supabase, AUTH_CONFIGURED, useSession } from '../../src/session';
+import { CoverThumb } from '../../src/ShowCover';
 import { API_BASE } from '../../src/config';
 
 const TABS = [
@@ -88,7 +89,7 @@ export default function ArtistProfile() {
     const since = new Date(Date.now() - 4 * 3600000).toISOString();
     const [listed, recorded, cut] = await Promise.all([
       sb.from('shows')
-        .select('id, title, slated_at, performance_mode, actual_started_at, actual_ended_at')
+        .select('id, title, slated_at, performance_mode, actual_started_at, actual_ended_at, cover_url')
         .or(`artist_id.eq.${data.id},artist_b_id.eq.${data.id}`)
         .eq('visibility', 'public').is('cancelled_at', null).gte('slated_at', since)
         .order('slated_at').limit(20),
@@ -301,6 +302,7 @@ export default function ArtistProfile() {
                 <View style={{ gap: space.s }}>
                   {shows.map((s) => (
                     <Card key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+                      <CoverThumb url={s.cover_url} />
                       <Pressable style={{ flex: 1, gap: 2 }} accessibilityRole="button" accessibilityLabel={s.title || 'A show'} onPress={() => router.push(`/show/${s.id}`)}>
                         <Text style={text.rowTitle} numberOfLines={1}>{s.title || 'A show'}</Text>
                         <Text style={text.supporting} numberOfLines={1}>

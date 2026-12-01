@@ -23,6 +23,7 @@ import { api } from '../../src/api';
 import { useSession } from '../../src/session';
 import { PreviewMeter } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
+import { ShowCover } from '../../src/ShowCover';
 
 export default function Discover() {
   const { width, height } = useWindowDimensions();
@@ -152,12 +153,19 @@ function FeedCard({ card, active, width, height, onState }) {
         </View>
       ) : null}
 
+      {/* The show's cover, behind everything, whenever the show itself is
+          not playing on this card. A video plays only on the card in
+          front, silently until its speaker is pressed. */}
+      {!(live && active) && show?.cover_url ? (
+        <ShowCover url={show.cover_url} active={active} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} soundCorner={{ left: space.l, top: 52 }} />
+      ) : null}
+
       {/* The two scrims from the board, so the copy stays readable. */}
       <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0.75)', 'rgba(1,22,39,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 150 }} />
       <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0)', 'rgba(1,22,39,0.9)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 420 }} />
 
       {/* Search and Inbox, top right. */}
-      <View style={{ position: 'absolute', left: space.l, right: space.l, top: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: space.l, right: space.l, top: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm }}>
         <OverAction label="Search" onPress={() => router.push('/search')}><Icon.Search size={22} color={color.porcelain} /></OverAction>
         <OverAction label="Inbox" onPress={() => router.push('/inbox')}><Icon.Bell size={22} color={color.porcelain} /></OverAction>
       </View>
