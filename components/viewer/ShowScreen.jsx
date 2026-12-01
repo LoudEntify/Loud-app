@@ -45,7 +45,17 @@ export default function ShowScreen({ showId, initialShow = null }) {
   const vp = useViewport();
   const online = useOnline();
   const { session, profile, accessToken, loading: sessionLoading } = useSession();
-  const [payload, setPayload] = useState(initialShow ? { show: initialShow, viewers: 0, prompt: null } : null);
+  // Two things, kept apart on purpose (lib/cachePolicy.js):
+  //   · `shared` is the show as EVERY viewer sees it. It is polled
+  //     without this viewer's sign-in, so the network can hand one
+  //     stored answer to everyone watching.
+  //   · `mine` is what is true of this viewer alone. It is asked for
+  //     once, and after that changes only when they tap something.
+  // `payload` is the two together, which is what the rest of this
+  // screen has always read.
+  const [shared, setShared] = useState(initialShow ? { show: initialShow, viewers: 0, prompt: null } : null);
+  const [mine, setMine] = useState({ following: false, reminded: false });
+  const payload = useMemo(() => (shared ? { ...shared, following: mine.following, reminded: mine.reminded } : shared), [shared, mine]);
   const [loadError, setLoadError] = useState(null);
   const [comments, setComments] = useState([]);
   const [draft, setDraft] = useState('');
@@ -72,16 +82,30 @@ export default function ShowScreen({ showId, initialShow = null }) {
 
   // ── load + poll the show payload ──────────────────────────────
   const load = useCallback(async () => {
-    const res = await api(`/api/viewer/show/${showId}`, { accessToken });
+    // No accessToken: a request that says who is asking cannot be
+    // shared, and this one is made every five seconds by everyone.
+    const res = await api(`/api/viewer/show/${showId}`);
     if (!res.ok) { setLoadError(res.status === 404 ? 'notfound' : 'error'); return; }
     setLoadError(null);
-    setPayload((prev) => {
+    setShared((prev) => {
       if (prev?.show?.versus_view && res.data.show.versus_view !== prev.show.versus_view) track('versus.view_changed', { view: res.data.show.versus_view }, { showId });
       return res.data;
     });
-    if (res.data.myVote) setMyVote(res.data.myVote.choice_index ?? res.data.myVote.text_body ?? null);
-  }, [showId, accessToken]);
+  }, [showId]);
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+
+  // ── what is true of this viewer: once, on arriving or signing in ──
+  useEffect(() => {
+    if (!accessToken) { setMine({ following: false, reminded: false }); return undefined; }
+    let stop = false;
+    (async () => {
+      const res = await api(`/api/viewer/show/${showId}/me`, { accessToken });
+      if (stop || !res.ok) return;
+      setMine({ following: Boolean(res.data.following), reminded: Boolean(res.data.reminded) });
+      if (res.data.myVote) setMyVote(res.data.myVote.choice_index ?? res.data.myVote.text_body ?? null);
+    })();
+    return () => { stop = true; };
+  }, [showId, accessToken]);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
 
   // ── chat: poll (realtime broadcast arrives in Phase 3 with the artist console) ──
@@ -170,15 +194,15 @@ export default function ShowScreen({ showId, initialShow = null }) {
   async function toggleFollow() {
     gate('follow', async () => {
       const artistId = show.artist_id;
-      if (payload.following) { await unfollowArtist(session.user.id, artistId); setPayload((p) => ({ ...p, following: false })); }
-      else { await followArtist(session.user.id, artistId); setPayload((p) => ({ ...p, following: true })); track('follow', {}, { showId }); }
+      if (payload.following) { await unfollowArtist(session.user.id, artistId); setMine((m) => ({ ...m, following: false })); }
+      else { await followArtist(session.user.id, artistId); setMine((m) => ({ ...m, following: true })); track('follow', {}, { showId }); }
     });
   }
   async function toggleRemind() {
     gate('remind', async () => {
       const sb = getSupabase();
-      if (payload.reminded) { await sb.from('show_reminders').delete().eq('user_id', session.user.id).eq('show_id', showId); setPayload((p) => ({ ...p, reminded: false })); }
-      else { await sb.from('show_reminders').insert({ user_id: session.user.id, show_id: showId }); setPayload((p) => ({ ...p, reminded: true })); track('reminder.set', {}, { showId }); showToast("We'll remind you"); }
+      if (payload.reminded) { await sb.from('show_reminders').delete().eq('user_id', session.user.id).eq('show_id', showId); setMine((m) => ({ ...m, reminded: false })); }
+      else { await sb.from('show_reminders').insert({ user_id: session.user.id, show_id: showId }); setMine((m) => ({ ...m, reminded: true })); track('reminder.set', {}, { showId }); showToast("We'll remind you"); }
     });
   }
   async function share() {

@@ -48,15 +48,39 @@ export default function Show() {
   const lastComment = useRef(0);
   const phase = useLoadingPhase(p === null && !failure);
 
+  // The show as every viewer sees it, polled WITHOUT this viewer's
+  // sign-in so the network can hand one stored answer to everyone
+  // watching (lib/cachePolicy.js). What is true of this viewer alone is
+  // kept from the last answer and comes from the request below.
   const load = useCallback(async () => {
-    const r = await api(`/api/viewer/show/${id}`, { accessToken });
+    const r = await api(`/api/viewer/show/${id}`);
     if (!r.ok) { setFailure(r.status === 404 ? 'notfound' : 'error'); return; }
     setFailure(null);
-    setP(r.data);
-    if (r.data.myVote) setMyVote(r.data.myVote.choice_index);
-  }, [id, accessToken]);
+    setP((prev) => ({ ...r.data, following: Boolean(prev?.following), reminded: Boolean(prev?.reminded) }));
+  }, [id]);
 
   useEffect(() => { load(); const t = setInterval(load, POLL_SHOW_MS); return () => clearInterval(t); }, [load]);
+
+  // This viewer's own vote, follow and reminder: asked once on arriving
+  // or signing in. After that their own taps are what change them.
+  const [mineLoaded, setMineLoaded] = useState(null);
+  useEffect(() => {
+    if (!accessToken) { setMineLoaded(null); return undefined; }
+    let stop = false;
+    (async () => {
+      const r = await api(`/api/viewer/show/${id}/me`, { accessToken });
+      if (stop || !r.ok) return;
+      setMineLoaded({ following: Boolean(r.data.following), reminded: Boolean(r.data.reminded) });
+      if (r.data.myVote) setMyVote(r.data.myVote.choice_index);
+    })();
+    return () => { stop = true; };
+  }, [id, accessToken]);
+  // Folded into the payload once both have arrived, whichever came first.
+  const hasShow = Boolean(p);
+  useEffect(() => {
+    if (!mineLoaded || !hasShow) return;
+    setP((x) => (x ? { ...x, following: mineLoaded.following, reminded: mineLoaded.reminded } : x));
+  }, [mineLoaded, hasShow]);
 
   useEffect(() => {
     const poll = async () => {

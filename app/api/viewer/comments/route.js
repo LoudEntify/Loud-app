@@ -9,6 +9,7 @@ import { rateLimit, clientKey } from '../../../../lib/rateLimit';
 import { correlationFrom, withCorrelation } from '../../../../lib/correlation';
 import { requireSession } from '../../../../lib/viewerAuth';
 import { rowEnv } from '../../../../lib/rowEnv';
+import { PUBLIC_CHAT_CACHE, PRIVATE_NO_STORE, isAnonymous } from '../../../../lib/cachePolicy';
 
 const MAX_BODY = 500;
 const PLATFORM_HIDDEN_WORDS = ['kys']; // the platform list; artists add their own in Settings (Phase 3)
@@ -32,7 +33,14 @@ export async function GET(request) {
   const { data, error } = await q;
   if (error) return withCorrelation(NextResponse.json({ error: 'Could not load the chat.' }, { status: 503 }), cid);
   const comments = (data || []).reverse().map((c) => ({ id: c.id, author: c.author_name || 'viewer', body: c.body, playbackPositionMs: c.playback_position_ms, at: c.created_at, isArtist: false }));
-  return withCorrelation(NextResponse.json({ comments }), cid);
+  const res = NextResponse.json({ comments });
+  // "The comments on this show since number N" has one answer, shared
+  // by every viewer who has seen up to N, which in a live chat is nearly
+  // all of them. Held for a second at the edge, it is one question to
+  // the database a second per show instead of one per viewer every
+  // three (lib/cachePolicy.js). Nothing in it is about who asked.
+  res.headers.set('Cache-Control', isAnonymous(request) ? PUBLIC_CHAT_CACHE : PRIVATE_NO_STORE);
+  return withCorrelation(res, cid);
 }
 
 export async function POST(request) {
