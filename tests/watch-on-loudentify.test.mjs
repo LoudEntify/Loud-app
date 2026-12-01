@@ -334,3 +334,12 @@ test('every route that hands a viewer a show hands it the same delivery', () => 
   }
   assert.match(read('lib/showPayload.js'), /const show = forViewer\(row\);/);
 });
+
+test('a viewer\'s phone is set up for listening to music, not for a call, and put back afterwards', () => {
+  const phone = read('native/src/player/LiveRoom.js');
+  assert.match(phone, /configureAudio\?\.\(\{ android: \{ audioTypeOptions: AndroidAudioTypePresets\.media \} \}\)/);
+  // Set before joining: the preset only applies to a room joined after it.
+  assert.ok(phone.indexOf('await soundForWatching();') < phone.indexOf('await r.connect('), 'sound is set up before the room is joined');
+  assert.match(phone, /soundPutBack\(\);/);
+  assert.match(phone, /AndroidAudioTypePresets\.communication/);
+});
