@@ -52,7 +52,7 @@ test('loading a track on an older app is a sentence, and loading never throws at
   assert.ok(!/argument|index\.js|native|module/i.test(message));
 
   // The hook passes that sentence through as it is.
-  assert.match(code('native/src/backingTrack.js'), /if \(r\?\.outdated\) return refuse\(r\.error\);/);
+  assert.match(code('native/src/trackController.js'), /if \(r\?\.outdated\) return refuse\(r\.error\);/);
 
   // And the cue itself is wrapped: whatever goes wrong inside it ends
   // under the buttons, with the "getting the track" state cleared.

@@ -11,9 +11,9 @@
 // console and the studio show playing.
 import { View, Text } from 'react-native';
 import { Button } from './ui/Button';
-import { space, color, text, textOnDark } from './ui/tokens';
-import { describeTransport } from '@loud/lib/audio/tracks.js';
+import { space, text, textOnDark } from './ui/tokens';
 import { useBackingTrack } from './backingTrack';
+import { TrackReadout } from './TrackReadout';
 
 export function CuedTrackBar({ dark = false, emptyHint = null }) {
   const backing = useBackingTrack();
@@ -24,16 +24,10 @@ export function CuedTrackBar({ dark = false, emptyHint = null }) {
     return emptyHint ? <Text style={type.supporting} testID="cued-track-bar-empty">{emptyHint}</Text> : null;
   }
 
-  const at = t.durationS > 0 ? Math.min(100, (t.positionS / t.durationS) * 100) : 0;
   const quiet = dark ? 'quietDark' : 'quiet';
   return (
     <View style={{ gap: space.s }} testID="cued-track-bar">
-      <Text style={[type.supporting, { fontSize: dark ? 14 : 15 }]} accessibilityLiveRegion="polite">
-        Backing track: {describeTransport(t)}
-      </Text>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: dark ? 'rgba(253,255,252,0.18)' : 'rgba(1,22,39,0.12)', overflow: 'hidden' }}>
-        <View style={{ width: `${at}%`, height: '100%', backgroundColor: color.teal }} />
-      </View>
+      <TrackReadout dark={dark} prefix="Backing track: " testID="cued-track-bar-readout" />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button kind={quiet} size="medium" style={{ flex: 1 }} onPress={backing.togglePlay} testID="cued-track-bar-play">
           {t.state === 'playing' ? 'Pause track' : t.state === 'ended' ? 'Play track again' : 'Play track'}

@@ -75,7 +75,8 @@ test('off: why it went off by itself, or what it is for', () => {
 test('Settings and Kit Check draw the same switch', () => {
   const settings = code('native/app/settings/audio.js');
   const kit = code('native/app/artist/kit-check.js');
-  assert.match(settings, /<HearYourself meter=\{meter\} \/>/);
+  assert.match(settings, /<HearYourselfHere \/>/);
+  assert.match(settings, /return <HearYourself meter=\{useMeter\(\)\} \/>;/);
   assert.match(kit, /<HearYourself dark meter=\{meter\} ensureChain=\{ensureChain\} \/>/);
 
   const sw = code('native/src/HearYourself.js');
@@ -100,7 +101,7 @@ test('Settings and Kit Check draw the same switch', () => {
 
   // Both screens let go of the microphone, and so the monitor, when
   // they are not the screen in front.
-  assert.match(settings, /useAudioMeter\(settings !== null && focused\)/);
+  assert.match(settings, /<AudioMeterProvider enabled=\{focused\}>/);
   assert.match(kit, /useAudioMeter\(enabled && focused\)/);
 
   // And both can play the cued track beside it.
