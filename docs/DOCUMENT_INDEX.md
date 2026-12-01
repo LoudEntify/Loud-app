@@ -122,6 +122,7 @@ The authoritative pilot handover is `docs/HANDOVER.md`. The rest are audits, pla
 | `tests/supabase-env.test.mjs` | The Vercel staging override and guard (14 tests). | U | Current |
 | `tests/support.test.mjs` | Support properties: double tap pays once, legs sum to zero, 72.5%, limits fail closed. | U | Current |
 | `tests/kit-steps.test.mjs` | Kit check as six steps: order, marks, the summary, only a missing camera holds Go live back, zoom buttons, which cameras are listed, Flip, and how the screens are wired. | U | Current |
+| `tests/camera-link.test.mjs` | A device as a camera only: which job the next camera gets, typed codes, what each server answer means, and the controller run against a pretend server and camera (join, follow into the show, removed, ended, offline, lens changes, closed and reopened). | U | Current |
 | `tests/kit-setup.test.mjs` | Saved kit check setups: names, the date and time stamp, what is saved, bad stored rows, the list, rename and delete. | U | Current |
 | `tests/window-tests.test.mjs` | Wraps `scripts/window-tests.mjs` (show window and Kit Check handover rules). | U | Current |
 | `tests/youtube.test.mjs` | Per-tenant token encryption, mock and Google API request shapes. | U | Current |

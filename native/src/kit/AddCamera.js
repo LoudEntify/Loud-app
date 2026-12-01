@@ -1,0 +1,141 @@
+// Add a camera, from kit check step 2.
+//
+// Korey, 1 Dec: "When I click add camera, the added camera device should
+// default to a camera only mode without access to other settings, while
+// the main device has all the settings. This role assignment makes
+// camera pairing easy."
+//
+// So this asks nothing. The main device stays the main camera, the next
+// device gets the next free job (lib/cameraLink.js nextCameraRole), and
+// what is on screen is the one thing the other device needs: a code to
+// scan, the same code to type, and how long it is good for. When the new
+// camera's picture arrives in the room this closes by itself, and the
+// artist is back on step 2 looking at it.
+//
+// The code is the one /api/camfeed/pair has always minted: single use,
+// ten minutes. The QR holds <site>/cam/pair?code=..., so a device
+// without the app can open it in a browser, and the app's own scanner
+// reads the code out of it.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import { color, face } from '../ui';
+import { nextCameraRole, cameraTitle, spacedCode, CAMERAS_FULL_LINE } from '@loud/lib/cameraLink.js';
+import { api } from '../api';
+import { API_BASE } from '../config';
+import { Panel, Pill, Mark, kitText } from './KitChrome';
+
+/** Minutes left on a code, floored, never below zero. Null when the time cannot be read. */
+export function minutesLeft(expiresAt, now = Date.now()) {
+  const ms = Date.parse(expiresAt || '') - now;
+  return Number.isNaN(ms) ? null : Math.max(0, Math.floor(ms / 60000));
+}
+
+/**
+ * @param accessToken   the artist's session
+ * @param rolesSending  roles of the added cameras that are sending now
+ * @param onDone        called when the new camera has arrived, or on Cancel
+ */
+export function AddCamera({ accessToken, rolesSending, onDone }) {
+  // Decided once, when this opens: the job must not change under a code
+  // that is already on screen.
+  const role = useRef(nextCameraRole(rolesSending)).current;
+  const [pairing, setPairing] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [left, setLeft] = useState(null);
+  const [arrived, setArrived] = useState(false);
+
+  const mint = useCallback(async () => {
+    if (!role || !accessToken) return;
+    setBusy(true); setError(null); setPairing(null);
+    const r = await api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'invite', role, context: 'rehearsal' } }).catch(() => null);
+    setBusy(false);
+    const p = r?.data?.pairing || null;
+    if (!r?.ok || !p?.code) { setError(r?.data?.error || 'We could not make a code. Try again.'); return; }
+    setPairing(p);
+  }, [role, accessToken]);
+
+  useEffect(() => { mint(); }, [mint]);
+
+  // A countdown that stops at the minute it was drawn tells an artist a
+  // dead code is still good.
+  useEffect(() => {
+    if (!pairing?.expiresAt) { setLeft(null); return undefined; }
+    const tick = () => setLeft(minutesLeft(pairing.expiresAt));
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => clearInterval(t);
+  }, [pairing]);
+
+  // The new camera's picture is in the room: say so, then go back.
+  const here = Boolean(role && pairing && (rolesSending || []).includes(role));
+  useEffect(() => {
+    if (!here) return undefined;
+    setArrived(true);
+    const t = setTimeout(onDone, 1400);
+    return () => clearTimeout(t);
+  }, [here, onDone]);
+
+  if (!role) {
+    return (
+      <Panel testID="kit-add-full">
+        <Text style={kitText.title}>Add a camera</Text>
+        <Text style={kitText.body}>{CAMERAS_FULL_LINE}</Text>
+        <Pill onPress={onDone} height={52} testID="kit-add-cancel">Back</Pill>
+      </Panel>
+    );
+  }
+
+  if (arrived) {
+    return (
+      <Panel testID="kit-add-arrived" style={{ alignItems: 'center' }}>
+        <Mark mark="ok" size={44} />
+        <Text style={[kitText.title, { textAlign: 'center' }]} accessibilityLiveRegion="polite">{cameraTitle(role)} connected</Text>
+      </Panel>
+    );
+  }
+
+  const dead = left === 0;
+  const url = pairing?.code ? `${API_BASE}/cam/pair?code=${encodeURIComponent(pairing.code)}` : '';
+  return (
+    <Panel testID="kit-add-camera-panel">
+      <View style={{ gap: 6 }}>
+        <Text style={kitText.title}>Add a camera</Text>
+        <Text style={kitText.body}>
+          On the other phone, tablet or laptop, open Loudentify, choose <Text style={{ fontFamily: face.bold, fontWeight: '700' }}>Join as a camera</Text>, and scan this.
+        </Text>
+      </View>
+
+      {error ? (
+        <>
+          <Text style={[kitText.body, { color: color.orange }]} accessibilityRole="alert" testID="kit-add-error">{error}</Text>
+          <Pill kind="go" onPress={mint} height={48} testID="kit-add-retry">Try again</Pill>
+        </>
+      ) : pairing?.code ? (
+        <View style={{ alignItems: 'center', gap: 12 }}>
+          <View style={{ padding: 12, borderRadius: 14, backgroundColor: color.white, opacity: dead ? 0.3 : 1 }} accessibilityLabel="Code to scan">
+            <QRCode value={url} size={168} color={color.ink} backgroundColor={color.white} />
+          </View>
+          <Text style={kitText.small}>or type this on the other device</Text>
+          <Text selectable style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 34, letterSpacing: 4, color: color.porcelain }} testID="kit-add-code">{spacedCode(pairing.code)}</Text>
+          {dead ? (
+            <>
+              <Text style={[kitText.body, { color: color.orange }]}>This code has run out.</Text>
+              <Pill kind="go" onPress={mint} height={48} testID="kit-add-new">New code</Pill>
+            </>
+          ) : (
+            <Text style={kitText.small} accessibilityLiveRegion="polite" testID="kit-add-waiting">
+              Waiting for the other device. {left === null ? 'Good for a few minutes.' : left <= 1 ? 'Less than a minute left.' : `Good for ${left} more minutes.`}
+            </Text>
+          )}
+        </View>
+      ) : (
+        <Text style={kitText.small}>{busy ? 'Making a code' : ''}</Text>
+      )}
+
+      <Text style={kitText.small}>That device becomes the {cameraTitle(role).toLowerCase()} and a camera only. All the settings stay here, on this one.</Text>
+      <Pill onPress={onDone} height={52} testID="kit-add-cancel">Cancel</Pill>
+    </Panel>
+  );
+}

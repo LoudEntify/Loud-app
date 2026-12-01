@@ -392,6 +392,29 @@ I walked every step in a browser against a pretend phone, pressed every button a
 - [ ] Pair a second phone, then open kit check step 2 on the main phone: the second phone appears as a live tile within a few seconds. Tap it: it fills the screen. **Open the show on this camera** then go live: the show opens on it.
 - [ ] On an iPhone the picture behind steps 3 to 6 is blurred. On Android it is darkened without the blur. Tell me if the Android one is not easy enough to read.
 
+## A second device as a camera only (1 Dec)
+
+Adding a camera no longer asks where it is. The other device becomes a camera and nothing else. This also needs no new install.
+
+This is the part I can check least without devices, because it is two devices talking through the server. I ran it against a pretend server and a pretend camera, including going live and being removed. The list below is the real thing.
+
+**On the emulator (one device, so only the first half)**
+
+- [ ] Kit check, step 2, **Add camera**. A code appears on your picture, with the same code in letters under it, and how many minutes it is good for. **Cancel** goes back.
+- [ ] Log out. The log in screen has **Join a show as a camera**. It opens the scanner with a box to type the code.
+
+**With two real devices (add to the final sitting)**
+
+- [ ] Main phone: kit check, step 2, **Add camera**. Second phone: open Loudentify, **Join a show as a camera**, scan the code. Within a few seconds the second phone shows its picture with *REHEARSAL* and *Close camera*, and the main phone says *Close camera connected* and goes back to step 2 with a new live tile.
+- [ ] Do it again with the code typed, not scanned.
+- [ ] On the second phone: **Front camera**, **Flip**, **Rotate** (four ways round) and zoom each change its picture, and the tile on the main phone changes with it.
+- [ ] On the second phone press the back button. Nothing happens. Close the app and open it again: it opens straight back as the camera.
+- [ ] On the main phone go live. Within about five seconds the second phone's badge changes from *REHEARSAL* to *ON AIR*, and the console's Cuts can cut to **Close**. A third device watching the show sees the cut.
+- [ ] End the show. The second phone says *The show has ended* and goes back to being an ordinary device.
+- [ ] Add a camera again, then on the main phone remove it in Settings, Devices. The second phone says *This camera was removed on the main device.*
+- [ ] On the second phone tap **Stop being a camera**, then **Stop**. It returns to the join screen. Open the app again: it opens normally.
+- [ ] With three cameras (this phone and two others), **Add camera** says three is the limit.
+
 ## Phase 5 (website) — things only you can do
 
 The website lives in the same app, on the session branch. On the Vercel preview for the branch you can click through all of it now. Nothing below blocks review; each one is a value only you have.

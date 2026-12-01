@@ -4,7 +4,7 @@ const P = () => (globalThis.__phone || {});
 const mkPub = (name) => ({ track: { name }, isMuted: false, trackSid: name });
 const mkPart = (identity) => { const pub = mkPub(identity); return { identity, videoTrackPublications: new Map([[identity, pub]]), getTrackPublication: () => pub }; };
 export class CameraSession {
-  constructor(o) { Object.assign(this, o); this.shot = { zoom: 1, cx: 0.5, cy: 0.5 }; this.turned = Boolean(o.turned); (P().calls || []).push(['CameraSession', { facing: o.facing, flip: o.flip, zoom: o.zoom, turned: o.turned }]); }
+  constructor(o) { Object.assign(this, o); this.shot = { zoom: 1, cx: 0.5, cy: 0.5 }; this.turned = Boolean(o.turned); (P().calls || []).push(['CameraSession', { facing: o.facing, flip: o.flip, zoom: o.zoom, turned: o.turned, room: o.room, orientation: o.orientation }]); }
   async start() {
     await new Promise((r) => setTimeout(r, P().camDelay ?? 150));
     const local = mkPart('camfeed-a-wide-me');

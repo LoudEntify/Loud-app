@@ -33,3 +33,5 @@ export const VideoTrack = ({ style, trackRef, mirror, zOrder }) => (
   </View>
 );
 export default { getItem: async (k) => globalThis.localStorage.getItem(k), setItem: async (k, v) => { if (P().storageFails) throw new Error('full'); globalThis.localStorage.setItem(k, v); }, removeItem: async (k) => globalThis.localStorage.removeItem(k) };
+// expo-keep-awake
+export const useKeepAwake = () => {};

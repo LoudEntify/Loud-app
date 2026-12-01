@@ -1,0 +1,340 @@
+// tests/camera-link.test.mjs
+// ─────────────────────────────────────────────────────────────
+// A device that has joined as a camera, and nothing else.
+//
+// Korey, 1 Dec: "When I click add camera, the added camera device should
+// default to a camera only mode without access to other settings, while
+// the main device has all the settings. This role assignment makes
+// camera pairing easy. Once a device pairs as a camera and it is not the
+// main device, the only thing we should be able to see on the app is the
+// camera view, and any other related setting for the camera on that
+// view e.g flip, rotate, zoom."
+//
+// The rules are lib/cameraLink.js. The machine that follows them is
+// native/src/pairedCameraController.js, which imports nothing and is
+// run here against a pretend server and a pretend camera.
+// ─────────────────────────────────────────────────────────────
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import * as rules from '../lib/cameraLink.js';
+import { flipOverrideFor } from '../lib/camera/facing.js';
+import { createPairedCamera } from '../native/src/pairedCameraController.js';
+
+const {
+  ADDED_CAMERA_ROLES, MAX_CAMERAS, nextCameraRole, CAMERAS_FULL_LINE, cameraTitle, cleanPairCode,
+  spacedCode, credentialFrom, cameraLinkStep, cameraBadge,
+} = rules;
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
+  .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('nobody is asked which camera this is: the next device gets the next free job', () => {
+  assert.deepEqual([...ADDED_CAMERA_ROLES], ['close', 'side']);
+  assert.equal(MAX_CAMERAS, 3);
+  assert.equal(nextCameraRole([]), 'close');
+  assert.equal(nextCameraRole(['close']), 'side');
+  assert.equal(nextCameraRole(['side']), 'close', 'a job that was given up is given out again');
+  assert.equal(nextCameraRole(['close', 'side']), null);
+  assert.equal(nextCameraRole(undefined), 'close');
+  assert.equal(nextCameraRole([null, 'main']), 'close', 'the main device is never one of these');
+  assert.match(CAMERAS_FULL_LINE, /^You have 3 cameras/);
+  assert.equal(cameraTitle('close'), 'Close camera');
+  assert.equal(cameraTitle('side'), 'Side camera');
+  assert.equal(cameraTitle(null), 'Camera');
+});
+
+test('a code can be scanned or typed, however it is typed', () => {
+  assert.equal(cleanPairCode('abc 2k9'), 'ABC2K9');
+  assert.equal(cleanPairCode(' ABC-2K9 '), 'ABC2K9');
+  assert.equal(cleanPairCode('https://loudentify.app/cam/pair?code=ABC2K9'), 'ABC2K9');
+  assert.equal(cleanPairCode('https://loudentify.app/cam/pair?code=abc2k9&x=1'), 'ABC2K9');
+  assert.equal(cleanPairCode(''), '');
+  assert.equal(cleanPairCode('ab'), '', 'too short to be a code');
+  assert.equal(cleanPairCode(null), '');
+  assert.equal(cleanPairCode('x'.repeat(40)), '');
+  assert.equal(spacedCode('ABC2K9'), 'ABC 2K9');
+  assert.equal(spacedCode('AB'), 'AB');
+});
+
+test('what a device remembers is a pairing and its secret, or nothing', () => {
+  assert.deepEqual(credentialFrom({ pairingId: 'p1', deviceSecret: 's', token: 't' }), { pairingId: 'p1', deviceSecret: 's' });
+  assert.equal(credentialFrom({ pairingId: null, deviceSecret: null }), null);
+  assert.equal(credentialFrom(undefined), null);
+});
+
+const pass = (over = {}) => ({ ok: true, status: 200, data: { supported: true, revoked: false, token: 't2', url: 'wss://x', room: 'rehearsal-u1', role: 'close', context: 'rehearsal', generation: 1, ...over } });
+
+test('each answer from the server is one of four things to do', () => {
+  const link = { room: 'rehearsal-u1', generation: 1 };
+  // Same room, same generation: stay, and keep the fresh pass.
+  const stay = cameraLinkStep(link, pass());
+  assert.equal(stay.action, 'stay');
+  assert.equal(stay.pass.token, 't2');
+
+  // The artist went live: follow them.
+  const move = cameraLinkStep(link, pass({ room: 'show-42', generation: 2, context: 'show' }));
+  assert.equal(move.action, 'move');
+  assert.deepEqual([move.pass.room, move.pass.context, move.pass.generation], ['show-42', 'show', 2]);
+  // A new generation alone is also a move.
+  assert.equal(cameraLinkStep(link, pass({ generation: 2 })).action, 'move');
+
+  // Removed on the main device, the show over, or no longer paired: stop, and forget.
+  for (const answer of [pass({ revoked: true }), pass({ ended: true }), { ok: false, status: 403, data: { error: 'Not paired' } }]) {
+    const stop = cameraLinkStep(link, answer);
+    assert.equal(stop.action, 'stop');
+    assert.equal(stop.forget, true);
+    assert.ok(stop.line.length > 10);
+  }
+  assert.match(cameraLinkStep(link, pass({ revoked: true })).line, /removed on the main device/);
+  assert.match(cameraLinkStep(link, pass({ ended: true })).line, /show has ended/);
+
+  // A request that failed is never a reason to stop sending.
+  for (const answer of [null, undefined, { ok: false, status: 500, data: null }, { ok: false, status: 0 }, { ok: true, status: 200, data: { supported: false } }, { ok: true, status: 200, data: {} }]) {
+    assert.equal(cameraLinkStep(link, answer).action, 'wait');
+  }
+});
+
+test('the badge says rehearsal, on air, or not sending', () => {
+  assert.deepEqual(cameraBadge({ context: 'show', sending: true }), { kind: 'live', text: 'ON AIR' });
+  assert.equal(cameraBadge({ context: 'rehearsal', sending: true }).text, 'REHEARSAL');
+  assert.equal(cameraBadge({ context: 'show', sending: false }).text, 'NOT SENDING');
+});
+
+// ── The machine, against a pretend server and camera ───────────
+
+function rig(over = {}) {
+  const log = [];
+  const stored = { value: over.stored ?? null };
+  let answer = over.session ?? pass();
+  let redeem = over.redeem ?? { ok: true, status: 200, data: { token: 't1', url: 'wss://x', room: 'rehearsal-u1', role: 'close', context: 'rehearsal', pairingId: 'p1', deviceSecret: 's1', generation: 1 } };
+  let open = 0;
+  const timers = new Map(); let nextId = 1;
+  const cam = createPairedCamera({
+    api: async (path, { body } = {}) => {
+      log.push(['api', path, body]);
+      if (over.offline?.()) throw new Error('offline');
+      return path === '/api/camfeed/session' ? answer : redeem;
+    },
+    makeSession: (o) => {
+      const s = {
+        o, shot: { zoom: o.zoom || 1 }, turned: o.turned,
+        start: async () => { await settle(); if (over.cameraFails?.()) throw new Error('The camera would not open.'); open += 1; log.push(['open', o.room, o.facing, o.flip, o.orientation]); o.onEvent('published'); },
+        stop: async () => { await settle(); if (s.started) open -= 1; log.push(['close', o.room]); },
+        setZoom: async (z) => { s.shot = { zoom: Math.min(3, z) }; return { ok: true, zoom: s.shot.zoom }; },
+        setTurned: async (t) => { s.turned = t; log.push(['turn', t]); },
+        zoomLimits: () => ({ min: 1, max: 3, digital: false }),
+      };
+      const start = s.start; s.start = async () => { await start(); s.started = true; };
+      return s;
+    },
+    storage: { get: async () => stored.value, set: async (c) => { stored.value = c; }, clear: async () => { stored.value = null; } },
+    rules, flipFor: flipOverrideFor,
+    timers: { set: (fn) => { const id = nextId++; timers.set(id, fn); return id; }, clear: (id) => timers.delete(id) },
+  });
+  return {
+    cam, log, stored, timers,
+    openCount: () => open,
+    setAnswer: (a) => { answer = a; },
+    setRedeem: (r) => { redeem = r; },
+    tick: async () => { for (const fn of [...timers.values()]) await fn(); await settle(); await settle(); },
+  };
+}
+
+test('joining with a code: the camera opens, the credential is kept, and it starts asking', async () => {
+  const r = rig();
+  const res = await r.cam.join('abc 2k9');
+  assert.deepEqual(res, { ok: true, error: null });
+  const s = r.cam.get();
+  assert.deepEqual([s.phase, s.role, s.context, s.sending], ['live', 'close', 'rehearsal', true]);
+  assert.deepEqual(s.limits, { min: 1, max: 3, digital: false });
+  assert.deepEqual(r.stored.value, { pairingId: 'p1', deviceSecret: 's1' });
+  assert.deepEqual(r.log.find((l) => l[0] === 'api'), ['api', '/api/camfeed/pair', { code: 'ABC2K9' }]);
+  assert.equal(r.timers.size, 1, 'one timer asking the server');
+  assert.equal(r.openCount(), 1);
+  // A camera on a stand sends no sound.
+  assert.equal(r.cam.session().o.withAudio, false);
+});
+
+test('a bad code is said in words and nothing opens', async () => {
+  const r = rig({ redeem: { ok: false, status: 410, data: { error: 'That pairing code has expired. Generate a new one.' } } });
+  assert.equal((await r.cam.join('ab')).ok, false, 'not a code at all: the server is not asked');
+  assert.equal(r.log.length, 0);
+  const res = await r.cam.join('ABC2K9');
+  assert.equal(res.ok, false);
+  assert.match(res.error, /expired/);
+  assert.deepEqual([r.cam.get().phase, r.cam.get().error], ['idle', 'That pairing code has expired. Generate a new one.']);
+  assert.equal(r.openCount(), 0);
+  assert.equal(r.timers.size, 0);
+  assert.equal(r.stored.value, null);
+});
+
+test('when the artist goes live the camera follows them into the show', async () => {
+  const r = rig();
+  await r.cam.join('ABC2K9');
+  await r.tick();
+  assert.equal(r.log.filter((l) => l[0] === 'open').length, 1, 'same room: nothing restarts');
+
+  r.setAnswer(pass({ room: 'show-42', generation: 2, context: 'show' }));
+  await r.tick();
+  const opens = r.log.filter((l) => l[0] === 'open').map((l) => l[1]);
+  assert.deepEqual(opens, ['rehearsal-u1', 'show-42']);
+  assert.equal(r.openCount(), 1, 'the rehearsal camera was closed before the show one opened');
+  const closeAt = r.log.findIndex((l) => l[0] === 'close');
+  const reopenAt = r.log.findIndex((l) => l[0] === 'open' && l[1] === 'show-42');
+  assert.ok(closeAt > -1 && closeAt < reopenAt, 'close, then open');
+  assert.deepEqual([r.cam.get().context, r.cam.get().phase, r.cam.get().sending], ['show', 'live', true]);
+
+  // And it does not move again for the same answer.
+  await r.tick();
+  assert.equal(r.log.filter((l) => l[0] === 'open').length, 2);
+});
+
+test('removed on the main device, or the show over: it stops and is no longer a camera', async () => {
+  for (const [answer, words] of [[pass({ revoked: true }), /removed on the main device/], [pass({ ended: true }), /show has ended/], [{ ok: false, status: 403, data: {} }, /no longer paired/]]) {
+    const r = rig();
+    await r.cam.join('ABC2K9');
+    r.setAnswer(answer);
+    await r.tick();
+    assert.equal(r.cam.get().phase, 'idle');
+    assert.match(r.cam.get().line, words);
+    assert.equal(r.openCount(), 0);
+    assert.equal(r.stored.value, null, 'the credential is thrown away');
+    assert.equal(r.timers.size, 0, 'and it stops asking');
+  }
+});
+
+test('a request that fails never stops a camera that is sending', async () => {
+  let offline = false;
+  const r = rig({ offline: () => offline });
+  await r.cam.join('ABC2K9');
+  offline = true;
+  await r.tick(); await r.tick();
+  assert.deepEqual([r.cam.get().phase, r.cam.get().sending], ['live', true]);
+  assert.equal(r.openCount(), 1);
+  assert.deepEqual(r.stored.value, { pairingId: 'p1', deviceSecret: 's1' });
+});
+
+test('the four controls: lens and Flip restart in the same room, zoom and a half turn do not', async () => {
+  const r = rig();
+  await r.cam.join('ABC2K9');
+  await r.cam.setZoom(2);
+  assert.equal(r.cam.get().zoom, 2);
+  assert.equal(r.log.filter((l) => l[0] === 'open').length, 1, 'zoom does not restart');
+
+  await r.cam.setLens({ facing: 'front' });
+  let last = r.log.filter((l) => l[0] === 'open').at(-1);
+  assert.deepEqual(last, ['open', 'rehearsal-u1', 'front', 'auto', 'portrait']);
+  assert.equal(r.cam.get().zoom, 1, 'a new lens starts wide');
+
+  await r.cam.setLens({ flip: true });
+  last = r.log.filter((l) => l[0] === 'open').at(-1);
+  assert.deepEqual(last, ['open', 'rehearsal-u1', 'front', 'off', 'portrait'], 'Flip on a front lens is "off"');
+  assert.equal(r.openCount(), 1);
+
+  // Rotate: a quarter turn each press, four ways round.
+  const seen = [];
+  for (let i = 0; i < 4; i += 1) { await r.cam.rotate(); seen.push(`${r.cam.get().orientation}${r.cam.get().turned ? '+turned' : ''}`); }
+  assert.deepEqual(seen, ['landscape', 'portrait+turned', 'landscape+turned', 'portrait']);
+  assert.equal(r.openCount(), 1, 'never two cameras open');
+  assert.equal(r.cam.get().phase, 'live');
+});
+
+test('changing lens three times quickly leaves one camera open, the last one asked for', async () => {
+  const r = rig();
+  await r.cam.join('ABC2K9');
+  const a = r.cam.setLens({ facing: 'front' });
+  const b = r.cam.setLens({ facing: 'back' });
+  const c = r.cam.setLens({ facing: 'front' });
+  await Promise.all([a, b, c]);
+  assert.equal(r.openCount(), 1);
+  assert.equal(r.cam.session().o.facing, 'front');
+});
+
+test('closed and opened again, it is still a camera; stopped, it is not', async () => {
+  // The app was closed on a device that had joined.
+  const r = rig({ stored: { pairingId: 'p1', deviceSecret: 's1' }, session: pass({ room: 'show-42', context: 'show', generation: 2 }) });
+  assert.equal(await r.cam.resume(), true);
+  assert.deepEqual([r.cam.get().phase, r.cam.get().context], ['live', 'show']);
+  assert.equal(r.log.filter((l) => l[0] === 'open').at(-1)[1], 'show-42', 'straight into wherever the artist is now');
+  assert.equal(r.log.some((l) => l[1] === '/api/camfeed/pair'), false, 'no code is needed a second time');
+  assert.equal(r.timers.size, 1);
+
+  // Stop being a camera.
+  await r.cam.stop({ forget: true });
+  assert.equal(r.cam.get().phase, 'idle');
+  assert.equal(r.stored.value, null);
+  assert.equal(r.openCount(), 0);
+  assert.equal(r.timers.size, 0);
+  assert.equal(await r.cam.resume(), false, 'and it does not come back as one');
+
+  // Nothing stored: an ordinary device.
+  assert.equal(await rig().cam.resume(), false);
+  // Stored, but the pairing was removed while the app was closed.
+  const gone = rig({ stored: { pairingId: 'p1', deviceSecret: 's1' }, session: pass({ revoked: true }) });
+  assert.equal(await gone.cam.resume(), false);
+  assert.equal(gone.stored.value, null);
+  assert.match(gone.cam.get().line, /removed/);
+});
+
+test('a camera that will not open says so, keeps its place, and can try again', async () => {
+  let fails = true;
+  const r = rig({ cameraFails: () => fails });
+  const res = await r.cam.join('ABC2K9');
+  assert.equal(res.ok, false);
+  assert.deepEqual([r.cam.get().phase, r.cam.get().error], ['failed', 'The camera would not open.']);
+  assert.deepEqual(r.stored.value, { pairingId: 'p1', deviceSecret: 's1' }, 'still paired: the code was used');
+  fails = false;
+  assert.equal(await r.cam.retry(), true);
+  assert.deepEqual([r.cam.get().phase, r.cam.get().sending], ['live', true]);
+});
+
+// ── How the screens are wired ──────────────────────────────────
+
+test('the camera-only screen has the picture, four controls and one way out', () => {
+  const screen = code('native/app/camera.js');
+  assert.match(screen, /<CameraControls/, 'the same controls kit check step 1 uses');
+  assert.match(code('native/src/kit/Steps.js'), /<CameraControls/);
+  assert.match(screen, /BackHandler\.addEventListener\('hardwareBackPress', \(\) => true\)/, 'the back button does nothing while it is a camera');
+  assert.match(screen, /testID="camera-stop"/);
+  assert.match(screen, /testID="camera-stop-confirm"/, 'and stopping asks once more');
+  assert.match(screen, /testID="camera-code"/, 'the code can be typed');
+  // No way to anything else: no settings, no tabs, no router.push.
+  assert.ok(!/router\.push\(/.test(screen), 'nothing on this screen leads elsewhere');
+  assert.ok(!/FRAME_RATE_CHOICES|settings/.test(screen));
+  // The app opens as the camera when it is one.
+  assert.match(code('native/app/index.js'), /router\.replace\(\(await deviceIsCamera\(\)\) \? '\/camera' : '\/discover'\)/);
+  // The countdown's Cameras button used to open this screen on the MAIN
+  // device, which offered to turn the artist's own phone into a camera
+  // for somebody else. It opens their own cameras now.
+  assert.match(code('native/app/artist/countdown/[id].js'), /router\.push\(`\/artist\/kit-check\?show=\$\{id\}&step=cameras`\)/);
+  assert.match(code('native/app/artist/kit-check.js'), /const asked = STEP_KEYS\.includes\(stepParam\) \? stepParam : null;/);
+  // And a device with no account can reach it.
+  assert.match(code('native/app/login.js'), /testID="login-join-camera"/);
+  // One paired camera for the app.
+  assert.equal((code('native/src/pairedCamera.js').match(/createPairedCamera\(/g) || []).length, 1);
+});
+
+test('Add camera asks nothing, and the main device brings its cameras into the show', () => {
+  const add = code('native/src/kit/AddCamera.js');
+  assert.match(add, /nextCameraRole\(rolesSending\)/);
+  assert.match(add, /action: 'invite', role, context: 'rehearsal'/);
+  assert.ok(!/Where is this camera|Chip/.test(add), 'no question about where the camera is');
+  assert.match(add, /\(rolesSending \|\| \[\]\)\.includes\(role\)/, 'it closes by itself when the camera arrives');
+  assert.match(code('native/app/artist/kit-check.js'), /<AddCamera accessToken=\{accessToken\} rolesSending=\{rolesSending\} onDone=\{backToSteps\} \/>/);
+
+  // Until 1 December nothing in the app pointed paired cameras at the show.
+  const own = code('native/src/ownCamera.js');
+  assert.match(own, /action: 'migrate', show_id: showId/);
+  const join = own.indexOf("'/api/performer/join-show'");
+  const migrate = own.indexOf("action: 'migrate'");
+  assert.ok(join > -1 && migrate > join, 'after the main device has been let into the show');
+});

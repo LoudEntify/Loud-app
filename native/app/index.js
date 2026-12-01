@@ -13,6 +13,7 @@ import { Text, Pressable, Animated, Easing, AccessibilityInfo, useWindowDimensio
 import { router } from 'expo-router';
 import { Screen, Wordmark, WORDMARK_ASPECT, space, textOnDark, face } from '../src/ui';
 import { useSession } from '../src/session';
+import { deviceIsCamera } from '../src/pairedCamera';
 
 const HOLD_MS = 1200;
 
@@ -41,7 +42,9 @@ export default function Launch() {
 
   // Discover plays for a signed-out viewer too, so the launch always lands
   // there. Nothing here decides whether someone is signed in; the tabs do.
-  const go = () => router.replace('/discover');
+  // A device that has joined a show as a camera opens as that camera
+  // (app/camera.js says why). Everything else opens on Discover.
+  const go = async () => router.replace((await deviceIsCamera()) ? '/camera' : '/discover');
   useEffect(() => {
     if (loading) return undefined;
     const t = setTimeout(go, HOLD_MS);

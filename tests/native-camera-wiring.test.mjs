@@ -33,16 +33,22 @@ test('the session uses the device-settled rules rather than its own', () => {
 test('the preview renders only once the publication and its track exist', () => {
   // LiveKit's VideoTrack reads trackRef.publication.track unguarded; this crashed the
   // spike on 14 Oct when a preview mounted before the publication existed.
-  const render = screen.slice(screen.indexOf('VideoTrack trackRef'));
+  // Since 1 December the camera-only screen draws through the same
+  // guarded component kit check uses (native/src/kit/KitCanvas.js).
   assert.ok(screen.includes('pub?.track'), 'the screen guards on the publication having a track');
-  assert.ok(render.indexOf('publication: pub') > -1, 'it renders the publication it checked');
+  assert.match(screen, /<RoomFeed camera=\{\{ participant: session\.room\.localParticipant, publication: pub \}\}/, 'it renders the publication it checked');
+  const feed = read('../native/src/kit/KitCanvas.js');
+  assert.match(feed, /camera\?\.publication\?\.track && camera\?\.participant/, 'and the component checks again before it draws');
 });
 
 test('one camera owner at a time: the QR scanner only while unpaired', () => {
   const scanner = screen.match(/<CameraView[^>]*>/s);
   assert.ok(scanner, 'the scanner is still there');
-  // the scanner lives in the false branch of `pairing ? … : …`
+  // The scanner is in the branch that returns when this device is not a
+  // camera, and nowhere after it.
   const i = screen.indexOf('<CameraView');
-  const branch = screen.slice(Math.max(0, i - 900), i);
-  assert.match(branch, /pairing\s*\n?\s*\?/, 'the scanner shows only when not paired');
+  const gate = screen.lastIndexOf('if (!isCamera) {', i);
+  assert.ok(gate > -1 && i - gate < 600, 'the scanner shows only when not joined');
+  assert.equal(screen.indexOf('<CameraView', i + 1), -1, 'and there is only the one');
+  assert.match(screen, /const isCamera = cam\.phase !== 'idle';/);
 });
