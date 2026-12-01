@@ -80,6 +80,23 @@ export async function saveHeadphoneDelay(result, nowMs = Date.now()) {
   return next;
 }
 
+/**
+ * Put back a measurement that was kept in a saved kit check setup
+ * (lib/kitSetup.js). It is the same number this device measured before,
+ * for the earphones the setup was saved with, so it is as good as it
+ * was then. Anything that is not a well-formed record changes nothing.
+ */
+export async function restoreHeadphoneDelay(saved) {
+  const ms = Number(saved?.ms);
+  if (!saved || !Number.isFinite(ms) || ms < 0) return null;
+  const next = { ms: Math.round(usableDelayMs({ ms })), at: Number.isFinite(Number(saved.at)) ? Number(saved.at) : null };
+  record = next;
+  loaded = true;
+  changed();
+  try { await AsyncStorage.setItem(KEY, JSON.stringify(next)); } catch { /* it still applies for this session */ }
+  return next;
+}
+
 /** Forget the measurement: new earphones, or a number the artist does not trust. */
 export async function clearHeadphoneDelay() {
   record = null;

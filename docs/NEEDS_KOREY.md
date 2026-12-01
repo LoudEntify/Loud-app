@@ -336,13 +336,13 @@ Three things changed: the Kit Check microphone bar, backing track upload and cue
 **The pass**
 
 - [ ] **Settings, Audio.** The app asks for the microphone. Allow it. The Input level bar moves when you speak. Scroll to the bottom: the **Sound readout** card says Microphone permission *Allowed* and Microphone *Open, hearing sound*.
-- [ ] **Kit Check** (from a booked show). The Microphone row has a bar under it that moves when you speak. Say a few words: the row turns to *Good level* and stays there when you stop talking.
+- [ ] **Kit check**, step 3, Microphone. The bar moves when you speak. Say a few words: it turns to *Good level* and stays there when you stop talking. (Kit check changed on 1 Dec: see the section below this one.)
 - [ ] **Settings, Studio library, Backing tracks.** Tap **Upload a backing track**, choose the file from Downloads. The button counts up, then the track appears in the list.
 - [ ] Tap **Options** on the track, then **Wired in**. It says *Getting the track*, then a **Cued for your show** card appears at the top.
 - [ ] Tap **Play** on that card. You hear the track through the Mac. The bar moves and the time counts. **Pause**, **Back to start** and **Play again** after it ends all work. Under the buttons it says *In your ears only. Viewers hear it once you are live.*
 - [ ] **Settings, Audio, Hear yourself.** Put headphones on, plugged into the Mac, first. Switch **Hear yourself** on. The emulator cannot see the Mac's headphones, so it asks: tap **My earphones are in**. You hear your own voice. Switch **Effects** on and move a control, for example Space: the sound of your voice changes as you move it. Switch **Hear yourself** off and it stops.
 - [ ] Still on Settings, Audio, with a track cued: scroll to **Backing track** and tap **Play track**. With Hear yourself on you hear the track and your voice together.
-- [ ] **Kit Check.** Under the Microphone row there is the same **Hear yourself** switch, and the cued track with **Play track**. Both work the same way here.
+- [ ] **Kit check.** Step 3 has the same **Hear yourself** switch. Leave it on and tap Next: step 4 has the cued track with **Play**, and you hear the two together.
 - [ ] **Settings, Audio, Headphone delay check.** Tap **Start the check**. You hear twelve clicks; answer each one out loud. It ends with a number or with a reason it could not measure.
 
 If any step does not do what it says, go to **Settings, Audio**, scroll to the **Sound readout** card, and send a screenshot of it. That card says which part is failing, so one screenshot is enough.
@@ -362,6 +362,35 @@ If any step does not do what it says, go to **Settings, Audio**, scroll to the *
 - [ ] Wired earphones in, Settings, Audio, **Hear yourself** on: your voice is in your ears with only a short gap, short enough to sing against. Moving a control changes it as you move it. Pull the earphones out: it switches itself off.
 - [ ] The same in Kit Check, then go live: the switch goes off by itself and your voice in the show is clean, with no echo of the monitor on it.
 - [ ] Start a show without opening Settings, Audio first. The track still reaches the viewer. (It did not before 30 November.)
+
+## Kit check, six steps (1 Dec)
+
+Kit check is now six screens over your own picture, with Previous and Next. Nothing under the screens changed on the phone itself, so **you do not need to install the app again**: start `npm run dev` as usual and it updates by itself.
+
+I walked every step in a browser against a pretend phone, pressed every button and checked nothing overlaps, on a normal and a small screen. What that cannot show is the real camera, so the first three boxes are the ones that matter most.
+
+**On the emulator**
+
+- [ ] Open **Kit check**. Step 1, **Camera**: you see your camera filling the screen, sharp, with the buttons along the bottom. *This is the one I most need you to look at. If the picture is black or stuck on "Starting your camera", send a screenshot and stop there.*
+- [ ] Tap **Front camera**, then **Back camera**. The picture changes each time, after a second or two.
+- [ ] Tap **+** next to the zoom. The number goes up and the picture gets closer. **Flip** turns the picture left to right. **Rotate** turns it upside down, and again puts it back. (The emulator's camera may not zoom. If the number does not move it will say *This camera has no zoom of its own*.)
+- [ ] **Next**. Step 2, **More cameras**: one tile, *This phone*, and an **Add camera** tile. No list of old pairings.
+- [ ] **Next**. Step 3, **Microphone**: the picture goes dim. The bar moves when you speak (with the emulator's microphone switched on, as before). **Hear yourself** works as it did.
+- [ ] **Next**. Step 4, **Track and headphones**: with a track cued from Studio you see its name, **Play** and **Change track**. Choose **Bluetooth**: it says *Not synced yet* and the **Sync headphones** button turns teal.
+- [ ] Tap **Sync headphones**, then **Start**. It counts the clicks up to 12 and ends with a result. **Done** takes you back to step 4.
+- [ ] **Next**. Step 5, **Phone ready**: three rows. On **Do Not Disturb** tap **Turn on**: the emulator's own settings open. Come back and tap **It is on**: the row goes green.
+- [ ] **Next**. Step 6, **Ready**: five rows, each with **Change**. Tap **Change** on Microphone: you land on step 3.
+- [ ] On step 6 tap **Save this setup**. Change the name and tap **Save**. It says *Saved as*.
+- [ ] Close kit check and open it again. It opens on **Start from a saved setup**, with your name and the date and time. **Rename** works. Tap **Use**: you land on step 1 and it says what it loaded.
+- [ ] The emulator's own back button goes back one step at a time, and only leaves kit check from step 1.
+
+**For the final sitting on real phones (add to that checklist)**
+
+- [ ] Kit check step 1 on the phone: sharp picture, and zoom uses the phone's own lens.
+- [ ] Set a zoom and the front camera in kit check, then go live. The show opens on the front camera at that zoom. A second device watching sees the same framing.
+- [ ] With Flip on, hold up something with writing on it. The viewer's device shows it mirrored; with Flip off it reads correctly.
+- [ ] Pair a second phone, then open kit check step 2 on the main phone: the second phone appears as a live tile within a few seconds. Tap it: it fills the screen. **Open the show on this camera** then go live: the show opens on it.
+- [ ] On an iPhone the picture behind steps 3 to 6 is blurred. On Android it is darkened without the blur. Tell me if the Android one is not easy enough to read.
 
 ## Phase 5 (website) — things only you can do
 

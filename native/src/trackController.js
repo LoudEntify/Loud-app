@@ -146,7 +146,7 @@ export function createTrackController({
    * Every refusal goes back to the caller as well as into the shared
    * state, so the screen that asked can show the reason it was given.
    */
-  async function load({ path, trackId, rowHash, fileHash, headphones } = {}) {
+  async function load({ path, trackId, rowHash, fileHash, headphones, title = null } = {}) {
     start();
     host.setFacts({ error: null });
     const refuse = (why) => { host.setFacts({ error: why }); return { ok: false, error: why }; };
@@ -167,7 +167,7 @@ export function createTrackController({
     }
 
     sentKey = null;
-    host.setLoadedTrack({ trackId, fileRate: r.sampleRate || captureRate });
+    host.setLoadedTrack({ trackId, fileRate: r.sampleRate || captureRate, title, rowHash, headphones });
     // Paused at the start, which is the shared rule: on a phone the
     // track is mixed into the published audio, so one that began on load
     // would go out.

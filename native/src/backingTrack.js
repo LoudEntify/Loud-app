@@ -24,7 +24,7 @@ import { DEFAULT_RATE } from './vocalChain';
 import {
   subscribeBackingTrack, subscribeBackingTrackShape, getBackingTrackHost,
   getBackingTrackVersion, getBackingTrackShapeVersion,
-  setTransport, setLoadedTrack, setTrackFacts,
+  setTransport, setLoadedTrack, setTrackFacts, setTrackHeadphones,
 } from './backingTrackHost';
 import {
   useHeadphoneDelay, headphoneDelayMs, subscribeHeadphoneDelay, loadHeadphoneDelay,
@@ -70,6 +70,7 @@ const ACTIONS = Object.freeze({
   togglePlay: controller.togglePlay,
   setVolume: controller.setVolume,
   seek: controller.seek,
+  setHeadphones: setTrackHeadphones,
 });
 
 /**
@@ -98,6 +99,11 @@ export function useBackingTrack() {
     error: host.error,
     identity: host.identity,
     reach: host.reach,
+    // The loaded track's name, its fingerprint and the artist's answer
+    // about their earphones (null with no track).
+    title: host.title,
+    rowHash: host.rowHash,
+    headphones: host.headphones,
     delayMs,
     ...ACTIONS,
   };

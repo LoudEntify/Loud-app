@@ -37,6 +37,13 @@ const host = {
   transport: null,
   trackId: null,
   fileRate: null,
+  // What the screens need to NAME the track and to cue it again: its
+  // title, the fingerprint it was checked against, and the artist's own
+  // answer about their earphones. Kit check shows the first and saves
+  // all three in a setup (lib/kitSetup.js).
+  title: null,
+  rowHash: null,
+  headphones: null,
   // What the phone last said about the track: can the artist hear it,
   // can viewers, and the reason it stopped if it did. Here and not in a
   // hook, so every screen showing the track shows the same answer.
@@ -118,9 +125,23 @@ export function setTransport(next) {
   return host.transport;
 }
 
-export function setLoadedTrack({ trackId = null, fileRate = null } = {}) {
+export function setLoadedTrack({ trackId = null, fileRate = null, title = null, rowHash = null, headphones = null } = {}) {
   host.trackId = trackId;
   host.fileRate = fileRate;
+  host.title = trackId ? title : null;
+  host.rowHash = trackId ? rowHash : null;
+  host.headphones = trackId ? headphones : null;
+  emit(true);
+}
+
+/**
+ * The artist changed their answer about their earphones for the track
+ * that is already loaded. Nothing about the audio changes here: the
+ * delay that is applied is the measured one (src/headphoneDelay.js).
+ */
+export function setTrackHeadphones(headphones) {
+  if (!host.trackId || host.headphones === headphones) return;
+  host.headphones = headphones;
   emit(true);
 }
 
@@ -146,6 +167,9 @@ export function resetBackingTrackHost() {
   host.transport = null;
   host.trackId = null;
   host.fileRate = null;
+  host.title = null;
+  host.rowHash = null;
+  host.headphones = null;
   host.reach = Object.freeze({ heard: false, onAir: false });
   host.error = null;
   host.identity = null;

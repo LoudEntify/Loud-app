@@ -1,0 +1,16 @@
+{
+  "name": "loudentify-screen-harness",
+  "private": true,
+  "type": "module",
+  "description": "Draws native screens in a browser against a pretend phone, walks them and checks nothing overlaps. Not part of CI.",
+  "scripts": {
+    "build": "node build.mjs",
+    "walk": "node build.mjs && node run.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native-web": "^0.21.0"
+  }
+}

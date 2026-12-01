@@ -215,7 +215,10 @@ test('both Kit Checks ask micWatchStep rather than deciding for themselves', () 
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   const web = code('components/artist/KitCheckScreen.jsx');
-  const phone = code('native/app/artist/kit-check.js');
+  // The phone's kit check is a route and its steps since 1 December
+  // (tests/kit-steps.test.mjs): the rows are in the route, the meter
+  // and the verdict are drawn by the microphone step.
+  const phone = `${code('native/app/artist/kit-check.js')}\n${code('native/src/kit/Steps.js')}`;
 
   for (const [name, src] of [['the browser', web], ['the phone', phone]]) {
     assert.match(src, /micWatchStep\(/, `${name} calls micWatchStep`);
@@ -351,7 +354,8 @@ test('the phone asks for the microphone, which nothing did before', () => {
 
   // Both screens that show a meter offer the button.
   assert.match(code('native/app/settings/audio.js'), /meter\.blocked\?\.kind === 'permission'/);
-  assert.match(code('native/app/artist/kit-check.js'), /kind === 'permission'/);
+  assert.match(code('native/src/kit/Steps.js'), /kind === 'permission'/);
+  assert.match(code('native/src/kit/Steps.js'), /onPress=\{meter\.askForMicrophone\}/);
   // And the delay check, which listens through the same microphone.
   assert.match(code('native/src/syncCalibration.js'), /await ensureMicPermission\(\)/);
 });

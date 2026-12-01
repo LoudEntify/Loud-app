@@ -394,8 +394,13 @@ test('there are two routes to the rig, and they describe it the same way', () =>
     assert.match(src, /isLivePairing/, `${where} uses the one definition of a live device`);
   }
   assert.match(settings, /Your rig/, 'Settings is where the arrangement lives');
-  assert.match(kit, /kit-rig-edit/, 'and Kit Check has the way in to change it');
-  assert.match(kit, /rigSummary\(/, 'showing the state of the rig rather than the rig');
+  // Since 1 December kit check shows the cameras that are SENDING, each
+  // as a picture, and one Add camera button (tests/kit-steps.test.mjs).
+  // The saved rig still goes into the record of the check.
+  const steps = readFileSync(resolve(ROOT, 'native/src/kit/Steps.js'), 'utf8');
+  assert.match(steps, /kit-add-camera/, 'and Kit Check has the way in to add to it');
+  assert.match(kit, /router\.push\('\/settings\/pair'\)/);
+  assert.match(kit, /rigSummary\(/, 'recording the state of the rig rather than the rig');
   // Neither screen may keep its own idea of what the roles are.
   assert.ok(!/ROLE_LABEL = \{/.test(settings), 'no second table of role names in Settings');
   const pair = readFileSync(resolve(ROOT, 'native/app/settings/pair.js'), 'utf8');

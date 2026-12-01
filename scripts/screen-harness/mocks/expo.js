@@ -1,0 +1,35 @@
+import React from 'react';
+import { View, Text } from 'react-native';
+const P = () => (globalThis.__phone || {});
+// expo-router
+export const router = { push: (p) => (P().calls || []).push(['push', p]), back: () => (P().calls || []).push(['back']), replace: (p) => (P().calls || []).push(['replace', p]) };
+const PARAMS = {};
+export const useLocalSearchParams = () => PARAMS;
+export const useIsFocused = () => true;
+// expo-camera
+export const CameraView = ({ style, facing }) => <View style={[style, { backgroundColor: '#55606b', alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: '#fff' }}>FALLBACK VIEWFINDER ({facing})</Text></View>;
+const PERM_OK = { granted: true, canAskAgain: false }; const PERM_NO = { granted: false, canAskAgain: false }; const ask = async () => {};
+export const useCameraPermissions = () => [P().noCamera ? PERM_NO : PERM_OK, ask];
+// expo-blur / gradient
+export const BlurView = ({ style, children, ...rest }) => <View style={[style, { backdropFilter: 'blur(6px)' }]} pointerEvents={rest.pointerEvents}>{children}</View>;
+export const LinearGradient = ({ style, children, colors }) => <View style={[style, { backgroundImage: `linear-gradient(135deg, ${(colors || []).join(',')})` }]} pointerEvents="none">{children}</View>;
+// expo-battery
+export const BatteryState = { UNKNOWN: 0, UNPLUGGED: 1, CHARGING: 2, FULL: 3 };
+export const getBatteryStateAsync = async () => (P().charging ? 2 : 1);
+export const getBatteryLevelAsync = async () => 0.64;
+export const addBatteryStateListener = () => ({ remove() {} });
+// expo-device
+export const isDevice = true;
+export const DeviceType = { PHONE: 1, TABLET: 2 };
+export const deviceType = 1;
+// expo-crypto
+export const randomUUID = () => `id-${Math.random().toString(36).slice(2)}`;
+// safe area
+export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });
+// livekit
+export const VideoTrack = ({ style, trackRef, mirror, zOrder }) => (
+  <View style={[style, { backgroundColor: zOrder ? '#7a5c2e' : '#2a4258', alignItems: 'center', justifyContent: 'center', backgroundImage: zOrder ? undefined : 'repeating-linear-gradient(45deg, #2a4258 0 40px, #35536e 40px 80px)' }]}>
+    <Text style={{ color: '#fff', fontSize: zOrder ? 10 : 16, textAlign: 'center' }}>{`VIDEO ${trackRef?.participant?.identity}${mirror ? ' (mirrored)' : ''}`}</Text>
+  </View>
+);
+export default { getItem: async (k) => globalThis.localStorage.getItem(k), setItem: async (k, v) => { if (P().storageFails) throw new Error('full'); globalThis.localStorage.setItem(k, v); }, removeItem: async (k) => globalThis.localStorage.removeItem(k) };
