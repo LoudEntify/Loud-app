@@ -95,7 +95,10 @@ test('the phone keeps the measurement, on the phone, and every screen reads the 
 
   const hook = code('native/src/backingTrack.js');
   assert.match(hook, /const delayMs = usableDelayMs\(useHeadphoneDelay\(\)\)/);
-  assert.match(hook, /\[transport, fileRate, captureRate, delayMs\]/, 'a new measurement reaches a track that is already playing');
+  // The track's one owner listens to the delay store, so a new
+  // measurement reaches a track that is already playing. (That it does
+  // is run in tests/track-controller.test.mjs.)
+  assert.match(hook, /delay: \{ ms: headphoneDelayMs, subscribe: subscribeHeadphoneDelay, load: loadHeadphoneDelay \}/);
 });
 
 test('the clicks and the track leave by the same route and are timed by the same follower', () => {

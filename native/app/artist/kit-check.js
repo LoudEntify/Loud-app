@@ -43,7 +43,7 @@ import { useRehearsalRoom, REHEARSAL_READY, REHEARSAL_JOINING } from '../../src/
 import { camerasInRoom } from '../../src/ui';
 import { OPENING_CUTS } from '@loud/lib/direction.js';
 import { micWatchStep, newMicWatch } from '@loud/lib/audio/meter.js';
-import { useAudioMeter } from '../../src/audioMeter';
+import { useAudioMeter, IS_EMULATOR, EMULATOR_MIC_HINT, meterIsDigitallySilent } from '../../src/audioMeter';
 import { useHeadphoneDelay } from '../../src/headphoneDelay';
 import { HearYourself } from '../../src/HearYourself';
 import { CuedTrackBar } from '../../src/CuedTrackBar';
@@ -687,6 +687,11 @@ function MicRow({ row, check, enabled, onVerdict, ensureChain }) {
           is the sound that was tuned there, and the cued track beside it
           so the two can be heard together before going live. */}
       <View style={{ marginLeft: 24 + space.m, marginTop: 10, gap: 12 }}>
+        {/* On an emulator, total silence has one usual cause and it is
+            not the artist. Said here so nobody has to be asked. */}
+        {IS_EMULATOR && meterIsDigitallySilent(meter) ? (
+          <Text style={[textOnDark.supporting, { fontSize: 14 }]} testID="kit-mic-emulator">{EMULATOR_MIC_HINT}</Text>
+        ) : null}
         <OldAppNotice dark />
         <HearYourself dark meter={meter} ensureChain={ensureChain} />
         <CuedTrackBar dark />

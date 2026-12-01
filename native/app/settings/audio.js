@@ -56,7 +56,7 @@ import {
   CONTROLS, PRESET, normaliseChain, clampControl, isPreset, controlFor,
 } from '@loud/lib/audio/chain.js';
 import { applyVocalChain } from '../../src/vocalChain';
-import { useAudioMeter } from '../../src/audioMeter';
+import { AudioMeterProvider, useMeter, IS_EMULATOR, EMULATOR_MIC_HINT, meterIsDigitallySilent } from '../../src/audioMeter';
 import { runSyncCalibration, cancelSyncCalibration } from '../../src/syncCalibration';
 import { useHeadphoneDelay, saveHeadphoneDelay, clearHeadphoneDelay } from '../../src/headphoneDelay';
 import { describeStoredDelay } from '@loud/lib/audio/sync.js';
@@ -97,7 +97,6 @@ export default function AudioSettings() {
   // mounted" kept the microphone open, and now the monitor playing,
   // behind whatever was opened next.
   const focused = useIsFocused();
-  const meter = useAudioMeter(settings !== null && focused);
   // The headphone delay check. `rep` counts the clicks as they play,
   // which is the only thing that tells an artist it is listening.
   const [sync, setSync] = useState({ phase: 'idle', rep: 0, of: 0, described: null, error: null });
@@ -194,6 +193,10 @@ export default function AudioSettings() {
 
   return (
     <Screen>
+      {/* The meter lives in this provider and the screen is passed
+          through it, so a meter tick redraws the bar and not the screen
+          (src/audioMeter.js AudioMeterProvider). */}
+      <AudioMeterProvider enabled={focused}>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Audio" onBack={() => router.push('/settings')} />
 
@@ -236,7 +239,7 @@ export default function AudioSettings() {
                 hear it was a viewer. With this on, each control below
                 is audible as it moves, because the monitor runs the
                 same chain a show does (LoudMonitor.kt). */}
-            <HearYourself meter={meter} />
+            <HearYourselfHere />
             <Text style={text.supporting}>
               {isPreset(settings) ? 'Using the tested preset.' : 'Tuned by you.'}
             </Text>
@@ -298,65 +301,8 @@ export default function AudioSettings() {
           <Card style={{ gap: space.s }}>
             <Text style={text.sectionHeading}>Microphone</Text>
 
-            {/* The signal indicator. Measured on the raw input inside
-                the chain, so it is the microphone's own level and not
-                anything the settings above have done to it. */}
-            <View style={{ gap: 6 }} testID="audio-meter">
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-                <Text style={[text.rowTitle, { flex: 1 }]}>Input level</Text>
-                <Text
-                  style={[text.supporting, { fontSize: 15 }]}
-                  accessibilityLiveRegion="polite"
-                  accessibilityLabel={meter.level.line}
-                >
-                  {meter.level.line}
-                </Text>
-              </View>
-              <LevelMeter level={meter.level} testID="audio-meter-bar" />
-              {meter.level.action ? (
-                <Text style={[text.supporting, { fontSize: 15 }]}>{meter.level.action}.</Text>
-              ) : null}
-              {/* This used to say the meter reads the microphone "once a
-                  show or a kit check has started the camera" — true of
-                  the build and useless to an artist standing here with
-                  no show running, which is everyone who opens this
-                  screen. The microphone is now opened for this screen
-                  (native/.../LoudInputMeter.kt). So the only thing left
-                  to say is when it could not be, and what to do. */}
-              {meter.blocked ? (
-                <Text style={[text.supporting, { fontSize: 15 }]} testID="audio-meter-blocked">
-                  {meter.blocked.action ? `${meter.blocked.line} ${meter.blocked.action}.` : meter.blocked.line}
-                </Text>
-              ) : null}
-              {/* The one thing standing between the artist and a moving
-                  bar, so it is a button and not a sentence about one. */}
-              {meter.blocked?.kind === 'permission' ? (
-                <Button onPress={meter.askForMicrophone} testID="audio-meter-allow">
-                  {meter.blocked.button}
-                </Button>
-              ) : null}
-            </View>
-
-            {/* What the compressor is actually doing, which is the only
-                honest way to show that it works: a threshold and a ratio
-                tell an artist nothing about their own voice. */}
-            {settings.effectsOn ? (
-              <View style={{ gap: 6 }} testID="audio-reduction">
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-                  <Text style={[text.rowTitle, { flex: 1 }]}>Compression</Text>
-                  <Text style={[text.supporting, { fontSize: 15 }]}>
-                    {/* The compressor only runs in the broadcast path,
-                        so outside a show there is nothing to report and
-                        a bar at zero would read as a measurement that
-                        found nothing. */}
-                    {meter.source === 'broadcast' ? meter.reduction.line : 'Shows here while you are live.'}
-                  </Text>
-                </View>
-                <View style={{ height: 6, borderRadius: radius.pill, backgroundColor: 'rgba(1,22,39,0.12)', overflow: 'hidden' }}>
-                  <View style={{ width: `${(meter.source === 'broadcast' ? meter.reduction.fraction : 0) * 100}%`, height: '100%', backgroundColor: color.orange }} />
-                </View>
-              </View>
-            ) : null}
+            <MicrophoneLevel />
+            {settings.effectsOn ? <CompressionRow /> : null}
 
             <NotStored>
               The camera module does not report this phone&apos;s audio inputs, so
@@ -449,7 +395,87 @@ export default function AudioSettings() {
           <SoundReadout delay={storedDelay} />
         </View>
       </ScrollView>
+      </AudioMeterProvider>
     </Screen>
+  );
+}
+
+/** The Hear yourself switch, fed from this screen's meter. Small, because it redraws with the meter. */
+function HearYourselfHere() {
+  return <HearYourself meter={useMeter()} />;
+}
+
+/**
+ * The signal indicator. Measured on the raw input, so it is the
+ * microphone's own level and not anything the settings have done to it.
+ *
+ * Its own component because it is what changes ten times a second.
+ */
+function MicrophoneLevel() {
+  const meter = useMeter();
+  return (
+    <View style={{ gap: 6 }} testID="audio-meter">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+        <Text style={[text.rowTitle, { flex: 1 }]}>Input level</Text>
+        <Text
+          style={[text.supporting, { fontSize: 15 }]}
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={meter.level.line}
+        >
+          {meter.level.line}
+        </Text>
+      </View>
+      <LevelMeter level={meter.level} testID="audio-meter-bar" />
+      {meter.level.action ? (
+        <Text style={[text.supporting, { fontSize: 15 }]}>{meter.level.action}.</Text>
+      ) : null}
+      {/* On an emulator, total silence has one usual cause and it is not
+          the artist. Said here so nobody has to be asked. */}
+      {IS_EMULATOR && meterIsDigitallySilent(meter) ? (
+        <Text style={[text.supporting, { fontSize: 15 }]} testID="audio-meter-emulator">{EMULATOR_MIC_HINT}</Text>
+      ) : null}
+      {/* The microphone is opened for this screen
+          (native/.../LoudInputMeter.kt). So the only thing left to say
+          is when it could not be, and what to do. */}
+      {meter.blocked ? (
+        <Text style={[text.supporting, { fontSize: 15 }]} testID="audio-meter-blocked">
+          {meter.blocked.action ? `${meter.blocked.line} ${meter.blocked.action}.` : meter.blocked.line}
+        </Text>
+      ) : null}
+      {/* The one thing standing between the artist and a moving bar, so
+          it is a button and not a sentence about one. */}
+      {meter.blocked?.kind === 'permission' ? (
+        <Button onPress={meter.askForMicrophone} testID="audio-meter-allow">
+          {meter.blocked.button}
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * What the compressor is actually doing, which is the only honest way
+ * to show that it works: a threshold and a ratio tell an artist nothing
+ * about their own voice.
+ */
+function CompressionRow() {
+  const meter = useMeter();
+  const live = meter.source === 'broadcast';
+  return (
+    <View style={{ gap: 6 }} testID="audio-reduction">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+        <Text style={[text.rowTitle, { flex: 1 }]}>Compression</Text>
+        <Text style={[text.supporting, { fontSize: 15 }]}>
+          {/* The compressor only runs in the broadcast path, so outside
+              a show there is nothing to report and a bar at zero would
+              read as a measurement that found nothing. */}
+          {live ? meter.reduction.line : 'Shows here while you are live.'}
+        </Text>
+      </View>
+      <View style={{ height: 6, borderRadius: radius.pill, backgroundColor: 'rgba(1,22,39,0.12)', overflow: 'hidden' }}>
+        <View style={{ width: `${(live ? meter.reduction.fraction : 0) * 100}%`, height: '100%', backgroundColor: color.orange }} />
+      </View>
+    </View>
   );
 }
 

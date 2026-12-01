@@ -37,7 +37,7 @@ import { supabase, useSession, AUTH_CONFIGURED } from '../../src/session';
 import { MAX_TOTAL_BYTES, megabytes } from '@loud/lib/mediaQuota.js';
 import { fetchTrack } from '../../src/trackLoader';
 import { useBackingTrack } from '../../src/backingTrack';
-import { describeTransport } from '@loud/lib/audio/tracks.js';
+import { TrackReadout } from '../../src/TrackReadout';
 import { OldAppNotice } from '../../src/OldAppNotice';
 
 const TABS = [
@@ -422,17 +422,12 @@ export default function StudioLibrary() {
  */
 function CuedTrack({ backing, title, onUnload }) {
   const t = backing.transport;
-  const at = t.durationS > 0 ? Math.min(100, (t.positionS / t.durationS) * 100) : 0;
   return (
     <Card style={{ gap: space.sm }} testID="cued-track">
       <Text style={text.sectionHeading}>Cued for your show</Text>
       <Text style={text.rowTitle} numberOfLines={1}>{title}</Text>
-      <Text style={text.supporting} testID="cued-transport" accessibilityLiveRegion="polite">
-        {describeTransport(t)}
-      </Text>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: 'rgba(1,22,39,0.12)', overflow: 'hidden' }}>
-        <View style={{ width: `${at}%`, height: '100%', borderRadius: 4, backgroundColor: color.teal }} />
-      </View>
+      {/* The moving part, and the only part that redraws as it moves. */}
+      <TrackReadout testID="cued-transport" />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button kind="main" style={{ flex: 1 }} onPress={backing.togglePlay} testID="cued-play">
           {t.state === 'playing' ? 'Pause' : t.state === 'ended' ? 'Play again' : 'Play'}

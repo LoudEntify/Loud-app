@@ -26,8 +26,9 @@ import { api } from '../../../src/api';
 import { useSession } from '../../../src/session';
 import { useOwnCamera, OWN_CAMERA_LIVE } from '../../../src/ownCamera';
 import { LOOK_CHOICES } from '@loud/lib/direction.js';
-import { describeTransport, canDropCue, formatClock } from '@loud/lib/audio/tracks.js';
+import { describeTransport } from '@loud/lib/audio/tracks.js';
 import { useBackingTrack } from '../../../src/backingTrack';
+import { TrackReadout } from '../../../src/TrackReadout';
 import { showOrientation } from '@loud/lib/orientation.js';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, DEFAULT_CUT } from '@loud/lib/liveCuts.js';
 
@@ -478,11 +479,16 @@ export default function Console() {
         <Sheet dark label="Backing track" onDismiss={() => setSheet(null)}>
           <Text style={textOnDark.sectionHeading}>Backing track</Text>
 
-          {/* The transport line is the shared one, so the phone and the
-              website describe the same four states identically. */}
-          <Text style={textOnDark.rowTitle} testID="track-transport">
-            {describeTransport(backing.transport)}
-          </Text>
+          {/* The transport line, the bar and the clock are the shared
+              readout: the same four states in the same words as the
+              website, and the only part of this screen that redraws as
+              the playhead moves (src/TrackReadout.js). The console is
+              the screen an artist is live on, so it must not redraw
+              itself four times a second for the length of a song. */}
+          <TrackReadout dark cueHint titleStyle={textOnDark.rowTitle} testID="track-transport" />
+          {backing.transport.state === 'empty' ? (
+            <Text style={textOnDark.rowTitle} testID="track-transport-line">{describeTransport(backing.transport)}</Text>
+          ) : null}
 
           {backing.error ? (
             <Text style={textOnDark.supporting} testID="track-error">{backing.error}</Text>
@@ -516,22 +522,6 @@ export default function Console() {
                 </Button>
               </View>
 
-              {/* Where the playhead is, as a bar. Read back from the
-                  native mixer, which owns it because it is the thing
-                  consuming the samples. */}
-              <View style={{ height: 6, borderRadius: 999, backgroundColor: 'rgba(253,255,252,0.18)', overflow: 'hidden' }}>
-                <View
-                  style={{
-                    width: `${backing.transport.durationS > 0 ? Math.min(100, (backing.transport.positionS / backing.transport.durationS) * 100) : 0}%`,
-                    height: '100%',
-                    backgroundColor: color.teal,
-                  }}
-                />
-              </View>
-              <Text style={textOnDark.supporting} testID="track-clock">
-                {formatClock(backing.transport.positionS)} of {formatClock(backing.transport.durationS)}
-                {canDropCue(backing.transport) ? ' · a cue dropped now lands here' : ''}
-              </Text>
             </>
           )}
 
