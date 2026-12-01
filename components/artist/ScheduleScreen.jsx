@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from '../../lib/useSession';
 import { getSupabase } from '../../lib/supabaseClient';
 import { api } from '../../lib/viewerApi';
-import { validateBooking, earliestStart, LENGTH_OPTIONS } from '../../lib/schedule';
+import { validateBooking, earliestStart, LENGTH_OPTIONS, bookingLeadMs, leadLine, MIN_LEAD_MS } from '../../lib/schedule';
 import { ORIENTATION_CHOICES, DEFAULT_ORIENTATION } from '../../lib/orientation';
 import { GENRES } from '../../lib/genres';
 import { explainYouTubeError } from '../../lib/youtube/api';
@@ -26,6 +26,16 @@ export default function ScheduleScreen() {
   const first = earliestStart();
   const [form, setForm] = useState({ mode: 'solo', orientation: DEFAULT_ORIENTATION, date: localDate(first), time: localTime(first), minutes: 45, title: '', genre: '', inviteeUsername: '', description: '', placeId: '' });
   const [places, setPlaces] = useState(null);
+  // 30 minutes ahead, or straight away on the staging site (lib/schedule.js).
+  // Worked out once the page is in the browser, where its own address is known.
+  const [leadMs, setLeadMs] = useState(MIN_LEAD_MS);
+  useEffect(() => {
+    const lead = bookingLeadMs({ host: window.location.hostname });
+    if (lead === MIN_LEAD_MS) return;
+    setLeadMs(lead);
+    const now = earliestStart(Date.now(), lead);
+    setForm((f) => ({ ...f, date: localDate(now), time: localTime(now) }));
+  }, []);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -35,7 +45,7 @@ export default function ScheduleScreen() {
   const startAt = form.date && form.time ? new Date(`${form.date}T${form.time}:00`).toISOString() : '';
   async function book(e) {
     e.preventDefault();
-    const v = validateBooking({ ...form, startAt });
+    const v = validateBooking({ ...form, startAt }, { leadMs });
     if (!v.ok) { setErrors(v.errors); return; }
     setErrors({}); setBusy(true);
     const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, startAt } });
@@ -83,7 +93,7 @@ export default function ScheduleScreen() {
       </section>
       <section className="v-col" style={{ gap: 8 }}><h2 className="v-h2" style={{ fontSize: 18 }}>When</h2>
         <div className="v-row" style={{ gap: 10 }}><label className="v-field" style={{ flex: 1 }}>Date<input type="date" value={form.date} onChange={set('date')} min={localDate(Date.now())} /></label><label className="v-field" style={{ flex: 1 }}>Start time<input type="time" value={form.time} onChange={set('time')} /></label></div>
-        <span className="v-row v-muted" style={{ fontSize: 14, gap: 6 }}><Clock size={16} />The earliest start is 30 minutes from now.</span>
+        <span className="v-row v-muted" style={{ fontSize: 14, gap: 6 }}><Clock size={16} />{leadLine(leadMs)}</span>
         {errors.startAt && <span className="v-err" style={{ color: 'var(--red)' }}>{errors.startAt}</span>}
       </section>
       <section className="v-col" style={{ gap: 8 }}><h2 className="v-h2" style={{ fontSize: 18 }}>Length</h2><div className="v-row" style={{ gap: 8, flexWrap: 'wrap' }}>{LENGTH_OPTIONS.map((m) => <button type="button" key={m} className="v-chip v-chip-light" aria-pressed={Number(form.minutes) === m} onClick={() => setForm((f) => ({ ...f, minutes: m }))}>{m >= 60 ? `${m / 60} ${m === 60 ? 'hour' : 'hr'}${m % 60 ? ` ${m % 60}` : ''}` : `${m} min`}</button>)}</div>{errors.minutes && <span className="v-err" style={{ color: 'var(--red)' }}>{errors.minutes}</span>}</section>
