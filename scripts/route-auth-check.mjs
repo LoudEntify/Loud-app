@@ -110,7 +110,9 @@ const ALLOWLIST = {
       'Public show page data: what any guest can see on the show screen (show, artist public ' +
       'profile, viewer count, the open prompt). Rate-limited. A bearer token, if present, only ' +
       'ADDS the caller\'s own vote/follow/reminder flags; it never widens what is returned about ' +
-      'anyone else. Server-side shaping (lib/showPayload.js) is the control, not the screen.',
+      'anyone else. Server-side shaping (lib/showPayload.js) is the control, not the screen. ' +
+      'Since 1 Dec 2026 the token-less answer is CDN-cacheable for 2 s (lib/cachePolicy.js) and the ' +
+      'screens poll it without a token; own flags come from viewer/show/[id]/me (requireSession).',
   },
   'viewer/feed/route.js': {
     status: 'settled',

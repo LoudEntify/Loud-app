@@ -32,6 +32,7 @@ Reader codes: **K** Korey, **U** Ugo, **A** the build agent.
 | `docs/HANDOVER_UGO.md` | This handover pack: environments, philosophy, pilot, staging build, the to-do table, first week, commands, glossary, unverified items. | K U | Current (3 October) |
 | `docs/STATUS.md` | End-of-run status for the 2 October overnight build: test results, a per-PRD-row table, risks, the morning checklist. | K U | Current for the per-row table; stale on the staging database (it was migrated later that day) and the unit test count (66, not 42). |
 | `docs/NEEDS_KOREY.md` | Every blocker that needs a human, with click-by-click steps, and the "Reviews needed before promotion" list that `promote.yml` checks. | K U | Current, except the top section on the staging password, which is resolved, and the line saying the PRD spreadsheet is missing. |
+| `docs/SCALE.md` | What holds at 100,000 viewers and what does not, with the arithmetic, read from the code on 1 December 2026. The ordered list of what is left, starting with a load test. | K U | Current |
 | `docs/DECISIONS.md` | One line per decision for the rebuild, from 1 October 2026 onward: date, decision, reason, rejected option. | K U A | Current |
 | `docs/PHASE_2_HANDOFF.md` | What the viewer web build does, how to try it, what is stubbed, test results, code map. | K U | Current |
 | `docs/PHASE_3_HANDOFF.md` | The same for the artist experience and live pipeline, including what runs on test doubles. | K U | Current |
