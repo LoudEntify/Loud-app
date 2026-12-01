@@ -47,6 +47,7 @@ import { useAudioMeter } from '../../src/audioMeter';
 import { useHeadphoneDelay } from '../../src/headphoneDelay';
 import { HearYourself } from '../../src/HearYourself';
 import { CuedTrackBar } from '../../src/CuedTrackBar';
+import { OldAppNotice } from '../../src/OldAppNotice';
 import { applyVocalChain } from '../../src/vocalChain';
 import { usableDelayMs } from '@loud/lib/audio/sync.js';
 
@@ -686,6 +687,7 @@ function MicRow({ row, check, enabled, onVerdict, ensureChain }) {
           is the sound that was tuned there, and the cued track beside it
           so the two can be heard together before going live. */}
       <View style={{ marginLeft: 24 + space.m, marginTop: 10, gap: 12 }}>
+        <OldAppNotice dark />
         <HearYourself dark meter={meter} ensureChain={ensureChain} />
         <CuedTrackBar dark />
       </View>

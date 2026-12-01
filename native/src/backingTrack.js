@@ -129,6 +129,7 @@ export function useBackingTrack({ captureRate = DEFAULT_RATE } = {}) {
     if (!ident.ok) return refuse(describeIdentity(ident));
 
     const r = await LoudCamera.loadBackingTrack(path, MAX_TRACK_SECONDS);
+    if (r?.outdated) return refuse(r.error);
     if (!r?.ok) {
       const said = typeof r?.error === 'string' && r.error.trim() ? r.error.trim() : null;
       return refuse(said ? `We could not read that track: ${said}.` : 'We could not read that track.');

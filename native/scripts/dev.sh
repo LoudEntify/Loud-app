@@ -70,7 +70,11 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD)"
         if ! git diff --quiet "$before" "$after" -- package-lock.json ../package-lock.json; then
           echo "▶ dependencies changed: stop this (Ctrl+C) and run 'npm run dev' again"
         fi
-        if ! git diff --quiet "$before" "$after" -- modules app.json; then
+        # Only the phone-side code: the Kotlin and Swift under each
+        # module, and the app's own config. modules/ also holds the
+        # JavaScript wrapper, which reloads like any other screen code;
+        # counting it sent Korey to download an app he did not need.
+        if ! git diff --quiet "$before" "$after" -- 'modules/*/android' 'modules/*/ios' 'modules/*/expo-module.config.json' app.json; then
           echo "▶ NATIVE code changed: this needs a new development build before it shows up"
         fi
       fi
