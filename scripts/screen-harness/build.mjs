@@ -51,4 +51,9 @@ await build({
   } }],
 });
 fs.copyFileSync(path.join(H, 'index.html'), path.join(H, 'out/index.html'));
+// The app's own font, from the app's own packages, so text is the width it will be on the phone.
+for (const f of ['400Regular/PTSansNarrow_400Regular.ttf', '700Bold/PTSansNarrow_700Bold.ttf']) {
+  const from = path.join(REPO, 'native/node_modules/@expo-google-fonts/pt-sans-narrow', f);
+  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(H, 'out', path.basename(f)));
+}
 console.log('built');
