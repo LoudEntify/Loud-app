@@ -116,6 +116,10 @@ export default function PlayerFrame({ show, rect, apiRef, onState, onError, auto
     const tick = () => {
       const src = sourceRef.current;
       if (!src) return;
+      // A source that reconnects by itself (the show in its own room,
+      // lib/player/liveRoom.js) is left alone: two things mending one
+      // connection mend neither.
+      if (src.keepsItself) return;
       const sample = {
         state,
         positionMs: src.positionMs?.() ?? null,

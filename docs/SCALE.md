@@ -51,6 +51,8 @@ Each of these is a real limit below 100,000 viewers. None is fixed yet. They are
 6. **Chat as push, not poll.** With the cache, polling is affordable. A push channel would still be quicker to appear and cheaper. Worth doing after 1 to 5, not before.
 7. **Database connections.** Server functions each open their own connection through the Supabase client. Confirm the project uses the pooled endpoint and size it from the load test, not from a guess.
 
+8. **Viewers in the room (since 1 December).** With YouTube off, every viewer is a subscriber in the show's LiveKit room (`docs/DECISIONS.md`, 1 Dec). That is the quickest way to watch and it is right for hundreds. It is not the route to 100,000: the LiveKit plan sets the largest room and bills each viewer by the minute. The route for large audiences is HLS from the egress through a CDN, which is what the reserved `loudentify-llhls` delivery kind is for. It needs a storage bucket and puts viewers six to ten seconds behind. Build it before the first show expected to pass a thousand viewers.
+
 ## On the phone
 
 1. **Fixed 1 December:** a playing backing track no longer makes every open screen redraw four times a second (`native/src/trackController.js`), and the microphone meter no longer redraws the whole audio settings screen ten times a second.

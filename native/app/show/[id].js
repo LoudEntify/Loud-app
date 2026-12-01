@@ -27,6 +27,7 @@ import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
 import { GATED_ACTIONS } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
+import { useViewMeter } from '../../src/viewMeter';
 import { SUPPORT_AMOUNTS, SUPPORT_MESSAGE_MAX } from '@loud/lib/support.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
 import { ChatBox, EmojiText } from '../../src/chat/ChatBox';
@@ -47,6 +48,8 @@ export default function Show() {
   const [toast, setToast] = useState(null);
   const [bigger, setBigger] = useState(false);
   const playerRef = useRef(null);
+  // What the player last said, so the server can be told who is watching.
+  const [playerState, setPlayerState] = useState(null);
   const lastComment = useRef(0);
   const phase = useLoadingPhase(p === null && !failure);
 
@@ -96,6 +99,9 @@ export default function Show() {
     const t = setInterval(poll, POLL_CHAT_MS);
     return () => clearInterval(t);
   }, [id]);
+
+  const onAir = p?.show?.derived_state === 'live';
+  useViewMeter({ showId: id, userId: session?.user?.id || null, playerState: onAir ? playerState : null, playerRef });
 
   /** Anything a guest cannot do sends them to sign up with the reason. */
   const gate = (action, fn) => (GATED_ACTIONS.includes(action) && !session ? router.push(`/signup?trigger=${action}`) : fn());
@@ -182,9 +188,9 @@ export default function Show() {
 
         {/* The player, with the actions beside it. Nothing over the frame. */}
         <View style={{ flexDirection: 'row', paddingHorizontal: space.m, marginTop: space.sm, gap: 6 }}>
-          <View accessibilityLabel="YouTube player area" style={{ width: frameW, height: frameH, borderWidth: 1, borderColor: 'rgba(253,255,252,0.28)', backgroundColor: color.inkDeep }}>
+          <View accessibilityLabel="The show" style={{ width: frameW, height: frameH, borderWidth: 1, borderColor: 'rgba(253,255,252,0.28)', backgroundColor: color.inkDeep }}>
             {live ? (
-              <Player ref={playerRef} show={show} width={frameW} height={frameH} />
+              <Player ref={playerRef} show={show} width={frameW} height={frameH} onState={setPlayerState} />
             ) : (
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.l }}>
                 <Text style={{ fontFamily: face.regular, fontSize: 16, color: 'rgba(253,255,252,0.7)', textAlign: 'center' }}>

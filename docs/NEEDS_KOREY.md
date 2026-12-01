@@ -429,6 +429,31 @@ This build needs installing again: something changed underneath the screens (the
 - [ ] **Prompt** sends a question, and **Vote** sends a question with answers. A viewer sees them.
 - [ ] **Book a show, then open your profile.** The show is there.
 
+## Watching on Loudentify (1 Dec)
+
+YouTube is switched off for viewers and kept. Viewers watch inside the app or on the website, in the show's own room.
+
+To check, with two phones (or one phone and the website on a laptop):
+
+- [ ] **Book a show.** The Booked screen says "Viewers will watch it live on Loudentify".
+- [ ] **Go live, then open the show as a viewer on the other device.** You see the artist's picture and hear them, well under a second behind. The watching number counts the viewer after about half a minute.
+- [ ] **Cut to another camera on the console.** The viewer's picture follows.
+- [ ] **On the viewer's phone, turn Wi-Fi off for ten seconds, then on.** It says Reconnecting and comes back by itself. Nothing to press.
+- [ ] **On the artist's phone, do the same.** The console says "Reconnecting you to the show" and the viewer's picture returns when the artist does.
+- [ ] **A show longer than an hour.** It used to drop for a few seconds about once an hour. It should not now. *This is the one I could only reason about.*
+
+What is different from YouTube, so it does not surprise you:
+
+- Viewers see the artist's cameras directly, as the artist cuts them. The Loudentify logo and the colour look are added in the compositor, so they are on the recording and not yet on what viewers see live.
+- Each viewer is a person in the LiveKit room. That is fine for tests and for audiences in the hundreds. LiveKit charges by the minute for each of them, and the plan sets the largest room. Before a show expected in the thousands, tell me and I will build the other route (HLS from the egress), which needs a storage bucket from you.
+
+Things only you can do:
+
+- [ ] **Recordings while YouTube is off.** A show is recorded only if storage is set up. In Vercel, Project, Settings, Environment Variables, for Preview and Production: `LIVEKIT_S3_ACCESS_KEY`, `LIVEKIT_S3_SECRET`, `LIVEKIT_S3_ENDPOINT`, `LIVEKIT_S3_REGION`, `LIVEKIT_S3_BUCKET`. Without them the console says "it is not being recorded" when you go live, and that is true.
+- [ ] **To put YouTube back for viewers:** add `LOUD_VIEWER_DELIVERY` with the value `youtube` in the same place and redeploy. Remove it to switch YouTube off again. Nothing else changes.
+
+Reviews needed before promotion: `app/api/artist/shows/route.js`, `app/api/artist/shows/[id]/tick/route.js`, `lib/pipeline/lifecycle.js`, `lib/pipeline/livekitEgress.js`, `lib/pipeline/store.js`, `lib/showPayload.js` and migration `20261201180000_shows_delivery_loudentify_live.sql`.
+
 ## Phase 5 (website) — things only you can do
 
 The website lives in the same app, on the session branch. On the Vercel preview for the branch you can click through all of it now. Nothing below blocks review; each one is a value only you have.

@@ -14,6 +14,7 @@ import { composeLayout } from '../../../../../../lib/pipeline/compositor';
 import { CUT_ROLES } from '../../../../../../lib/liveCuts';
 import { lookPlan } from '../../../../../../lib/pipeline/lut';
 import { viewerCount, openPrompt } from '../../../../../../lib/showPayload';
+import { pushRoomState } from '../../../../../../lib/roomNote';
 
 export async function POST(request, { params }) {
   const cid = correlationFrom(request);
@@ -42,7 +43,12 @@ export async function POST(request, { params }) {
     try { look = lookPlan({ ...(show.look || body.look || {}), colourMatch: body.look?.colourMatch || body.colourMatch || {} }); } catch { look = null; }
     const transition = body.transition && typeof body.transition === 'object' && typeof body.transition.type === 'string' ? body.transition : null;
     try { if (egress.state === 'running') egress.pushFrame({ tMs: Date.now() - Date.parse(show.actual_started_at), layout, look, transition }); } catch { /* the show must never stop because the fake egress could not write */ }
+    // Tell the room which camera is on air, for viewers watching there
+    // (lib/roomNote.js). Not waited on past the heartbeat's own work and
+    // never a reason to fail it.
+    const noted = pushRoomState(show.room_name, { cut, versusView: show.versus_view });
     delivery = await deliveryTick(supabaseLifecycleStore(admin), egress, { showId: show.id, correlationId: cid });
+    await noted;
   }
   const [viewers, prompt, { data: pending }, { data: fresh }, { data: delays }] = await Promise.all([
     viewerCount(admin, show.id), openPrompt(admin, show),

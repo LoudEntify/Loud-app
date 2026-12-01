@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { rateLimit, clientKey } from '../../../../lib/rateLimit';
 import { correlationFrom, withCorrelation } from '../../../../lib/correlation';
-import { SHOW_COLUMNS, PUBLIC_PROFILE_COLUMNS, derivedState } from '../../../../lib/showPayload';
+import { SHOW_COLUMNS, PUBLIC_PROFILE_COLUMNS, derivedState, forViewer } from '../../../../lib/showPayload';
 import { GENRES } from '../../../../lib/genres';
 
 export function levenshtein(a, b) {
@@ -47,7 +47,7 @@ export async function GET(request) {
   const ids = [...new Set([...(shows || []), ...(liveShows || [])].flatMap((s) => [s.artist_id, s.artist_b_id]).filter(Boolean))];
   const { data: profiles } = ids.length ? await admin.from('public_profiles').select(PUBLIC_PROFILE_COLUMNS).in('id', ids) : { data: [] };
   const byId = new Map((profiles || []).map((p) => [p.id, p]));
-  const shape = (s) => ({ ...s, derived_state: derivedState(s), artist: byId.get(s.artist_id) || null, artist_b: byId.get(s.artist_b_id) || null });
+  const shape = (s) => ({ ...forViewer(s), derived_state: derivedState(s), artist: byId.get(s.artist_id) || null, artist_b: byId.get(s.artist_b_id) || null });
   const results = { artists: artists || [], shows: (shows || []).map(shape), genres, liveNow: (liveShows || []).map(shape) };
   const nothing = q && !results.artists.length && !results.shows.length && !results.genres.length;
   const suggestions = nothing ? { spellings: nearSpellings(q, [...genreList, ...(await artistNames(admin))]), nearestGenre: nearest(q, genreList) } : null;
