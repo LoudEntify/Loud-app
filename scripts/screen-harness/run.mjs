@@ -366,6 +366,36 @@ for (const [w, h, tag] of [[390, 844, ''], [360, 640, '-small']]) {
   await context.close();
 }
 
+// ── J: 60 fps on a phone that can hold it ─────────────────────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const { page, context } = await open({ width: w, height: h, phone: { fps60: 'floats' } });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  const tag = `fps ${w}`;
+  expect(await t(page, 'kit-fps-30').count() === 1 && await t(page, 'kit-fps-60').count() === 1, `${tag}: a camera that can hold 60 offers the choice`);
+  expect(await t(page, 'kit-fps-30').getAttribute('aria-checked') === 'true' || await t(page, 'kit-fps-30').getAttribute('aria-selected') === 'true' || (await t(page, 'kit-fps-note').count()) === 0, `${tag}: 30 is the starting choice`);
+  await tapCheck(page, `${tag} choice`);
+  await t(page, 'kit-fps-60').click(); await page.waitForTimeout(700);
+  const last = (await calls(page, 'CameraSession')).at(-1)?.[1];
+  expect(last?.fps === 60, `${tag}: choosing 60 reopens the camera at 60, got ${JSON.stringify(last)}`);
+  expect((await t(page, 'kit-fps-note').innerText()).includes('may dip in low light'), `${tag}: it says what 60 costs, and that this camera may dip`);
+  await shot(page, `J1-fps60-${w}`); await tapCheck(page, `${tag} on`);
+  // The front camera of this phone cannot: no choice is drawn, and it runs at 30.
+  await t(page, 'kit-facing-front').click(); await page.waitForTimeout(700);
+  expect(await t(page, 'kit-fps-60').count() === 0, `${tag}: a lens that cannot hold 60 shows no choice`);
+  await tapCheck(page, `${tag} front`);
+  // Back again: the 60 the artist chose is still their choice.
+  await t(page, 'kit-facing-back').click(); await page.waitForTimeout(700);
+  expect(await t(page, 'kit-fps-note').count() === 1, `${tag}: back on the lens that can, 60 is on again`);
+  await context.close();
+}
+{
+  // A phone that cannot hold 60 at all sees nothing new.
+  const { page, context } = await open({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(900);
+  expect(await t(page, 'kit-fps-60').count() === 0 && await t(page, 'kit-fps-30').count() === 0, 'fps: a phone that cannot hold 60 is shown no choice');
+  await context.close();
+}
+
 // ── H: a cover on the booking form ────────────────────────────
 for (const [w, h] of [[390, 844], [360, 640]]) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

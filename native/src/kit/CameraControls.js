@@ -16,8 +16,12 @@ import { Pill, kitText, INK_CONTROL } from './KitChrome';
 /** Can this camera zoom at all, right now? */
 export const cameraCanZoom = (full, limits) => Boolean(full && limits && limits.max > limits.min + 0.001);
 
-export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, onTurn, onZoom }) {
+/** Does this camera offer the artist a choice of frame rate? Only when it can hold 60. */
+export const cameraHasRates = (full, rates) => Boolean(full && rates && Array.isArray(rates.choices) && rates.choices.length > 1);
+
+export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, onTurn, onZoom, rates = null, onFps = null }) {
   const canZoom = cameraCanZoom(full, limits);
+  const showRates = Boolean(onFps) && cameraHasRates(full, rates);
   return (
     <View style={{ gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Which camera on this device">
@@ -45,6 +49,27 @@ export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, on
             <ZoomButton label="Zoom in" disabled={!canZoom || zoom >= limits.max - 0.001} onPress={() => onZoom(1)} testID="kit-zoom-in">+</ZoomButton>
           </View>
         </View>
+
+        {/* 30 or 60 frames a second. Drawn only on a camera that can
+            hold 60 (Korey, 1 Dec): on any other there is nothing to
+            choose, and a switch that does nothing is worse than none. */}
+        {showRates ? (
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }} accessibilityRole="radiogroup" accessibilityLabel="How smooth the picture is">
+            {rates.choices.map((f) => (
+              <Pill
+                key={f}
+                kind={rates.now === f ? 'solid' : 'outline'}
+                selected={rates.now === f}
+                onPress={() => onFps(f)}
+                style={{ flex: 1 }}
+                accessibilityLabel={f === 60 ? '60 frames a second, smoother' : '30 frames a second, standard'}
+                testID={`kit-fps-${f}`}
+              >
+                {f === 60 ? '60 fps · smoother' : '30 fps'}
+              </Pill>
+            ))}
+          </View>
+        ) : null}
     </View>
   );
 }

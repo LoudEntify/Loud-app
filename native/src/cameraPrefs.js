@@ -59,7 +59,7 @@ export function loadCameraPrefs() {
 /** Change some of it. Applies at once; the write to storage follows. */
 export async function saveCameraPrefs(patch) {
   const next = normaliseCameraPrefs({ ...prefs, ...(patch || {}) });
-  const same = next.facing === prefs.facing && next.zoom === prefs.zoom && next.flip === prefs.flip && next.turned === prefs.turned;
+  const same = next.facing === prefs.facing && next.zoom === prefs.zoom && next.flip === prefs.flip && next.turned === prefs.turned && next.fps === prefs.fps;
   if (same && loaded) return prefs;
   prefs = next;
   loaded = true;

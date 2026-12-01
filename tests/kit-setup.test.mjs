@@ -65,7 +65,7 @@ test('a setup holds every part of kit check, stamped when it was saved', () => {
   const s = newSetup(full());
   assert.equal(s.name, 'Home studio, two cameras');
   assert.equal(s.savedAt, AT);
-  assert.deepEqual(s.camera, { facing: 'back', zoom: 1, flip: false, turned: false });
+  assert.deepEqual(s.camera, { facing: 'back', zoom: 1, flip: false, turned: false, fps: 30 });
   assert.deepEqual(s.cameras, { count: 2, openingCut: 'close' });
   assert.deepEqual(s.sound, { preset: 'warm', reverb: 0.2 }, 'sound settings are kept exactly as given');
   assert.equal(s.track.id, 't1');
@@ -111,7 +111,7 @@ test('a setup read back from storage is checked like something a stranger wrote'
     cameras: { count: -4, openingCut: 7 },
     sound: 'loud', track: { title: 'no id' }, headphones: 'tin cans', delay: { ms: 'late' },
   });
-  assert.deepEqual(odd.camera, { facing: 'back', zoom: 1, flip: true, turned: false });
+  assert.deepEqual(odd.camera, { facing: 'back', zoom: 1, flip: true, turned: false, fps: 30 });
   assert.deepEqual(odd.cameras, { count: 1, openingCut: null });
   assert.equal(odd.sound, null);
   assert.equal(odd.track, null);
@@ -121,7 +121,7 @@ test('a setup read back from storage is checked like something a stranger wrote'
   assert.equal(normaliseCameraPrefs({ zoom: 0.2 }).zoom, 1);
   assert.equal(normaliseCameraPrefs({ zoom: 400 }).zoom, 10);
   assert.equal(normaliseCameraPrefs({ zoom: 1.26 }).zoom, 1.3);
-  assert.deepEqual(DEFAULT_CAMERA_PREFS, { facing: 'back', zoom: 1, flip: false, turned: false });
+  assert.deepEqual(DEFAULT_CAMERA_PREFS, { facing: 'back', zoom: 1, flip: false, turned: false, fps: 30 });
 });
 
 test('the list: newest first, no repeats, capped, and safe from bad rows', () => {

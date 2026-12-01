@@ -4,7 +4,7 @@ const P = () => (globalThis.__phone || {});
 const mkPub = (name) => ({ track: { name }, isMuted: false, trackSid: name });
 const mkPart = (identity) => { const pub = mkPub(identity); return { identity, videoTrackPublications: new Map([[identity, pub]]), getTrackPublication: () => pub }; };
 export class CameraSession {
-  constructor(o) { Object.assign(this, o); this.shot = { zoom: 1, cx: 0.5, cy: 0.5 }; this.turned = Boolean(o.turned); (P().calls || []).push(['CameraSession', { facing: o.facing, flip: o.flip, zoom: o.zoom, turned: o.turned, room: o.room, orientation: o.orientation }]); }
+  constructor(o) { Object.assign(this, o); this.shot = { zoom: 1, cx: 0.5, cy: 0.5 }; this.turned = Boolean(o.turned); (P().calls || []).push(['CameraSession', { fps: o.frameRate, facing: o.facing, flip: o.flip, zoom: o.zoom, turned: o.turned, room: o.room, orientation: o.orientation }]); }
   async start() {
     // The camera has a picture before it is in the room.
     this.track = { mediaStream: { toURL: () => 'camfeed-a-wide-me' } };
@@ -19,6 +19,8 @@ export class CameraSession {
     if (this.zoom > 1) await this.setZoom(this.zoom);
     this.onEvent?.('published', {});
   }
+  // The back camera of the pretend phone holds 60 when __phone.fps60 is set; the front never does.
+  frameRates() { const can = Boolean(P().fps60) && this.facing !== 'front'; const now = can && Number(this.frameRate) === 60 ? 60 : 30; return { choices: can ? [30, 60] : [30], floats: P().fps60 === 'floats', now }; }
   zoomLimits() { return P().noZoom ? { min: 1, max: 1, digital: false } : this.facing === 'front' ? { min: 1, max: 1.2, digital: true } : { min: 1, max: 3, digital: false }; }
   async setZoom(z) { const l = this.zoomLimits(); this.shot = { ...this.shot, zoom: Math.min(l.max, Math.max(1, z)) }; (P().calls || []).push(['setZoom', z]); return { ok: true, zoom: this.shot.zoom, clamped: this.shot.zoom !== z }; }
   async setTurned(t) { this.turned = Boolean(t); (P().calls || []).push(['setTurned', t]); }

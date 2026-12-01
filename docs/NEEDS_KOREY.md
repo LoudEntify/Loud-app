@@ -468,6 +468,13 @@ Not done yet: changing the cover of a show that is already booked, and adding a 
 
 Reviews needed before promotion: `app/api/artist/cover/upload-url/route.js`, `app/api/artist/cover/register/route.js`, the cover check in `app/api/artist/shows/route.js`, and migration `20261201200000_show_covers_bucket.sql` (a new public storage bucket).
 
+## After your second device test (1 Dec, late build)
+
+- [ ] **Log out on a second device while a show is on.** The show phone stays signed in, its console keeps working, and End show ends the show.
+- [ ] **Add camera, with no other camera connected.** It gives a code. It no longer says you have 6 cameras.
+- [ ] **Kit check step 1, back camera.** If your phone can hold 60 frames a second there are two new buttons, 30 fps and 60 fps. Choose 60: the picture restarts and is smoother. The front camera may not offer it. *If your phone shows no fps buttons, tell me the phone model: it means the camera does not report a steady 60.*
+- [ ] **Go live after choosing 60.** The show uses it.
+
 ## Booking without the 30-minute wait (1 Dec, staging only)
 
 - [ ] **Schedule a show on the test app.** The first time offered is a minute or two from now, and the line under it says "While we are testing, a show can start straight away." Book it, open the console, and Go live works at once.
