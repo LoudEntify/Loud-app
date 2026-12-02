@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "walk": "node build.mjs && node run.mjs",
-    "liveroom": "node liveroom/run.mjs"
+    "liveroom": "node liveroom/run.mjs && node liveroom/program-run.mjs && node liveroom/control-run.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.0",

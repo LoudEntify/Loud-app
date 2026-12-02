@@ -772,26 +772,59 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   expect((await old.page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), 'stage, older app: and a cut still changes it');
   await old.context.close();
 
-  // The viewer's screen: the same stage, following the room's note.
+  // ── The viewer's screen ──
+  // Korey, 2 Dec: "the viewer should only receive the final product,
+  // not all 3 cameras at once."
   const note = (o) => JSON.stringify({ cut: 'main', mode: 'manual', seq: 1, cutSeq: 1, at: 1, ...o });
-  const v = await openScreen('show', { phone: { remotes: ['contestant-a-1', 'camfeed-a-close-2'], roomNote: note({}) } });
-  await v.page.waitForTimeout(400);
-  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer: the main camera is on air, got "${await onAir(v.page)}"`);
-  expect(await t(v.page, 'camera-camfeed-a-close-2').count() === 1, 'viewer: the close camera is already drawing underneath');
+  const rooms = (page) => page.evaluate(() => (globalThis.__rooms || []).map((r) => ({ name: r.name, open: r.open, taking: r.taking() })));
+  const views = (page) => page.locator('[data-testid^="camera-"]').count();
+  const STAGE3 = ['contestant-a-1', 'camfeed-a-close-2', 'camfeed-a-side-3'];
+
+  // With the final product there: the audience room, one picture, nothing put on it here.
+  const fp = await openScreen('show', { phone: { remotes: STAGE3, roomNote: note({ looks: { main: { lut: 'mono', strength: 1 } } }), feedMode: 'program' } });
+  await fp.page.waitForTimeout(600);
+  expect((await onAir(fp.page)).includes('program-show-abc'), `viewer: the final product is on screen, got "${await onAir(fp.page)}"`);
+  expect(!(await onAir(fp.page)).includes('look@'), `viewer: with no look put on it by the phone (the looks are already in it), got "${await onAir(fp.page)}"`);
+  expect(await views(fp.page) === 1, `viewer: one picture is drawn, got ${await views(fp.page)}`);
+  let rs = await rooms(fp.page);
+  expect(rs.length === 1 && rs[0].name === 'show-abc-audience' && JSON.stringify(rs[0].taking) === JSON.stringify(['program-show-abc']), `viewer: the phone is in the audience room and is sent one stream, got ${JSON.stringify(rs)}`);
+  expect(!(await fp.page.locator('body').innerText()).includes('Waiting for the artist'), 'viewer: and nothing is written over it');
+  await shot(fp.page, 'Q2-viewer-final-product');
+  await fp.context.close();
+
+  // Without it: the camera on air, one at a time, from the show's own room.
+  const v = await openScreen('show', { phone: { remotes: STAGE3, roomNote: note({}) } });
+  await v.page.waitForTimeout(500);
+  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer, no final product: the main camera is on air, got "${await onAir(v.page)}"`);
+  rs = await rooms(v.page);
+  expect(rs.length === 1 && rs[0].name === 'show-abc' && JSON.stringify(rs[0].taking) === JSON.stringify(['contestant-a-1']), `viewer, no final product: the phone is sent one camera of the three, got ${JSON.stringify(rs)}`);
+  expect(await views(v.page) === 1, 'viewer, no final product: and draws one');
   await v.page.evaluate((n) => globalThis.__viewerRoom.set({ note: n }), note({ cut: 'close', seq: 2, cutSeq: 2, looks: { close: { lut: 'mono', strength: 0.6 } } }));
-  await v.page.waitForTimeout(200);
-  expect((await onAir(v.page)).includes('camfeed-a-close-2') && (await onAir(v.page)).includes('look@0.6'), `viewer: a cut and a look made by the artist show here, got "${await onAir(v.page)}"`);
+  await v.page.waitForTimeout(500);
+  expect((await onAir(v.page)).includes('camfeed-a-close-2') && (await onAir(v.page)).includes('look@0.6'), `viewer, no final product: a cut and a look made by the artist show here, got "${await onAir(v.page)}"`);
+  rs = await rooms(v.page);
+  expect(JSON.stringify(rs[0].taking) === JSON.stringify(['camfeed-a-close-2']), `viewer, no final product: the camera cut away from is let go, got ${JSON.stringify(rs[0].taking)}`);
   // A crossfade: it runs and ends on the camera asked for.
   await v.page.evaluate((n) => globalThis.__viewerRoom.set({ note: n }), note({ cut: 'main', seq: 3, cutSeq: 3, transition: { type: 'fade', durationMs: 300 } }));
-  await v.page.waitForTimeout(600);
-  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer: a crossfade ends on the camera asked for, got "${await onAir(v.page)}"`);
-  expect(await v.page.evaluate(() => { const e = document.querySelector('[data-testid="on-air-0"]'); return e ? Number(getComputedStyle(e).opacity) : 0; }) === 1, 'viewer: and the picture is fully there when it is done');
-  // The camera on air leaves: back to the main camera, never an empty screen.
+  await v.page.waitForTimeout(900);
+  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer, no final product: a crossfade ends on the camera asked for, got "${await onAir(v.page)}"`);
+  expect(await v.page.evaluate(() => { const e = document.querySelector('[data-testid="on-air-0"]'); return e ? Number(getComputedStyle(e).opacity) : 0; }) === 1, 'viewer, no final product: and the picture is fully there when it is done');
+  rs = await rooms(v.page);
+  expect(JSON.stringify(rs[0].taking) === JSON.stringify(['contestant-a-1']), `viewer, no final product: and the camera faded from is let go, got ${JSON.stringify(rs[0].taking)}`);
+  { const most = await v.page.evaluate(() => { let live = new Set(); let top = 0; for (const [id, want] of globalThis.__viewerRoom.asked) { if (want) live.add(id); else live.delete(id); top = Math.max(top, live.size); } return top; }); expect(most <= 2, `viewer, no final product: never asked for more than two pictures at once, got ${most}`); }
+  // The camera on air leaves: back to the main camera.
   await v.page.evaluate((n) => globalThis.__viewerRoom.set({ note: n }), note({ cut: 'close', seq: 4, cutSeq: 4 }));
-  await v.page.waitForTimeout(200);
-  await v.page.evaluate(() => globalThis.__viewerRoom.set({ remotes: ['contestant-a-1'] }));
-  await v.page.waitForTimeout(250);
-  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer: a camera that leaves while on air gives way to the main camera, got "${await onAir(v.page)}"`);
+  await v.page.waitForTimeout(400);
+  await v.page.evaluate(() => globalThis.__viewerRoom.set({ remotes: ['contestant-a-1', 'camfeed-a-side-3'] }));
+  await v.page.waitForTimeout(500);
+  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer, no final product: a camera that leaves while on air gives way to the main camera, got "${await onAir(v.page)}"`);
+  // The final product arrives (a show starting): the phone moves to it by itself and leaves the cameras' room.
+  await v.page.evaluate(() => { globalThis.__phone.feedLater = true; });
+  await v.page.waitForTimeout(5800);
+  expect((await onAir(v.page)).includes('program-show-abc'), `viewer: when the final product arrives the phone moves to it, got "${await onAir(v.page)}"`);
+  rs = await rooms(v.page);
+  expect(rs.length === 2 && rs[0].name === 'show-abc' && rs[0].open === false && rs[1].name === 'show-abc-audience' && rs[1].open && rs[1].taking.length === 1, `viewer: and leaves the room the cameras are in, got ${JSON.stringify(rs)}`);
+  expect(await views(v.page) === 1, 'viewer: one picture drawn afterwards');
   await shot(v.page, 'Q2-viewer-stage');
   await v.context.close();
 }

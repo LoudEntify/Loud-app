@@ -18,6 +18,16 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (P().roomFails) return { ok: false, data: { error: 'We could not open your rehearsal room.' } };
     return { ok: true, data: { token: 't', url: 'wss://x', room: 'rehearsal-u1' } };
   }
+  // Where a viewer watches (app/api/viewer/show/[id]/feed/route.js):
+  // the final product when __phone.feedMode is 'program', the show's
+  // own room otherwise. __phone.feedLater makes the final product
+  // arrive later: 'direct' is answered until it is set to true.
+  if (/^\/api\/viewer\/show\/[^/]+\/feed/.test(path)) {
+    (globalThis.__feedAsks = globalThis.__feedAsks || []).push(path);
+    const mode = !/want=direct/.test(path) && (P().feedMode === 'program' || P().feedLater === true) ? 'program' : 'direct';
+    if (/check=1/.test(path)) return { ok: true, data: { mode } };
+    return { ok: true, data: { mode, room: mode === 'program' ? 'show-abc-audience' : 'show-abc', url: 'wss://pretend', token: mode === 'program' ? 'show-abc-audience' : 'show-abc' } };
+  }
   if (path.startsWith('/api/viewer/show/')) {
     if (path.endsWith('/me')) return { ok: true, data: { following: false, reminded: false, myVote: null } };
     const show = { id: 'show1', title: 'Friday live', delivery: 'loudentify-live', performance_mode: 'solo', orientation: 'portrait', room_name: 'show-abc', derived_state: 'live', actual_started_at: new Date(Date.now() - 60000).toISOString(), cover_url: null, artist: { id: 'a1', username: 'korey', display_name: 'Korey' }, ...(P().show || {}) };

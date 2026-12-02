@@ -273,9 +273,17 @@ test('the website keeps every camera playing and cuts by changing which is on to
   assert.match(stage, /renderTransition\(/, 'transitions are the recorder\'s own drawing');
   assert.match(stage, /if \(!pass\) \{ noGl = true; return null; \}/, 'no WebGL means no looks, never no picture');
 
-  const room = read('lib/player/liveRoom.js');
-  assert.match(room, /createProgramStage\(/);
-  assert.match(room, /look: lookFor\(state, roleOfIdentity\(layer\.camera\.identity\), state\.look \|\| show\?\.look \|\| null\)/, 'each picture has its own camera\'s look');
-  assert.match(room, /transition: state\.transition/);
-  assert.match(room, /new Room\(\{ adaptiveStream: false \}\)/, 'cameras not on air are kept arriving, so a cut opens sharp');
+  // Since 2 December (15:00) the place every camera is kept playing is
+  // the page that composes the final product, not each viewer's screen
+  // (tests/program-feed.test.mjs). A viewer's player draws one picture.
+  const composer = read('components/ProgramFeedPage.jsx');
+  assert.match(composer, /createProgramStage\(/);
+  assert.match(composer, /look: lookFor\(state, roleOfIdentity\(L\.camera\.identity\), state\.look \|\| null\)/, 'each picture has its own camera\'s look');
+  assert.match(composer, /transition: state\.transition/);
+  assert.match(composer, /new Room\(\{ adaptiveStream: false, dynacast: false \}\)/, 'cameras not on air are kept arriving, so a cut opens sharp');
+  assert.match(read('lib/player/liveRoom.js'), /createProgramStage\(/, 'and a viewer\'s screen holds its picture on the same stage');
+  // The fallback (one camera at a time) still carries the look and the transition.
+  const session = read('lib/player/feedSession.js');
+  assert.match(session, /look: lookFor\(note, roleOfIdentity\(L\.camera\.identity\), showLook\)/);
+  assert.match(session, /transition = st\.note\.transition/);
 });

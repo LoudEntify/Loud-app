@@ -4,25 +4,31 @@
 // live through Loudentify" and "viewers do not lose artist audio or
 // video at any time. Except if the artist closes the show."
 //
-// The rules (which camera is on air, whose sound, when to reconnect)
-// are lib/player/liveRoomRules.js, shared with the website. This is the
-// phone part: one LiveKit room, joined to watch and never to send, the
-// on-air camera drawn to fill the space it is given, and a line of
-// words in place of the picture whenever there is not one.
+// ── WHAT A VIEWER RECEIVES ────────────────────────────────────
+// Korey, 2 Dec: "the viewer should only receive the final product, not
+// all 3 cameras at once. Viewer is viewing final product, so cuts should
+// happen elsewhere while viewer receives final product."
+// So the phone plays one stream: the show as cut, graded and mixed
+// upstream, from the show's audience room. If that stream is not there
+// it plays the one camera on air from the show's own room, so the show
+// is still watched. What is received is decided in
+// lib/player/feedRules.js and done by lib/player/feedSession.js, both
+// shared with the website. This is the phone part: the picture drawn to
+// fill the space it is given, the phone told it is playing music, and a
+// line of words in place of the picture whenever there is not one.
 //
 // It never shows the viewer a button to press to get the show back.
 // It keeps trying for as long as this screen is open, tries at once
 // when the app comes back to the front, and says what it is doing.
-import { forwardRef, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
 import { View, Text, AppState } from 'react-native';
 import { Room, RoomEvent } from 'livekit-client';
 import { color, face } from '../ui';
 import { api } from '../api';
-import {
-  parseRoomState, stageFor, isPerformerIdentity, livePositionMs, viewerIdentity, createLiveLink, roleOfIdentity,
-} from '@loud/lib/player/liveRoomRules.js';
-import { lookFor } from '@loud/lib/program.js';
+import { livePositionMs, viewerIdentity, createLiveLink } from '@loud/lib/player/liveRoomRules.js';
+import { createFeedSession } from '@loud/lib/player/feedSession.js';
 import { ProgramStage } from './ProgramStage';
+import { report } from '../report';
 
 let AudioSession = null;
 let AndroidAudioTypePresets = null;
@@ -52,19 +58,12 @@ const LINES = {
   waiting: 'Waiting for the artist’s picture',
 };
 
-/** Every camera in the room that is sending, as { identity, participant, publication }. */
-function camerasIn(room) {
-  const out = [];
-  room?.remoteParticipants?.forEach?.((p) => p.videoTrackPublications?.forEach?.((pub) => {
-    if (pub.track && !pub.isMuted) out.push({ identity: p.identity, participant: p, publication: pub });
-  }));
-  return out;
-}
-
 export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, height, onState, fit = 'cover', onPicture = null }, ref) {
   const [status, setStatus] = useState('connecting');
   const [, bump] = useReducer((n) => n + 1, 0);
-  const room = useRef(null);
+  const session = useRef(null);     // the feed being watched (lib/player/feedSession.js)
+  const onScreen = useRef([]);      // whose pictures the stage is showing now
+  const hadPicture = useRef(false);
   const showRef = useRef(show);
   showRef.current = show;
 
@@ -73,39 +72,48 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
     async positionMs() { return livePositionMs(showRef.current); },
   }), []);
 
-  const roomName = show?.room_name;
+  const showId = show?.id;
   useEffect(() => {
-    if (!roomName) return undefined;
+    if (!showId) return undefined;
     let alive = true;
 
-    // Viewers take the pictures and the artists' sound, and nothing
-    // from a camera on a stand (it sends no sound anyway).
-    const take = (pub, participant) => {
-      const kind = String(pub?.kind ?? '');
-      const want = kind === 'video' || (kind === 'audio' && isPerformerIdentity(participant?.identity));
-      try { pub?.setSubscribed?.(want); } catch { /* a track that has gone */ }
+    const name = viewerIdentity(showRef.current?.id);
+    /** Where to watch, asked of the server: the final product if it is there, the cameras if not. */
+    const ask = async ({ want = null, check = false } = {}) => {
+      const q = [`identity=${encodeURIComponent(name)}`, want ? `want=${encodeURIComponent(want)}` : '', check ? 'check=1' : ''].filter(Boolean).join('&');
+      const got = await api(`/api/viewer/show/${encodeURIComponent(showId)}/feed?${q}`);
+      if (!got.ok || !got.data?.mode) throw new Error(got.data?.error || 'could not get in');
+      return got.data;
     };
 
     const connectOnce = async () => {
-      const got = await api(`/api/token?room=${encodeURIComponent(roomName)}&identity=${encodeURIComponent(viewerIdentity(showRef.current?.id))}`);
-      if (!got.ok || !got.data?.token) throw new Error(got.data?.error || 'could not get in');
-      // The phone has to be told it is playing sound, and what kind.
-      await soundForWatching();
-
-      const r = new Room({ adaptiveStream: false });
-      const redraw = () => { if (alive) bump(); };
-      for (const e of [RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.RoomMetadataChanged]) r.on(e, redraw);
-      r.on(RoomEvent.TrackPublished, take);
-      // LiveKit puts a short drop right by itself. Say so while it does.
-      r.on(RoomEvent.Reconnecting, () => { if (alive) setStatus('reconnecting'); });
-      r.on(RoomEvent.Reconnected, () => { if (alive) { setStatus('live'); bump(); } });
-
-      await r.connect(got.data.url, got.data.token, { autoSubscribe: false });
-      r.remoteParticipants?.forEach?.((p) => p.trackPublications?.forEach?.((pub) => take(pub, p)));
-      room.current = r;
+      const mine = createFeedSession({
+        show: () => showRef.current,
+        ask,
+        livekit: { Room, RoomEvent },
+        // Nothing is kept arriving that is not on screen. What is on
+        // screen is kept until the stage has gone to the next picture.
+        held: () => onScreen.current,
+        onChange: () => { if (alive && session.current === mine) bump(); },
+        onMove: (what) => {
+          if (!alive || session.current !== mine) return;
+          // LiveKit puts a short drop right by itself. Say so while it does.
+          if (what === 'reconnecting') setStatus('reconnecting');
+          else {
+            setStatus('live'); bump();
+            if (what === 'program' || what === 'direct') report('feed_moved', { to: what }, showRef.current?.id);
+          }
+        },
+        // The phone has to be told it is playing sound, and what kind.
+        beforeJoin: soundForWatching,
+      });
+      await mine.open();
+      session.current = mine;
+      onScreen.current = [];
+      report('feed_joined', { mode: mine.view().mode }, showRef.current?.id);
       return {
-        onClosed(fn) { r.on(RoomEvent.Disconnected, (reason) => { if (room.current === r) room.current = null; fn(reason); }); },
-        async close() { if (room.current === r) room.current = null; await r.disconnect(); },
+        onClosed(fn) { mine.onClosed((reason) => { if (session.current === mine) session.current = null; fn(reason); }); },
+        async close() { if (session.current === mine) session.current = null; await mine.close(); },
       };
     };
 
@@ -128,41 +136,42 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
       link.stop();
       soundPutBack();
     };
-  }, [roomName, onState]);
+  }, [showId, onState]);
 
-  const r = room.current;
-  const noted = parseRoomState(r?.metadata);
-  const stage = status === 'live' && r ? stageFor({
-    cameras: camerasIn(r),
-    mode: show?.performance_mode === 'versus' ? 'versus' : 'solo',
-    view: noted.versusView || show?.versus_view || 'conversation',
-    cut: noted.cut,
-    slot: show?.active_performer_slot || 'a',
-    orientation: show?.orientation,
-  }) : [];
-  const line = status !== 'live' ? LINES[status] : stage.length ? null : LINES.waiting;
+  // Kept on screen through a short drop: the last picture with
+  // "Reconnecting" over it says more than a dark space does.
+  const view = session.current?.view() || null;
+  if (view?.picture) hadPicture.current = true;
+  // The final product was on screen and has stopped arriving: the phone
+  // is already getting the show back another way, so it says so. Before
+  // any picture, or in the cameras' room with nobody there, it is waiting.
+  const gap = view?.mode === 'program' && hadPicture.current ? LINES.reconnecting : LINES.waiting;
+  const line = status !== 'live' ? LINES[status] : view?.picture ? null : gap;
 
   // Whether there is a picture to look at. A screen with something
   // better to show than a dark space while there is not (the show's
   // cover on Discover) is told.
-  const hasPicture = stage.length > 0;
+  const hasPicture = status === 'live' && Boolean(view?.picture);
   useEffect(() => { onPicture?.(hasPicture); }, [hasPicture, onPicture]);
 
-  // The look each camera has: its own, or the show's (lib/program.js).
-  const showLook = noted.look || show?.look || null;
-  const lookOf = (identity) => lookFor(noted, roleOfIdentity(identity), showLook);
+  // The stage has gone to another picture: the one it left can be let go.
+  const shownChanged = useCallback((identities) => {
+    onScreen.current = identities;
+    session.current?.stageChanged();
+  }, []);
 
   return (
     <View style={{ width, height, backgroundColor: color.inkDeep, overflow: 'hidden' }} testID="live-room">
-      {/* Every camera drawing all the time, the one on air on top: a cut
-          is never a black frame, and a look and a transition can be
-          drawn (./ProgramStage.js). */}
-      {status === 'live' && r ? (
+      {/* One picture: the final product, or the camera on air when
+          that is not there. The stage holds what it is showing until
+          the next has a frame (./ProgramStage.js). */}
+      {view ? (
         <ProgramStage
-          cameras={camerasIn(r)}
-          layers={stage.map((layer) => ({ identity: layer.camera.identity, role: layer.role, rect: layer.rect, look: lookOf(layer.camera.identity) }))}
-          transition={noted.transition}
-          lookOf={lookOf}
+          cameras={view.feeds}
+          layers={view.layers}
+          transition={view.transition}
+          lookOf={view.lookOf}
+          onShown={shownChanged}
           width={width}
           height={height}
           fit={fit}
@@ -170,7 +179,7 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
         />
       ) : null}
       {line ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: view?.picture ? 'rgba(1,22,39,0.72)' : 'transparent' }}>
           <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain, textAlign: 'center' }} accessibilityLiveRegion="polite" testID="live-room-line">{line}</Text>
         </View>
       ) : null}
