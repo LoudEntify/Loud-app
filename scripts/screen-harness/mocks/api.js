@@ -1,3 +1,4 @@
+import { applyProgramChange, normaliseProgram } from '../../../lib/program.js';
 const P = () => (globalThis.__phone || {});
 const state = { direction: { openingCut: 'main' }, audio: { preset: 'warm' } };
 export async function api(path, { method = 'GET', body } = {}) {
@@ -32,7 +33,14 @@ export async function api(path, { method = 'GET', body } = {}) {
     const show = { id: 'show1', title: 'Friday live', room_name: 'show-abc', performance_mode: 'solo', orientation: 'portrait', delivery: 'loudentify-live', look: { lut: 'none', strength: 1 }, actual_started_at: P().notStarted ? null : new Date(Date.now() - 125000).toISOString(), actual_ended_at: null, ...(P().consoleShow || {}) };
     return { ok: true, data: { show, slot: 'a', cameras: P().rig || { main: { live: true }, close: { live: true } }, brollCount: 0, direction: state.direction, program: P().program || null } };
   }
-  if (/^\/api\/artist\/shows\/[^/]+\/tick$/.test(path)) return { ok: true, data: { live: !P().notStarted, viewers: 12, delivery: { state: 'live' }, program: P().program || null } };
+  if (/^\/api\/artist\/shows\/[^/]+\/program$/.test(path)) {
+    if (P().programFails) return { ok: false, status: 503, data: { error: 'We could not make that change. Try again.' } };
+    const r = applyProgramChange(state.program || P().program || null, { take: body?.take, mode: body?.mode, look: body?.look, transition: body?.transition }, { by: body?.by });
+    if (r.refused) return { ok: false, status: 400, data: { error: r.refused } };
+    state.program = r.program; if (r.showLook) state.showLook = r.showLook;
+    return { ok: true, status: 200, data: { ok: true, program: r.program, look: state.showLook || null, changed: r.changed, roomTold: true } };
+  }
+  if (/^\/api\/artist\/shows\/[^/]+\/tick$/.test(path)) return { ok: true, data: { live: !P().notStarted, viewers: 12, delivery: { state: 'live' }, program: normaliseProgram(state.program || P().program || null) } };
   if (path === '/api/performer/join-show') return { ok: true, status: 200, data: { livekitToken: 't', livekitUrl: 'wss://pretend', token: 't', url: 'wss://pretend', room: 'show-abc', roomName: 'show-abc', slot: 'a', identity: 'contestant-a-me' } };
   if (path === '/api/viewer/vote') return { ok: true, data: { ok: true } };
   if (path === '/api/reactions') return { ok: true, data: { ok: true } };

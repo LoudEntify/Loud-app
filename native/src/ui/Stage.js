@@ -28,25 +28,17 @@ import { useEffect, useReducer } from 'react';
 import { View, Text } from 'react-native';
 import { color, space, face } from './tokens';
 import { MediaTile } from './Surface';
+import { roleOfIdentity, slotOfIdentity } from '@loud/lib/player/liveRoomRules.js';
 
 let VideoTrack = null;
 try { VideoTrack = require('@livekit/react-native').VideoTrack; } catch { /* Expo Go: no native LiveKit */ }
 
-/** 'camfeed-{slot}-{role}-…' and 'contestant-{slot}-…', as the room names them. */
-export function roleOfIdentity(identity) {
-  if (typeof identity !== 'string') return null;
-  if (identity.startsWith('contestant-')) return 'main';
-  if (identity.startsWith('camfeed-')) return identity.split('-')[2] || null;
-  return null;
-}
-
-export function slotOfIdentity(identity) {
-  if (typeof identity !== 'string') return null;
-  if (identity.startsWith('contestant-') || identity.startsWith('camfeed-')) {
-    return identity.split('-')[1] || null;
-  }
-  return null;
-}
+// 'camfeed-{slot}-{role}-…' and 'contestant-{slot}-…', as the room
+// names them. The one reading of them, shared with the viewer's screen
+// and the website (lib/player/liveRoomRules.js). This file had its own
+// copy, which called a phone paired as the wide camera 'wide' where
+// everything else calls it 'main', so a cut to Main could miss it.
+export { roleOfIdentity, slotOfIdentity };
 
 /**
  * Every camera in the room, local and remote, as

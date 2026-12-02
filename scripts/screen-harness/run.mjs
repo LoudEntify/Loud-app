@@ -549,6 +549,7 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
     const box = page.locator('[data-testid="console-chat"] input, [data-testid="console-chat"] textarea').first();
     expect(await box.count() === 1, `${tag}: the console has a chat box`);
     const rest = await bottomOf(t(page, 'console-chat'));
+    { const d = await t(page, 'director').boundingBox(); expect(d && d.height >= 43.5, `${tag}: the director button is at least 44 high, got ${Math.round(d?.height)}`); }
     for (const id of ['console-prompt', 'console-vote', 'cuts', 'track']) {
       const r = await t(page, id).boundingBox();
       expect(r && r.x >= 0 && r.x + r.width <= w + 0.5, `${tag}: the ${id} button is on screen (${Math.round(r?.x)}..${Math.round((r?.x || 0) + (r?.width || 0))} of ${w})`);
@@ -657,6 +658,71 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   const away = await openScreen('discover', { phone: { unfocused: true, feed: [card('live1', {}, 'live')], remotes: ['contestant-a-x1'] } });
   expect(await t(away.page, 'live-room').count() === 0, 'discover behind another screen: no show is joined or playing');
   await away.context.close();
+}
+
+// ── P: cutting from the console goes through the programme ────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const { page, context } = await openScreen('console', { w, h, phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'] } });
+  const tag = `cuts ${w}`;
+  const programCalls = async () => (await calls(page, 'api')).filter((c) => c[1] === 'POST' && /\/program$/.test(c[2])).map((c) => c[3]);
+  const ticks = async () => (await calls(page, 'api')).filter((c) => /\/tick$/.test(c[2])).map((c) => c[3]);
+  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), `${tag}: the show opens on the main camera`);
+  const t0 = await ticks();
+  expect(t0.length >= 1 && t0.every((b) => b.v === 2 && b.cut === undefined), `${tag}: the heartbeat does not say which camera is on air, got ${JSON.stringify(t0[0])}`);
+
+  // The server's list knew of no close camera; the room has one. It can be cut to.
+  await t(page, 'cuts').click(); await page.waitForTimeout(250);
+  const label = (id) => t(page, id).getAttribute('aria-label');
+  const sized = async (ids, where) => { for (const id of ids) { const r = await t(page, id).boundingBox(); expect(r && r.height >= 43.5 && r.x >= 0 && r.x + r.width <= w + 0.5 && r.y >= 0 && r.y + r.height <= h + 0.5, `${tag}: ${where} "${id}" is at least 44 high and on screen, got ${JSON.stringify(r)}`); } };
+  expect(!/unavailable/.test(await label('cut-close')), `${tag}: a camera that joined after the console opened is offered`);
+  expect(/unavailable/.test(await label('cut-side')), `${tag}: a camera that is not there is not`);
+  await sized(['cut-main', 'cut-close', 'cut-side', 'cut-broll'], 'the cuts sheet');
+  await shot(page, `P1-cuts-sheet-${w}`);
+  await t(page, 'cut-close').click(); await page.waitForTimeout(300);
+  const sent = await programCalls();
+  expect(sent.length === 1 && sent[0].take === 'close' && sent[0].by === 'artist', `${tag}: the cut is asked of the server, got ${JSON.stringify(sent)}`);
+  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), `${tag}: and the close camera is on screen`);
+  expect((await page.locator('body').innerText()).includes('Director: Manual'), `${tag}: a cut by hand is Manual`);
+
+  // A camera that is not there: refused, said why, nothing sent, picture unmoved.
+  await t(page, 'cut-side').click({ force: true }); await page.waitForTimeout(200);
+  expect((await programCalls()).length === 1, `${tag}: a cut to a camera that is not there is not sent`);
+  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), `${tag}: and the picture stays`);
+
+  // Somebody else cuts (a laptop, a second person): the room says so and this screen follows.
+  await page.evaluate(() => { const r = globalThis.__room; r.metadata = JSON.stringify({ cut: 'main', mode: 'manual', seq: 9, cutSeq: 9, at: Date.now() }); r._emit('roomMetadataChanged'); });
+  await page.waitForTimeout(250);
+  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), `${tag}: a cut made on another device shows here`);
+  expect((await programCalls()).length === 1, `${tag}: following someone else's cut sends nothing back`);
+
+  // Back to Auto.
+  await page.getByText('Back to Auto').click(); await page.waitForTimeout(300);
+  const after = await programCalls();
+  expect(after.length === 2 && after[1].mode === 'auto' && after[1].take === undefined, `${tag}: Back to Auto asks for Auto and does not move the picture, got ${JSON.stringify(after[1])}`);
+  expect((await page.locator('body').innerText()).includes('Director: Auto'), `${tag}: and the button says Auto`);
+
+  // A look for one camera.
+  await t(page, 'cuts').click(); await page.waitForTimeout(200);
+  await page.getByText('Change the look').click(); await page.waitForTimeout(250);
+  expect(/not connected/.test(await label('look-camera-side')), `${tag}: a look cannot be chosen for a camera that is not there`);
+  await sized(['look-camera-all', 'look-camera-main', 'look-camera-close', 'look-camera-side', 'look-none', 'look-stage_warm'], 'the look sheet');
+  await t(page, 'look-camera-close').click(); await page.waitForTimeout(100);
+  await t(page, 'look-mono').click(); await page.waitForTimeout(300);
+  const looked = (await programCalls()).at(-1);
+  expect(looked?.look?.camera === 'close' && looked?.look?.lut === 'mono', `${tag}: the look is asked for that camera, got ${JSON.stringify(looked)}`);
+  expect(/chosen/.test(await label('look-mono')), `${tag}: and the sheet shows it chosen`);
+  await t(page, 'look-camera-all').click(); await page.waitForTimeout(100);
+  expect(!/chosen/.test(await label('look-mono')) && /chosen/.test(await label('look-none')), `${tag}: every camera still has the show's own look`);
+  await shot(page, `P2-look-sheet-${w}`);
+  await context.close();
+
+  // The server says no: the picture goes back and the artist is told.
+  const bad = await openScreen('console', { w, h, phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'], programFails: true } });
+  await t(bad.page, 'cuts').click(); await bad.page.waitForTimeout(200);
+  await t(bad.page, 'cut-close').click(); await bad.page.waitForTimeout(400);
+  expect((await bad.page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), `${tag}: a cut the server refused is put back`);
+  expect(await t(bad.page, 'cut-refused').count() === 1, `${tag}: and the artist is told it did not take`);
+  await bad.context.close();
 }
 
 // ── H: a cover on the booking form ────────────────────────────

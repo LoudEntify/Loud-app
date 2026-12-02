@@ -1,7 +1,8 @@
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { performerGate } from '../../../../lib/showWindow';
+import { seatVerdict, cleanDevice, deviceOfMetadata } from '../../../../lib/performerSeat';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
 
@@ -45,7 +46,8 @@ export async function POST(request) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const { show_id: showId, invite_token: inviteToken, participantId } = await request.json();
+    const { show_id: showId, invite_token: inviteToken, participantId, device: rawDevice, takeover } = await request.json();
+    const device = cleanDevice(rawDevice);
     if (!showId) {
       return NextResponse.json({ error: 'show_id is required' }, { status: 400 });
     }
@@ -137,7 +139,27 @@ export async function POST(request) {
     const identity = `contestant-${slot}-${randomUUID().slice(0, 8)}`;
     const sessionToken = randomUUID();
 
-    const at = new AccessToken(apiKey, apiSecret, { identity });
+    // ── One performer per artist ──────────────────────────────
+    // A second device of the same artist asking for the same seat used
+    // to be let in beside the first: two main cameras and two
+    // microphones in one show (lib/performerSeat.js). Who is in the room
+    // is read from LiveKit. If that cannot be read the door stays open:
+    // the show must never stop because a question could not be asked.
+    try {
+      const rooms = new RoomServiceClient(livekitUrl, apiKey, apiSecret);
+      const people = await rooms.listParticipants(show.room_name).catch(() => []);
+      const present = (people || []).map((p) => ({ identity: p.identity, device: deviceOfMetadata(p.metadata) }));
+      const seat = seatVerdict({ present, slot, device, takeover: takeover === true });
+      if (!seat.allow) {
+        return NextResponse.json({ error: seat.reason, occupied: true, slot }, { status: 409 });
+      }
+      // What this device left behind, or the device being taken over from.
+      await Promise.all(seat.remove.map((id) => rooms.removeParticipant(show.room_name, id).catch(() => {})));
+    } catch (e) {
+      console.error('[join-show] seat check failed, letting them in:', e);
+    }
+
+    const at = new AccessToken(apiKey, apiSecret, { identity, metadata: device ? JSON.stringify({ device }) : undefined });
     at.addGrant({
       room: show.room_name,
       roomJoin: true,

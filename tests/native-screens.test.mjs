@@ -379,7 +379,9 @@ test("the artist's own phone is a camera in their own show", () => {
   assert.match(console_, /useOwnCamera\(/, 'the console starts it');
   assert.match(console_, /<OwnCameraView/, 'and shows the real picture in the You window');
   assert.ok(!/<MediaTile\s+label="You"/.test(console_), 'in place of the empty tile that stood there');
-  assert.match(console_, /ownCamera\.phase === OWN_CAMERA_LIVE \? \{ live: true, own: true \}/, 'and Main counts as a camera once this phone is publishing');
+  // Since 2 Dec the room itself says which cameras are sending
+  // (rigFromRoom); this phone's own camera is one of them.
+  assert.match(console_, /rigFromRoom\(serverCameras, room \? inRoom : null\)/, 'and Main counts as a camera once this phone is publishing');
 
   // VideoTrack reads publication.track without a guard; that crashed the
   // spike on 14 Oct.

@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { CameraSession } from './cameraSession';
+import { viewerDeviceId } from './viewMeter';
 import { api } from './api';
 import { loadCameraPrefs } from './cameraPrefs';
 import { flipOverrideFor } from '@loud/lib/camera/facing.js';
@@ -90,6 +91,8 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
   const tokenRef = useRef(accessToken);
   tokenRef.current = accessToken;
   const signedIn = Boolean(accessToken);
+  const [elsewhere, setElsewhere] = useState(false);
+  const takeoverRef = useRef(false);
   const again = useRef({ on: false, attempt: 0, timer: null });
   const startRef = useRef(null);
   const [rejoining, setRejoining] = useState(false);
@@ -131,7 +134,13 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
     setPhase(OWN_CAMERA_STARTING); setError(null);
 
     // No signal at all makes this throw rather than answer.
-    const join = await api('/api/performer/join-show', { method: 'POST', accessToken, body: { show_id: showId } }).catch(() => ({ ok: false, status: 0, data: null }));
+    // This phone's name, the same every time it asks, so the server can
+    // tell this phone coming back from a second device trying to
+    // perform the same show (lib/performerSeat.js).
+    const device = await viewerDeviceId().catch(() => null);
+    const takeover = takeoverRef.current; takeoverRef.current = false;
+    const join = await api('/api/performer/join-show', { method: 'POST', accessToken, body: { show_id: showId, device, takeover } }).catch(() => ({ ok: false, status: 0, data: null }));
+    setElsewhere(Boolean(join.status === 409 && join.data?.occupied));
     if (!join.ok || !join.data?.livekitToken) {
       starting.current = false;
       // Being put back after a drop: no answer, or a server having a bad
@@ -251,5 +260,9 @@ export function useOwnCamera({ showId, accessToken, enabled = true, facing: faci
     return () => sub.remove();
   }, [enabled, start]);
 
-  return { phase, error, session: session.current, track, status, audio, rejoining, start, stop, retry: () => { stop().then(start); } };
+  // The show is being performed from another device of this artist.
+  // `takeOver` moves it here: the other device is taken out of the room
+  // and this one goes in.
+  const takeOver = useCallback(() => { takeoverRef.current = true; stop().then(() => startRef.current?.()); }, [stop]);
+  return { phase, error, session: session.current, track, status, audio, rejoining, elsewhere, takeOver, start, stop, retry: () => { stop().then(start); } };
 }

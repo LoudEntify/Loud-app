@@ -107,7 +107,7 @@ export default function ConsoleScreen({ showId }) {
     if (!accessToken || !show) return undefined;
     let stop = false;
     const beat = async () => {
-      const r = await api(`/api/artist/shows/${showId}/tick`, { method: 'POST', accessToken, body: { healthy: { a: slot === 'a' ? camHealthy : true, b: slot === 'b' ? camHealthy : true } } });
+      const r = await api(`/api/artist/shows/${showId}/tick`, { method: 'POST', accessToken, body: { v: 2, healthy: { a: slot === 'a' ? camHealthy : true, b: slot === 'b' ? camHealthy : true } } });
       if (!stop && r.ok) { setTickData(r.data); if (r.data.versusView && r.data.versusView !== show.versus_view) setData((d) => ({ ...d, show: { ...d.show, versus_view: r.data.versusView } })); }
       const c = await api(`/api/viewer/comments?show=${showId}&after=${lastComment.current}`);
       if (!stop && c.ok && c.data.comments.length) { lastComment.current = newestCommentId(lastComment.current, c.data.comments); setComments((p) => mergeComments(p, c.data.comments, 60)); }
@@ -278,9 +278,15 @@ export default function ConsoleScreen({ showId }) {
         <div className="v-row" style={{ gap: 8, alignItems: 'center' }} data-testid="publish-status" data-phase={publish.phase}>
           {isPublishing(publish.phase) ? <Check size={16} /> : <Warn size={16} />}
           <span className="v-muted" style={{ fontSize: 14, flex: 1 }}>
-            {describePublishing(publish.phase, { error: publish.error })}
+            {publish.elsewhere
+              ? 'Your show is running on another device. This screen is not sending a camera or sound.'
+              : describePublishing(publish.phase, { error: publish.error })}
           </span>
-          {canRetry(publish.phase) ? (
+          {publish.elsewhere ? (
+            <button className="v-chip v-chip-dark" style={{ height: 32, fontSize: 14 }} onClick={publish.takeOver} data-testid="publish-takeover">
+              Perform from here instead
+            </button>
+          ) : canRetry(publish.phase) ? (
             <button className="v-chip v-chip-dark" style={{ height: 32, fontSize: 14 }} onClick={publish.retry} data-testid="publish-retry">
               Try again
             </button>

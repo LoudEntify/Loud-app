@@ -35,7 +35,10 @@ import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
 import { cuesFromSheet } from '@loud/lib/cueTake.js';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
 import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
-import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, DEFAULT_CUT } from '@loud/lib/liveCuts.js';
+import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, rigFromRoom } from '@loud/lib/liveCuts.js';
+import { lookFor, LOOK_CAMERAS } from '@loud/lib/program.js';
+import { useProgram, useRoomRoles } from '../../../src/useProgram';
+import { camerasInRoom } from '../../../src/ui/Stage';
 import { bottomAboveKeyboard } from '@loud/lib/keyboardSpace.js';
 import { report } from '../../../src/report';
 
@@ -93,15 +96,15 @@ export default function Console() {
     router.replace(`/login?next=${encodeURIComponent(`/artist/console/${id}`)}`);
   }, [id]);
   const [now, setNow] = useState(Date.now());
-  const [cut, setCut] = useState(DEFAULT_CUT);
   // The camera the artist chose in Kit Check, applied once when the
   // console first learns it. Before this every show opened on Main, so
   // an artist whose opening shot was the close camera had to cut to it
   // in front of an audience. Applied once, not on every poll: after
   // that the cut is whatever the director or the artist has made it.
   const openedOn = useRef(false);
-  const [mode, setMode] = useState('auto');
   const [refused, setRefused] = useState(null);
+  // Which camera the look sheet is choosing for: 'all', or one camera.
+  const [lookCamera, setLookCamera] = useState('all');
   const holdRef = useRef(null);
   const lastComment = useRef(0);
 
@@ -110,12 +113,6 @@ export default function Console() {
   const orientation = showOrientation(show);
   const versus = show?.performance_mode === 'versus';
 
-  useEffect(() => {
-    const want = data?.direction?.openingCut;
-    if (openedOn.current || !want || show?.actual_started_at) return;
-    openedOn.current = true;
-    setCut(want);
-  }, [data, show]);
 
   // The artist's phone IS the main camera. It joins the show's own room
   // through /api/performer/join-show, the route the web performer uses,
@@ -136,11 +133,37 @@ export default function Console() {
   // means the server could not read the pairings, and then the old
   // single-camera assumption is the kinder answer.
   const serverCameras = data?.cameras ?? { main: { live: true } };
-  const cameras = {
-    ...serverCameras,
-    main: serverCameras.main || (ownCamera.phase === OWN_CAMERA_LIVE ? { live: true, own: true } : undefined),
-  };
-  if (!cameras.main) delete cameras.main;
+
+  // ── WHAT IS ON AIR ──────────────────────────────────────────
+  // The server keeps it (lib/program.js). This phone asks for a change
+  // and shows what the server holds, so a cut made here, on a laptop or
+  // by a second person is the same cut on every screen. Until 2 December
+  // the camera on air was this screen's own state, sent up with every
+  // heartbeat, and two consoles on one show overwrote each other.
+  const room = ownCamera.session?.room || null;
+  const { program, showLook, refused: programRefused, clearRefused, change, hear } = useProgram({
+    showId: id, accessToken, room, initial: data?.program || null, initialLook: data?.show?.look || null,
+  });
+  const cut = program.cut;
+  const mode = program.mode;
+
+  // The cameras the Cuts sheet can offer. In the room, the room is the
+  // truth about which are sending; the server's list, read once when the
+  // console opened, only says which have ever been paired.
+  const inRoomAll = useRoomRoles(room, rolesInRoom);
+  const inRoom = inRoomAll[data?.slot || 'a'] || NO_ROLES;
+  const cameras = rigFromRoom(serverCameras, room ? inRoom : null);
+  if (!room && !cameras.main && ownCamera.phase === OWN_CAMERA_LIVE) cameras.main = { live: true, own: true };
+
+  // The camera chosen in Kit Check, asked for once, before the show
+  // starts and only if nobody has cut yet. Asked as the director would,
+  // so it does not leave Auto.
+  useEffect(() => {
+    const want = data?.direction?.openingCut;
+    if (openedOn.current || !want || !data || show?.actual_started_at) return;
+    openedOn.current = true;
+    if (program.seq === 0 && want !== program.cut) change({ take: want }, 'cue');
+  }, [data, show, program.seq, program.cut, change]);
   const brollCount = data?.brollCount ?? 0;
   const rows = cutAvailability({ cameras, brollCount, settings: data?.direction || null });
 
@@ -165,11 +188,13 @@ export default function Console() {
     let stop = false;
     const beat = async () => {
       if (stop) return;
+      // v: 2 says "this app cuts through the programme route". The
+      // heartbeat keeps the show alive and no longer says what is on air.
       const r = await api(`/api/artist/shows/${id}/tick`, {
         method: 'POST', accessToken,
-        body: { healthy: { a: true, b: true }, cut, directorMode: mode },
+        body: { v: 2, healthy: { a: true, b: true } },
       });
-      if (!stop && r.ok) setTick(r.data);
+      if (!stop && r.ok) { setTick(r.data); hear(r.data?.program); }
       // The server no longer knows this phone's sign-in. The camera and
       // the sound carry on (they hold their own pass into the room), but
       // nothing on this screen can reach the server until the artist
@@ -184,24 +209,25 @@ export default function Console() {
     beat();
     const t = setInterval(beat, TICK_MS);
     return () => { stop = true; clearInterval(t); };
-  }, [accessToken, show, id, cut, mode]);
+  }, [accessToken, show?.id, id, hear]);
 
-  // A camera dropping moves the picture on its own, without a tap.
-  useEffect(() => {
-    const r = resolveCut({ current: cut, requested: null, mode, cameras, brollCount, settings: data?.direction || null });
-    if (r.changed) setCut(r.role);
-  }, [cameras, brollCount, cut, mode, data]);
+  // A camera dropping needs nothing done here. The picture falls back
+  // to the main camera wherever it is drawn (onAirCamera), the programme
+  // still says which camera was asked for, and it is back on air the
+  // moment it returns.
 
   function takeCut(requested) {
+    clearRefused();
+    if (requested === 'auto') { setRefused(null); change({ mode: 'auto' }); Haptics.selectionAsync().catch(() => {}); return; }
     const r = resolveCut({ current: cut, requested, mode, cameras, brollCount, settings: data?.direction || null });
     if (r.refused) {
       setRefused(r.refused);
+      report('cut_refused', { asked: requested, why: r.refused, inRoom: Object.keys(inRoom).join(',') }, id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       return;
     }
     setRefused(null);
-    setCut(r.role);
-    setMode(r.mode);
+    change({ take: r.role });
     Haptics.selectionAsync().catch(() => {});
   }
 
@@ -225,8 +251,10 @@ export default function Console() {
   }, [accessToken, trackHash]);
   const followRef = useRef(null);
   followRef.current = (role) => {
+    if (mode !== 'auto') return;
     const r = resolveCut({ current: cut, requested: role, mode, cameras, brollCount, settings: data?.direction || null });
-    if (!r.refused && r.role !== cut) setCut(r.role);
+    // Asked as a cue, so following the sheet does not leave Auto.
+    if (!r.refused && r.role !== cut) change({ take: r.role }, 'cue');
   };
   const followCue = useCallback((role) => followRef.current?.(role), []);
 
@@ -250,12 +278,14 @@ export default function Console() {
     await load();
   }
 
+  // A look, for every camera or for one (Korey, 2 Dec: "changing looks
+  // for camera feeds"). It goes through the programme, so the room is
+  // told and every screen drawing the show changes with it.
   async function setLook(look) {
     setBusy('look');
-    const r = await api(`/api/artist/shows/${id}/look`, { method: 'PUT', accessToken, body: look });
+    const r = await change({ look: { camera: lookCamera, ...look } });
     setBusy(null);
-    if (r.ok) setData((d) => ({ ...d, show: { ...d.show, look: r.data.look } }));
-    else setErr('We could not change the look. Your show is not affected.');
+    if (!r.ok) setErr(r.refused || 'We could not change the look. Your show is not affected.');
   }
 
   // The artist posting into their own show. Failures land in the same
@@ -344,7 +374,9 @@ export default function Console() {
   const delivery = tick?.delivery?.state || show.delivery_state;
   const elapsed = show.actual_started_at ? now - Date.parse(show.actual_started_at) : 0;
   const viewers = tick?.viewers ?? 0;
-  const lookKey = show.look?.lut || 'none';
+  // The look the sheet is showing: the chosen camera's own, or the show's.
+  const lookNow = lookCamera === 'all' ? (showLook || show.look || { lut: 'none', strength: 1 }) : lookFor(program, lookCamera, showLook || show.look);
+  const lookKey = lookNow?.lut || 'none';
 
   return (
     <Screen dark>
@@ -361,7 +393,7 @@ export default function Console() {
       {/* The label stays, over the picture rather than instead of it. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 160, alignItems: 'center', gap: 2 }}>
         <Text style={{ fontFamily: face.regular, fontSize: 14, letterSpacing: 1.1, textTransform: 'uppercase', color: 'rgba(253,255,252,0.85)', textShadowColor: 'rgba(1,22,39,0.8)', textShadowRadius: 6 }}>
-          {live ? onAirLabel(cut) : 'Not live yet'}
+          {live ? onAirLabel(room && cut !== 'broll' && !inRoom[cut] ? 'main' : cut) : 'Not live yet'}
         </Text>
         <Text style={{ fontFamily: face.regular, fontSize: 14, color: 'rgba(253,255,252,0.7)', textShadowColor: 'rgba(1,22,39,0.8)', textShadowRadius: 6 }}>
           {live ? `${orientation === 'landscape' ? 'Landscape' : 'Portrait'} · ${delivery || 'starting'}` : 'Your broadcast starts when you do'}
@@ -386,7 +418,8 @@ export default function Console() {
           accessibilityState={{ selected: mode === 'manual' }}
           accessibilityLabel={sheetCues.length && mode === 'auto' ? `${directorLabel(mode)}, following your cuts` : directorLabel(mode)}
           onPress={() => takeCut(mode === 'auto' ? cut : 'auto')}
-          style={{ height: 36, paddingHorizontal: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: mode === 'manual' ? color.teal : 'rgba(1,22,39,0.6)' }}
+          testID="director"
+          style={{ height: 44, paddingHorizontal: 14, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: mode === 'manual' ? color.teal : 'rgba(1,22,39,0.6)' }}
         >
           <Icon.Sparkle size={16} color={mode === 'manual' ? color.ink : color.porcelain} />
           <Text style={{ fontFamily: face.bold, fontSize: 15, fontWeight: '700', color: mode === 'manual' ? color.ink : color.porcelain }}>
@@ -416,6 +449,17 @@ export default function Console() {
         </Pressable>
       ) : null}
 
+      {/* The show is being performed from another device of this artist
+          (lib/performerSeat.js). This phone stays out of it, so there are
+          never two main cameras and two microphones, and says so. */}
+      {ownCamera.elsewhere ? (
+        <View testID="elsewhere" style={{ position: 'absolute', left: space.m, right: space.m, top: 100, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: color.ink, gap: 8 }}>
+          <Text style={{ fontFamily: face.bold, fontSize: 16, fontWeight: '700', color: color.porcelain }}>Your show is running on another device</Text>
+          <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>This phone is not sending a camera or sound. You can still cut, change the look and end the show from here.</Text>
+          <Button kind="quietDark" size="medium" onPress={ownCamera.takeOver} testID="take-over">Perform from this phone instead</Button>
+        </View>
+      ) : null}
+
       {/* The connection dropped and is being put back. Said in words,
           because for those seconds nobody watching can see or hear. */}
       {ownCamera.rejoining ? (
@@ -443,7 +487,7 @@ export default function Console() {
         <View testID="console-chat" style={{ position: 'absolute', left: space.l, bottom: bottomAboveKeyboard(216, kb.cover), gap: space.sm, ...(chatPane || kb.cover > 0 ? { right: space.l, backgroundColor: 'rgba(1,22,39,0.9)', borderRadius: 16, padding: 8 } : { width: 280 }) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={textOnDark.label}>Comments</Text>
-            <Button kind="quietDark" size="tiny" onPress={() => setHideComments(true)}>Hide</Button>
+            <Button kind="quietDark" size="tiny" style={{ minHeight: 44 }} onPress={() => setHideComments(true)}>Hide</Button>
           </View>
           <ScrollView style={{ maxHeight: 92 }} showsVerticalScrollIndicator={false}>
             {comments.slice(-6).map((c) => (
@@ -478,13 +522,13 @@ export default function Console() {
         </View>
       ) : (
         <View style={{ position: 'absolute', left: space.l, bottom: 216 }}>
-          <Button kind="quietDark" size="tiny" onPress={() => setHideComments(false)}>Show comments</Button>
+          <Button kind="quietDark" size="tiny" style={{ minHeight: 44 }} onPress={() => setHideComments(false)}>Show comments</Button>
         </View>
       )}
 
-      {refused ? (
+      {refused || programRefused ? (
         <View style={{ position: 'absolute', left: space.l, right: space.l, bottom: 180, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: 999, backgroundColor: color.ink }}>
-          <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.porcelain }}>{refused}</Text>
+          <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.porcelain }} testID="cut-refused">{refused || programRefused}</Text>
         </View>
       ) : null}
 
@@ -650,13 +694,38 @@ export default function Console() {
       {sheet === 'look' ? (
         <Sheet dark label="Look" onDismiss={() => setSheet(null)}>
           <Text style={textOnDark.sectionHeading}>Look</Text>
+          {/* Which camera the look is for. Every camera, or one. */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+            {['all', ...LOOK_CAMERAS].map((c) => {
+              const on = lookCamera === c;
+              const here = c === 'all' || Boolean(cameras[c]);
+              return (
+                <Pressable
+                  key={c}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on, disabled: !here }}
+                  accessibilityLabel={`${c === 'all' ? 'Every camera' : CUTS.find((x) => x.role === c)?.label || c}${on ? ', chosen' : ''}${here ? '' : ', not connected'}`}
+                  disabled={!here}
+                  onPress={() => setLookCamera(c)}
+                  testID={`look-camera-${c}`}
+                  style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? color.teal : surface.quietDark, opacity: here ? 1 : 0.45 }}
+                >
+                  <Text style={{ fontFamily: on ? face.bold : face.regular, fontWeight: on ? '700' : '400', fontSize: 15, color: on ? color.ink : color.porcelain }}>
+                    {c === 'all' ? 'Every camera' : CUTS.find((x) => x.role === c)?.label || c}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <ScrollView style={{ maxHeight: 280 }}>
             {LOOK_CHOICES.map((l) => (
               <Pressable
                 key={l.key}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: lookKey === l.key }}
+                accessibilityLabel={`${l.label}${lookKey === l.key ? ', chosen' : ''}. ${l.note}`}
                 onPress={() => setLook({ lut: l.key, strength: 1 })}
+                testID={`look-${l.key}`}
                 style={{ paddingVertical: space.m, flexDirection: 'row', alignItems: 'center', gap: space.m }}
               >
                 <View style={{ flex: 1 }}>
@@ -710,6 +779,18 @@ export default function Console() {
       ) : null}
     </Screen>
   );
+}
+
+/** The cameras sending in a room, by artist and by the camera they are: { a: { main: true, close: true } }. */
+const NO_ROLES = Object.freeze({});
+function rolesInRoom(room) {
+  const out = {};
+  for (const c of camerasInRoom(room)) {
+    if (!c.role) continue;
+    const slot = c.slot || 'a';
+    (out[slot] = out[slot] || {})[c.role] = true;
+  }
+  return out;
 }
 
 /** One of the four round actions. Fix is the emphasised one, in orange. */

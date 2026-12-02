@@ -1,0 +1,13 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+import path from 'node:path';
+const H = path.dirname(new URL(import.meta.url).pathname);
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+page.on('pageerror', (e) => console.log('pageerror:', String(e).slice(0, 600)));
+await page.addInitScript(() => { globalThis.__phone = { available: true, current: true, calls: [], params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'] }; });
+await page.goto('file://' + path.join(H, 'out/index.html') + '?screen=console');
+await page.waitForTimeout(1200);
+await page.locator('[data-testid="cuts"]').click(); await page.waitForTimeout(300);
+for (const id of ['cut-main', 'cut-close', 'cut-side']) console.log(id, await page.locator(`[data-testid="${id}"]`).evaluate((e) => e.outerHTML.slice(0, 260)));
+await browser.close();
