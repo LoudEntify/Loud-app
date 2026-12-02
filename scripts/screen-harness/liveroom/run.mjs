@@ -40,7 +40,8 @@ const newPage = async (scene) => {
   await page.goto(`${base}#${encodeURIComponent(JSON.stringify(scene))}`);
   return page;
 };
-const shown = (page) => page.evaluate(() => [...document.querySelectorAll('#box video')].filter((v) => v.style.display !== 'none').map((v) => ({ camera: v.dataset.camera || null, left: v.style.left, top: v.style.top, width: v.style.width, height: v.style.height, z: v.style.zIndex, live: v.readyState >= 2 && !v.paused })));
+// What is on screen, as the stage itself reports it (programStage.js debug()): one entry per picture.
+const shown = (page) => page.evaluate(() => (globalThis.__src.debug()?.layers || []).filter((l) => l.shown).map((l) => ({ camera: l.shown, left: `${l.rect.x * 100}%`, top: `${l.rect.y * 100}%`, width: `${l.rect.w * 100}%`, height: `${l.rect.h * 100}%`, z: l.role === 'corner' ? '1' : '0', live: l.live, graded: l.graded })));
 const notice = (page) => page.evaluate(() => { const n = document.querySelector('#box [role="status"]'); return n && n.style.display !== 'none' ? n.textContent : ''; });
 const soundButton = (page) => page.evaluate(() => { const b = document.querySelector('#box button'); return Boolean(b) && b.style.display !== 'none'; });
 const sounds = (page) => page.evaluate(() => [...document.querySelectorAll('#box audio')].map((a) => ({ who: a.dataset.sound, muted: a.muted, paused: a.paused })));
@@ -133,6 +134,130 @@ const SHOW = { id: 'show-1', room_name: 'show-abc', performance_mode: 'solo', ac
   await page.evaluate(() => { globalThis.__world.down = true; });
   await page.waitForTimeout(1500);
   expect((await page.evaluate(() => globalThis.__world.rooms.length)) === left.rooms, 'leaving: and it has stopped trying');
+  await page.close();
+}
+
+// ── cuts, looks and transitions (2 Dec) ───────────────────────
+// The pretend cameras are flat colours: main teal (46,196,182), close
+// red (231,29,54), side purple (106,76,147). The stage's background is
+// ink (1,22,39). "Black" here means ink, or nothing to read.
+const TEAL = [46, 196, 182]; const RED = [231, 29, 54];
+const near = (c, want, tol = 28) => Boolean(c) && c.every((v, k) => Math.abs(v - want[k]) <= tol);
+const dark = (c) => !c || (c[0] < 30 && c[1] < 45 && c[2] < 60);
+const setNote = (page, note) => page.evaluate((n) => { const r = globalThis.__world.rooms.at(-1); r.metadata = JSON.stringify(n); r.emit('roomMetadataChanged'); }, note);
+const record = (page) => page.evaluate(() => { globalThis.__samples = []; const loop = () => { if (!globalThis.__samples) return; globalThis.__samples.push({ t: performance.now(), c: globalThis.__src.sample(0), d: globalThis.__src.debug() }); requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
+const stop = (page) => page.evaluate(() => { const s = globalThis.__samples; globalThis.__samples = null; return s; });
+{
+  const page = await newPage({ show: SHOW, people: [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}], ['camfeed-a-side-3', {}]] });
+  await page.waitForTimeout(1300);
+  expect(near(await page.evaluate(() => globalThis.__src.sample(0)), TEAL), `cut: it starts on the main camera, got ${JSON.stringify(await page.evaluate(() => globalThis.__src.sample(0)))}`);
+  const d0 = await page.evaluate(() => globalThis.__src.debug());
+  expect(d0.feeds.length === 3, `cut: every camera in the show is already playing, got ${JSON.stringify(d0.feeds)}`);
+  expect(await page.evaluate(() => [...document.querySelectorAll('#box video')].every((v) => v.readyState >= 2 && !v.paused)), 'cut: including the two that are not on air');
+
+  // A plain cut: sampled on every frame the browser draws.
+  await record(page);
+  await page.waitForTimeout(150);
+  await setNote(page, { cut: 'close', seq: 1, cutSeq: 1 });
+  await page.waitForTimeout(450);
+  let run = await stop(page);
+  expect(run.length > 15, `cut: enough frames were looked at (${run.length})`);
+  expect(run.every((s) => !dark(s.c)), `cut: no frame is black, got ${JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c))}`);
+  expect(run.every((s) => near(s.c, TEAL) || near(s.c, RED)), `cut: every frame is one camera or the other, never a mix, got ${JSON.stringify(run.filter((s) => !near(s.c, TEAL) && !near(s.c, RED)).slice(0, 3).map((s) => s.c))}`);
+  expect(near(run.at(-1).c, RED), 'cut: and it ends on the close camera');
+  { const firstRed = run.findIndex((s) => near(s.c, RED)); expect(firstRed > 0 && run.slice(firstRed).every((s) => near(s.c, RED)), 'cut: once it has cut it does not flick back'); }
+  expect((await page.evaluate(() => globalThis.__src.debug())).cuts === 1, 'cut: one cut was made');
+
+  // Ten cuts in a row, as a controller working the buttons would.
+  await record(page);
+  for (let k = 0; k < 10; k += 1) { await setNote(page, { cut: k % 2 ? 'close' : 'main', seq: 2 + k, cutSeq: 2 + k }); await page.waitForTimeout(90); }
+  await page.waitForTimeout(200);
+  run = await stop(page);
+  expect(run.every((s) => !dark(s.c)), `ten cuts: no frame is black in ${run.length} frames`);
+  expect(near(run.at(-1).c, RED), 'ten cuts: and it is on the last camera asked for');
+
+  // A camera that has only just joined and has no picture yet.
+  await page.evaluate(() => { const p = globalThis.__person('camfeed-a-side-9', { lateMs: 700 }); const r = globalThis.__world.rooms.at(-1); r.remoteParticipants.delete('camfeed-a-side-3'); r.remoteParticipants.set(p.identity, p); r.emit('trackSubscribed', p.videoTrackPublications.values().next().value.track, null, p); });
+  await page.waitForTimeout(100);
+  await record(page);
+  await setNote(page, { cut: 'side', seq: 20, cutSeq: 20 });
+  await page.waitForTimeout(350);
+  let mid = await page.evaluate(() => globalThis.__src.debug());
+  expect(mid.layers[0].shown === 'camfeed-a-close-2' && mid.layers[0].waitingFor === 'camfeed-a-side-9', `late camera: the camera on air stays on air until the new one has a picture, got ${JSON.stringify(mid.layers[0])}`);
+  await page.waitForTimeout(900);
+  run = await stop(page);
+  expect(run.every((s) => !dark(s.c)), `late camera: no frame is black while waiting, got ${JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c))}`);
+  expect((await page.evaluate(() => globalThis.__src.debug())).layers[0].shown === 'camfeed-a-side-9', 'late camera: and it goes on air when its picture arrives');
+  expect(near(run.at(-1).c, [106, 76, 147]), `late camera: showing its own picture, got ${JSON.stringify(run.at(-1).c)}`);
+
+  // A look on one camera.
+  await setNote(page, { cut: 'close', seq: 30, cutSeq: 30, looks: { close: { lut: 'mono', strength: 1 } } });
+  await page.waitForTimeout(400);
+  let d = await page.evaluate(() => globalThis.__src.debug());
+  expect(d.gl, 'look: this browser can draw looks');
+  let c = await page.evaluate(() => globalThis.__src.sample(0));
+  expect(d.layers[0].graded && c && Math.abs(c[0] - c[1]) < 10 && Math.abs(c[1] - c[2]) < 10, `look: the close camera is black and white, got ${JSON.stringify(c)}`);
+  await page.screenshot({ path: path.join(OUT, '4-look-mono.png') });
+  // Cut to a camera with no look of its own: it is in colour.
+  await record(page);
+  await setNote(page, { cut: 'main', seq: 31, cutSeq: 31, looks: { close: { lut: 'mono', strength: 1 } } });
+  await page.waitForTimeout(350);
+  run = await stop(page);
+  expect(run.every((s) => !dark(s.c)), 'look: cutting from a graded camera to a plain one has no black frame');
+  expect(near(run.at(-1).c, TEAL) && !run.at(-1).d.layers[0].graded, `look: the main camera is as it is, got ${JSON.stringify(run.at(-1).c)}`);
+  // The same look at half strength is between the two.
+  await setNote(page, { cut: 'close', seq: 32, cutSeq: 32, looks: { close: { lut: 'mono', strength: 0.5 } } });
+  await page.waitForTimeout(350);
+  c = await page.evaluate(() => globalThis.__src.sample(0));
+  expect(c && c[0] > c[1] + 20 && c[0] < 225, `look: at half strength it is part way, got ${JSON.stringify(c)}`);
+  // A look for the whole show reaches a camera with none of its own.
+  await setNote(page, { cut: 'main', seq: 33, cutSeq: 33, look: { lut: 'mono', strength: 1 } });
+  await page.waitForTimeout(350);
+  c = await page.evaluate(() => globalThis.__src.sample(0));
+  expect(c && Math.abs(c[0] - c[1]) < 10 && Math.abs(c[1] - c[2]) < 10, `look: a look for every camera is on the main camera, got ${JSON.stringify(c)}`);
+  // And it comes off again.
+  await setNote(page, { cut: 'main', seq: 34, cutSeq: 34 });
+  await page.waitForTimeout(300);
+  expect(near(await page.evaluate(() => globalThis.__src.sample(0)), TEAL), 'look: taking the look off shows the camera as it is');
+
+  // A crossfade.
+  await setNote(page, { cut: 'main', seq: 40, cutSeq: 40, transition: { type: 'fade', durationMs: 600 } });
+  await page.waitForTimeout(200);
+  await record(page);
+  await page.waitForTimeout(100);
+  await setNote(page, { cut: 'close', seq: 41, cutSeq: 41, transition: { type: 'fade', durationMs: 600 } });
+  await page.waitForTimeout(1000);
+  run = await stop(page);
+  const mixes = run.filter((s) => !near(s.c, TEAL, 20) && !near(s.c, RED, 20));
+  expect(run.every((s) => !dark(s.c)), `fade: no frame is black, got ${JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c))}`);
+  expect(mixes.length >= 5, `fade: there are frames part way between the two cameras (${mixes.length} of ${run.length})`);
+  expect(mixes.every((s) => s.c[0] > 40 && s.c[0] < 235), `fade: and they are mixes of the two, got ${JSON.stringify(mixes.slice(0, 3).map((s) => s.c))}`);
+  expect(near(run[0].c, TEAL) && near(run.at(-1).c, RED), 'fade: from the main camera to the close camera');
+  { const span = mixes.length ? mixes.at(-1).t - mixes[0].t : 0; expect(span > 300 && span < 800, `fade: it lasts about as long as it was asked to (${Math.round(span)} ms of 600)`); }
+  expect((await page.evaluate(() => globalThis.__src.debug())).fx === null, 'fade: and it gets out of the way when it is done');
+  // Back to plain cuts.
+  await setNote(page, { cut: 'close', seq: 42, cutSeq: 41 });
+  await record(page);
+  await setNote(page, { cut: 'main', seq: 43, cutSeq: 42 });
+  await page.waitForTimeout(300);
+  run = await stop(page);
+  expect(run.every((s) => near(s.c, TEAL) || near(s.c, RED)), 'fade off: a cut is a cut again');
+
+  // Every other transition runs, ends, and never shows an empty frame.
+  for (const type of ['flash', 'dip', 'swipe', 'whip', 'punch', 'filmroll', 'glitch', 'lightleak']) {
+    const to = (await page.evaluate(() => globalThis.__src.debug())).layers[0].shown.includes('close') ? 'main' : 'close';
+    await setNote(page, { cut: to === 'main' ? 'close' : 'main', seq: 50, cutSeq: 50, transition: { type, durationMs: 300 } });
+    await page.waitForTimeout(120);
+    await record(page);
+    await setNote(page, { cut: to, seq: 51, cutSeq: 51, transition: { type, durationMs: 300 } });
+    await page.waitForTimeout(150);
+    const during = await page.evaluate(() => globalThis.__src.debug());
+    await page.waitForTimeout(450);
+    run = await stop(page);
+    expect(during.fx?.type === type, `${type}: it runs, got ${JSON.stringify(during.fx)}`);
+    expect(run.every((s) => s.c !== null), `${type}: there is always a picture`);
+    expect(near(run.at(-1).c, to === 'close' ? RED : TEAL) && run.at(-1).d.fx === null, `${type}: it ends on the camera asked for and gets out of the way, got ${JSON.stringify(run.at(-1).c)}`);
+  }
   await page.close();
 }
 
