@@ -34,6 +34,7 @@ const byName = {
   'expo-battery': m('expo.js'), 'expo-device': m('expo.js'), 'expo-crypto': m('expo.js'), 'react-native-safe-area-context': m('expo.js'),
   '@livekit/react-native': m('expo.js'), '@livekit/react-native-webrtc': m('expo.js'), '@react-native-async-storage/async-storage': m('expo.js'), 'react-native-svg': m('svg.js'),
   'expo-keep-awake': m('expo.js'), 'react-native-qrcode-svg': m('qr.js'),
+  'expo-haptics': m('expo.js'),
   'expo-video': m('video.js'),
   'livekit-client': m('livekit-client.js'),
   'react-native-youtube-iframe': m('youtube.js'),

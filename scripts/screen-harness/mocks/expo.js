@@ -4,8 +4,8 @@ const P = () => (globalThis.__phone || {});
 // expo-router
 export const router = { push: (p) => (P().calls || []).push(['push', p]), back: () => (P().calls || []).push(['back']), replace: (p) => (P().calls || []).push(['replace', p]) };
 const PARAMS = {};
-export const useLocalSearchParams = () => PARAMS;
-export const useIsFocused = () => true;
+export const useLocalSearchParams = () => P().params || PARAMS;
+export const useIsFocused = () => !P().unfocused;
 // expo-camera
 export const CameraView = ({ style, facing }) => <View style={[style, { backgroundColor: '#55606b', alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: '#fff' }}>FALLBACK VIEWFINDER ({facing})</Text></View>;
 const PERM_OK = { granted: true, canAskAgain: false }; const PERM_NO = { granted: false, canAskAgain: false }; const ask = async () => {};
@@ -41,3 +41,9 @@ export const RTCView = ({ style, streamURL, mirror, zOrder }) => (
     <Text style={{ color: '#fff', fontSize: zOrder ? 10 : 16, textAlign: 'center' }}>{`VIDEO ${streamURL}${mirror ? ' (mirrored)' : ''}`}</Text>
   </View>
 );
+// expo-haptics
+export const ImpactFeedbackStyle = { Light: 'light', Medium: 'medium', Heavy: 'heavy' };
+export const NotificationFeedbackType = { Success: 'success', Warning: 'warning', Error: 'error' };
+export const impactAsync = async () => {};
+export const selectionAsync = async () => {};
+export const notificationAsync = async () => {};

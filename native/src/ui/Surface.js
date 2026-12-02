@@ -10,7 +10,8 @@
 // laid over the base at the angle and corner the board puts it in. Stacked,
 // they read as the same screen; `pointerEvents="none"` keeps every layer
 // out of the way of anything the person can touch.
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, ScrollView } from 'react-native';
+import { useKeyboardCover } from './keyboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { gradient, surface, radius, space, color, face } from './tokens';
 
@@ -33,9 +34,17 @@ function Washes({ layers }) {
  * else — the first of the six rules that are easy to break.
  */
 export function Screen({ dark = false, style, children, ...rest }) {
+  // Every screen makes room for the keyboard (./keyboard.js): a form
+  // that scrolls gets shorter, so the field being typed in can be
+  // scrolled into view instead of sitting under the keyboard. Things
+  // placed by their distance from an edge are not moved by this; the
+  // screens that have those (the console, a show) lift them themselves.
+  const kb = useKeyboardCover();
   return (
     <View
-      style={[{ flex: 1, backgroundColor: dark ? gradient.base.dark : gradient.base.light }, style]}
+      ref={kb.ref}
+      onLayout={kb.onLayout}
+      style={[{ flex: 1, backgroundColor: dark ? gradient.base.dark : gradient.base.light }, style, kb.cover > 0 ? { paddingBottom: kb.cover } : null]}
       {...rest}
     >
       <Washes layers={dark ? gradient.darkSilk : gradient.lightSilk} />
@@ -88,8 +97,11 @@ export function MediaTile({ label, style, children, ...rest }) {
  * sheet you cannot leave by tapping away is a sheet people feel trapped in.
  */
 export function Sheet({ onDismiss, dark = false, style, children, label }) {
+  // A sheet with a field in it rises with the keyboard (./keyboard.js).
+  // Every sheet does, so no screen has to remember to.
+  const kb = useKeyboardCover();
   return (
-    <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end' }}>
+    <View ref={kb.ref} onLayout={kb.onLayout} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', paddingBottom: kb.cover }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close"
@@ -107,10 +119,23 @@ export function Sheet({ onDismiss, dark = false, style, children, label }) {
           paddingTop: space.m,
           paddingBottom: 28,
           gap: space.m,
+          // Never taller than the space above the keyboard: what does
+          // not fit scrolls, so the button at the bottom of a long
+          // sheet can still be reached with the keyboard up.
+          maxHeight: '100%',
         }, style]}
       >
         <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: dark ? 'rgba(253,255,252,0.25)' : 'rgba(1,22,39,0.2)' }} />
-        {children}
+        <ScrollView
+          bounces={false}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={{ gap: space.m }}
+        >
+          {children}
+        </ScrollView>
       </View>
     </View>
   );

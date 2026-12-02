@@ -20,7 +20,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
 import {
   Screen, MediaTile, Sheet, Button, Badge, Field, ErrorPanel, LiveNotice, OwnCameraView, Stage, Icon,
-  color, space, radius, surface, textOnDark, text, face, gradient,
+  color, space, radius, surface, textOnDark, text, face, gradient, useKeyboardCover,
 } from '../../../src/ui';
 import { api } from '../../../src/api';
 import { supabase, useSession } from '../../../src/session';
@@ -36,6 +36,8 @@ import { cuesFromSheet } from '@loud/lib/cueTake.js';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
 import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, DEFAULT_CUT } from '@loud/lib/liveCuts.js';
+import { bottomAboveKeyboard } from '@loud/lib/keyboardSpace.js';
+import { report } from '../../../src/report';
 
 const TICK_MS = 4000;
 // app/api/viewer/comments/route.js truncates at 500; stopping the field
@@ -61,6 +63,12 @@ export default function Console() {
   const [chatPane, setChatPane] = useState(false);
   const [sending, setSending] = useState(false);
   const [hideComments, setHideComments] = useState(false);
+  // How much of the screen the keyboard covers. The chat box sits 216
+  // above the bottom, over the buttons; a keyboard is taller than that
+  // and used to cover the box the artist was typing into (Korey, 2 Dec,
+  // point 8). It now rides just above the keyboard.
+  const kb = useKeyboardCover();
+  useEffect(() => { if (kb.cover > 0) report('keyboard', { screen: 'console', cover: kb.cover }, id); }, [kb.cover, id]);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(null);      // 'live' | 'end' | 'look'
   const [sheet, setSheet] = useState(null);    // 'cuts' | 'look' | 'prompt' | 'track'
@@ -430,8 +438,9 @@ export default function Console() {
       ) : null}
 
       {/* Comments */}
+      <View ref={kb.ref} onLayout={kb.onLayout} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
       {!hideComments ? (
-        <View style={{ position: 'absolute', left: space.l, bottom: 216, gap: space.sm, ...(chatPane ? { right: space.l, backgroundColor: 'rgba(1,22,39,0.9)', borderRadius: 16, padding: 8 } : { width: 280 }) }}>
+        <View testID="console-chat" style={{ position: 'absolute', left: space.l, bottom: bottomAboveKeyboard(216, kb.cover), gap: space.sm, ...(chatPane || kb.cover > 0 ? { right: space.l, backgroundColor: 'rgba(1,22,39,0.9)', borderRadius: 16, padding: 8 } : { width: 280 }) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={textOnDark.label}>Comments</Text>
             <Button kind="quietDark" size="tiny" onPress={() => setHideComments(true)}>Hide</Button>
@@ -480,7 +489,10 @@ export default function Console() {
       ) : null}
 
       {/* The four actions */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 108, flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
+      {/* Spread across whatever width the phone has. At a fixed 68 wide
+          with 18 between, five of them are 412 across, and on a phone
+          360 wide the first and last ran off the sides. */}
+      <View style={{ position: 'absolute', left: 6, right: 6, bottom: 108, flexDirection: 'row', justifyContent: 'space-evenly' }}>
         <Action label="Prompt" onPress={() => { setPromptError(null); setSheet('prompt'); }} testID="console-prompt"><Icon.Chat size={24} color={color.porcelain} /></Action>
         <Action label="Vote" onPress={() => { setPromptError(null); setSheet('vote'); }} testID="console-vote"><Icon.Chart size={24} color={color.porcelain} /></Action>
         <Action label="Cuts" onPress={() => setSheet('cuts')} testID="cuts"><Icon.Camera size={24} color={color.porcelain} /></Action>
@@ -703,7 +715,7 @@ export default function Console() {
 /** One of the four round actions. Fix is the emphasised one, in orange. */
 function Action({ label, onPress, children, emphasis = false, testID }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} style={{ width: 68, alignItems: 'center', gap: 6 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} style={{ width: 62, alignItems: 'center', gap: 6 }}>
       <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: emphasis ? color.orange : surface.quietDark }}>
         {children}
       </View>

@@ -527,6 +527,138 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   }
 }
 
+// ── M, N, O: the third device test (2 Dec) ────────────────────
+async function openScreen(screen, { w = 390, h = 844, phone = {} } = {}) {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/BackHandler is not supported on web|ERR_TUNNEL_CONNECTION_FAILED|ERR_NAME_NOT_RESOLVED|Failed to load resource/.test(m.text())) problems.push(`console: ${m.text().slice(0, 300)}`); });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${String(e).slice(0, 400)}`));
+  await page.addInitScript((p) => { globalThis.__phone = { available: true, current: true, calls: [], ...p }; }, phone);
+  await page.goto(url + `?screen=${screen}`); await page.waitForTimeout(1100);
+  return { page, context };
+}
+const bottomOf = async (loc) => { const r = await loc.boundingBox(); return r ? r.y + r.height : null; };
+
+// M: the keyboard never covers a typing box.
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const kbTop = h - 320;
+  // The artist's console: the chat box.
+  {
+    const { page, context } = await openScreen('console', { w, h, phone: { params: { id: 'show1' } } });
+    const tag = `keyboard console ${w}`;
+    const box = page.locator('[data-testid="console-chat"] input, [data-testid="console-chat"] textarea').first();
+    expect(await box.count() === 1, `${tag}: the console has a chat box`);
+    const rest = await bottomOf(t(page, 'console-chat'));
+    for (const id of ['console-prompt', 'console-vote', 'cuts', 'track']) {
+      const r = await t(page, id).boundingBox();
+      expect(r && r.x >= 0 && r.x + r.width <= w + 0.5, `${tag}: the ${id} button is on screen (${Math.round(r?.x)}..${Math.round((r?.x || 0) + (r?.width || 0))} of ${w})`);
+    }
+    await page.evaluate((y) => globalThis.__keyboard(y), kbTop); await page.waitForTimeout(250);
+    const up = await bottomOf(t(page, 'console-chat'));
+    const input = await bottomOf(box);
+    expect(up != null && up <= kbTop + 0.5, `${tag}: the chat block ends above the keyboard (ends ${Math.round(up)}, keyboard starts ${kbTop})`);
+    expect(input != null && input <= kbTop + 0.5, `${tag}: the box being typed in is above the keyboard (ends ${Math.round(input)}, keyboard starts ${kbTop})`);
+    const top = (await t(page, 'console-chat').boundingBox())?.y;
+    expect(top != null && top >= 0, `${tag}: the chat block is not pushed off the top (starts ${Math.round(top)})`);
+    await shot(page, `M1-console-keyboard-${w}`);
+    await page.evaluate(() => globalThis.__keyboard(null)); await page.waitForTimeout(250);
+    const back = await bottomOf(t(page, 'console-chat'));
+    expect(Math.abs(back - rest) < 1, `${tag}: it goes back where it was when the keyboard closes (${Math.round(rest)} then ${Math.round(back)})`);
+
+    // A sheet with fields in it: the vote, the tallest one.
+    await t(page, 'console-vote').click(); await page.waitForTimeout(250);
+    await t(page, 'vote-add-option').click(); await t(page, 'vote-add-option').click(); await page.waitForTimeout(150);
+    await page.evaluate((y) => globalThis.__keyboard(y), kbTop); await page.waitForTimeout(250);
+    for (const id of ['vote-text', 'vote-option-0']) {
+      await t(page, id).scrollIntoViewIfNeeded();
+      const b = await bottomOf(t(page, id)); const y = (await t(page, id).boundingBox())?.y;
+      expect(b != null && b <= kbTop + 0.5 && y >= 0, `${tag}: the vote sheet's ${id} can be seen above the keyboard (${Math.round(y)}..${Math.round(b)}, keyboard starts ${kbTop})`);
+    }
+    await t(page, 'vote-send').scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
+    const send = await bottomOf(t(page, 'vote-send'));
+    expect(send != null && send <= kbTop + 0.5, `${tag}: the vote sheet's send button can be reached above the keyboard (ends ${Math.round(send)}, keyboard starts ${kbTop})`);
+    await shot(page, `M2-vote-keyboard-${w}`);
+    await context.close();
+  }
+  // The viewer's show.
+  {
+    const { page, context } = await openScreen('show', { w, h });
+    const tag = `keyboard show ${w}`;
+    const box = page.locator('input, textarea').first();
+    await page.evaluate((y) => globalThis.__keyboard(y), kbTop); await page.waitForTimeout(250);
+    const input = await bottomOf(box);
+    expect(input != null && input <= kbTop + 0.5, `${tag}: the viewer's typing box is above the keyboard (ends ${Math.round(input)}, keyboard starts ${kbTop})`);
+    expect(await t(page, 'show-support').count() === 0, `${tag}: the side buttons step aside while typing`);
+    const leave = await t(page, 'show-leave').boundingBox();
+    expect(leave && leave.y >= 0, `${tag}: the top bar stays on screen`);
+    await shot(page, `M3-show-keyboard-${w}`);
+    await page.evaluate(() => globalThis.__keyboard(null)); await page.waitForTimeout(250);
+    expect(await t(page, 'show-support').count() === 1, `${tag}: the side buttons come back`);
+
+    // O: hide and show the comments.
+    const tag2 = `hide chat ${w}`;
+    expect((await t(page, 'show-chat').innerText()).includes('Ama'), `${tag2}: comments are showing to begin with`);
+    await tapCheck(page, `${tag2} (showing)`);
+    await t(page, 'show-chat-toggle').click(); await page.waitForTimeout(150);
+    expect((await t(page, 'show-chat').innerText()).trim() === '', `${tag2}: Hide chat takes the comments away`);
+    expect(await page.locator('input, textarea').count() === 0, `${tag2}: and the typing box with them`);
+    expect((await t(page, 'show-chat-toggle').innerText()).includes('Show chat'), `${tag2}: the button now offers to bring them back`);
+    expect(await t(page, 'show-support').count() === 1, `${tag2}: Support is still there`);
+    await shot(page, `O1-chat-hidden-${w}`);
+    await t(page, 'show-chat-toggle').click(); await page.waitForTimeout(150);
+    expect((await t(page, 'show-chat').innerText()).includes('Ama') && await page.locator('input, textarea').count() === 1, `${tag2}: Show chat brings both back`);
+    await context.close();
+  }
+}
+
+// N: Discover keeps up.
+{
+  const card = (id, extra = {}, kind = 'soon') => ({ kind, show: { id, title: `Show ${id}`, derived_state: kind === 'live' ? 'live' : 'waiting', delivery: 'loudentify-live', performance_mode: 'solo', room_name: `show-${id}`, cover_url: null, genre: 'Afrobeats', artist: { display_name: 'Korey', username: 'korey' }, ...extra } });
+  const { page, context } = await openScreen('discover', { phone: { feed: [card('one')] } });
+  const feedCalls = async () => (await calls(page, 'api')).filter((c) => c[2] === '/api/viewer/feed').length;
+  expect(await page.getByText('Show one').count() >= 1, 'discover: the feed shows');
+  expect(await t(page, 'show-cover').count() === 0, 'discover: a show with no cover draws none');
+  const first = await feedCalls();
+  // A show is booked, with a cover, while Discover is open. Nothing restarts the app.
+  await page.evaluate((c) => { globalThis.__phone.feed = [c, ...globalThis.__phone.feed]; }, card('week1', { title: 'Week 1', cover_url: 'https://x.test/cover.jpg' }));
+  await page.waitForTimeout(4300);
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(600);
+  expect(await feedCalls() > first, 'discover: coming back to the app asks for the feed again');
+  expect(await page.getByText('Week 1').count() >= 1, 'discover: the show booked while Discover was open is now on it');
+  expect(await page.getByText('Show one').count() >= 1, 'discover: the card that was being watched is still there');
+  await page.mouse.wheel(0, -2000); await page.waitForTimeout(400);
+  await shot(page, 'N1-discover-new-show');
+  expect(await t(page, 'show-cover').count() >= 1, 'discover: and its cover is drawn');
+  // The same ask twice in a row is one ask.
+  const mid = await feedCalls();
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(300);
+  expect(await feedCalls() === mid, 'discover: asks made together count as one');
+  // A reload that fails leaves the feed alone.
+  await page.evaluate(() => { globalThis.__phone.feedFails = true; });
+  await page.waitForTimeout(4300);
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(500);
+  expect(await page.getByText('Week 1').count() >= 1 && await page.getByText('We could not load Discover').count() === 0, 'discover: a reload that fails leaves what is on screen alone');
+  await context.close();
+
+  // A live show with a cover: the cover holds the screen until there is a picture.
+  const live = await openScreen('discover', { phone: { feed: [card('live1', { title: 'On now', cover_url: 'https://x.test/cover.jpg' }, 'live')], remotes: [] } });
+  expect(await t(live.page, 'show-cover').count() === 1, 'discover live: the cover is up while the live show has no picture');
+  await shot(live.page, 'N2-discover-live-cover');
+  await live.context.close();
+  const pic = await openScreen('discover', { phone: { feed: [card('live1', { title: 'On now', cover_url: 'https://x.test/cover.jpg' }, 'live')], remotes: ['contestant-a-x1'] } });
+  await pic.page.waitForTimeout(600);
+  expect(await t(pic.page, 'show-cover').count() === 0, 'discover live: the cover gives way once the show has a picture');
+  expect(await t(pic.page, 'live-room').count() === 1, 'discover live: and the show is playing');
+  await pic.context.close();
+  // Discover behind another screen plays nothing.
+  const away = await openScreen('discover', { phone: { unfocused: true, feed: [card('live1', {}, 'live')], remotes: ['contestant-a-x1'] } });
+  expect(await t(away.page, 'live-room').count() === 0, 'discover behind another screen: no show is joined or playing');
+  await away.context.close();
+}
+
 // ── H: a cover on the booking form ────────────────────────────
 for (const [w, h] of [[390, 844], [360, 640]]) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

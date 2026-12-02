@@ -650,3 +650,15 @@ One thing to know. A show now ends only when End show is pressed, as you asked. 
 If you want a warning for a show left on (a notification after some time with no artist in it, never an automatic end), say so and I will build it.
 
 Reviews needed before promotion: `app/api/performer/join-show/route.js` and `app/api/camfeed/session/route.js` (who is let into a show's room, and for how long).
+
+## After your third device test (2 Dec)
+
+What staging showed for point 1: your show "Week 1" was booked at 09:28 with a video cover. Your phone fetched the cover while the booking form was open and never again. Discover had loaded once when the app opened and did not look again, so the new show was not on it.
+
+- [ ] **Book a show with a cover, then open Discover on another phone that already had the app open.** Within about twenty seconds the show is there with its cover. Pulling down on Discover asks straight away.
+- [ ] **Go live and look at Discover on the other phone.** The cover stays until your picture arrives, then the show plays.
+- [ ] **Console: tap the chat box.** The box rises and sits on top of the keyboard. Close the keyboard and it goes back.
+- [ ] **Console: Prompt and Vote.** Each field can be seen while you type in it, and the send button can be reached with the keyboard open (the sheet scrolls if it has to).
+- [ ] **Viewer: tap the chat box in a show.** It sits on top of the keyboard. The side buttons step aside while you type and come back after.
+- [ ] **Viewer: Hide chat** (the fifth button on the right). Comments and the typing box go. Show chat brings them back.
+- [ ] **Any other typing box that is still covered.** Tell me which screen. Every screen and sheet now makes room, but I have only seen it in a simulated phone.
