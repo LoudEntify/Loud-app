@@ -19,13 +19,14 @@ import { Room, RoomEvent } from 'livekit-client';
 import { color, face } from '../ui';
 import { api } from '../api';
 import {
-  parseRoomState, stageFor, isPerformerIdentity, livePositionMs, viewerIdentity, createLiveLink,
+  parseRoomState, stageFor, isPerformerIdentity, livePositionMs, viewerIdentity, createLiveLink, roleOfIdentity,
 } from '@loud/lib/player/liveRoomRules.js';
+import { lookFor } from '@loud/lib/program.js';
+import { ProgramStage } from './ProgramStage';
 
-let VideoTrack = null;
 let AudioSession = null;
 let AndroidAudioTypePresets = null;
-try { ({ VideoTrack, AudioSession, AndroidAudioTypePresets } = require('@livekit/react-native')); } catch { /* Expo Go: no native LiveKit */ }
+try { ({ AudioSession, AndroidAudioTypePresets } = require('@livekit/react-native')); } catch { /* Expo Go: no native LiveKit */ }
 
 // ── A VIEWER IS LISTENING TO MUSIC, NOT ON A CALL ─────────────
 // LiveKit sets a phone up for a two-way call unless told otherwise:
@@ -147,30 +148,27 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
   const hasPicture = stage.length > 0;
   useEffect(() => { onPicture?.(hasPicture); }, [hasPicture, onPicture]);
 
+  // The look each camera has: its own, or the show's (lib/program.js).
+  const showLook = noted.look || show?.look || null;
+  const lookOf = (identity) => lookFor(noted, roleOfIdentity(identity), showLook);
+
   return (
     <View style={{ width, height, backgroundColor: color.inkDeep, overflow: 'hidden' }} testID="live-room">
-      {VideoTrack ? stage.map((layer) => (
-        <View
-          key={`${layer.slot}-${layer.role}`}
-          style={{
-            position: 'absolute', overflow: 'hidden',
-            left: layer.rect.x * width, top: layer.rect.y * height, width: layer.rect.w * width, height: layer.rect.h * height,
-            borderRadius: layer.role === 'corner' ? 10 : 0,
-          }}
-        >
-          <VideoTrack
-            trackRef={{ participant: layer.camera.participant, publication: layer.camera.publication, source: 'camera' }}
-            style={{ flex: 1 }}
-            // 'cover' fills the space and crops; 'contain' shows all of the
-            // picture with bars. A landscape show on an upright phone is
-            // shown whole: filling would cut away most of it.
-            objectFit={layer.role === 'corner' ? 'cover' : fit}
-            // Android draws video on its own surface: the small picture
-            // has to be told it sits on top of the big one.
-            zOrder={layer.role === 'corner' ? 1 : 0}
-          />
-        </View>
-      )) : null}
+      {/* Every camera drawing all the time, the one on air on top: a cut
+          is never a black frame, and a look and a transition can be
+          drawn (./ProgramStage.js). */}
+      {status === 'live' && r ? (
+        <ProgramStage
+          cameras={camerasIn(r)}
+          layers={stage.map((layer) => ({ identity: layer.camera.identity, role: layer.role, rect: layer.rect, look: lookOf(layer.camera.identity) }))}
+          transition={noted.transition}
+          lookOf={lookOf}
+          width={width}
+          height={height}
+          fit={fit}
+          showId={show?.id || null}
+        />
+      ) : null}
       {line ? (
         <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain, textAlign: 'center' }} accessibilityLiveRegion="polite" testID="live-room-line">{line}</Text>

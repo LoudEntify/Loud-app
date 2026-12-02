@@ -538,6 +538,8 @@ async function openScreen(screen, { w = 390, h = 844, phone = {} } = {}) {
   return { page, context };
 }
 const bottomOf = async (loc) => { const r = await loc.boundingBox(); return r ? r.y + r.height : null; };
+/** The camera in a place on screen, as the stage marks it (ProgramStage.js). Empty when nothing is on air there. */
+const onAir = async (page, place = 0) => { const el = t(page, `on-air-${place}`); return (await el.count()) ? el.first().innerText() : ''; };
 
 // M: the keyboard never covers a typing box.
 for (const [w, h] of [[390, 844], [360, 640]]) {
@@ -666,7 +668,7 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   const tag = `cuts ${w}`;
   const programCalls = async () => (await calls(page, 'api')).filter((c) => c[1] === 'POST' && /\/program$/.test(c[2])).map((c) => c[3]);
   const ticks = async () => (await calls(page, 'api')).filter((c) => /\/tick$/.test(c[2])).map((c) => c[3]);
-  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), `${tag}: the show opens on the main camera`);
+  expect((await onAir(page)).includes('camfeed-a-wide-me'), `${tag}: the show opens on the main camera`);
   const t0 = await ticks();
   expect(t0.length >= 1 && t0.every((b) => b.v === 2 && b.cut === undefined), `${tag}: the heartbeat does not say which camera is on air, got ${JSON.stringify(t0[0])}`);
 
@@ -681,18 +683,18 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   await t(page, 'cut-close').click(); await page.waitForTimeout(300);
   const sent = await programCalls();
   expect(sent.length === 1 && sent[0].take === 'close' && sent[0].by === 'artist', `${tag}: the cut is asked of the server, got ${JSON.stringify(sent)}`);
-  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), `${tag}: and the close camera is on screen`);
+  expect((await onAir(page)).includes('camfeed-a-close-x1'), `${tag}: and the close camera is on screen`);
   expect((await page.locator('body').innerText()).includes('Director: Manual'), `${tag}: a cut by hand is Manual`);
 
   // A camera that is not there: refused, said why, nothing sent, picture unmoved.
   await t(page, 'cut-side').click({ force: true }); await page.waitForTimeout(200);
   expect((await programCalls()).length === 1, `${tag}: a cut to a camera that is not there is not sent`);
-  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), `${tag}: and the picture stays`);
+  expect((await onAir(page)).includes('camfeed-a-close-x1'), `${tag}: and the picture stays`);
 
   // Somebody else cuts (a laptop, a second person): the room says so and this screen follows.
   await page.evaluate(() => { const r = globalThis.__room; r.metadata = JSON.stringify({ cut: 'main', mode: 'manual', seq: 9, cutSeq: 9, at: Date.now() }); r._emit('roomMetadataChanged'); });
   await page.waitForTimeout(250);
-  expect((await page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), `${tag}: a cut made on another device shows here`);
+  expect((await onAir(page)).includes('camfeed-a-wide-me'), `${tag}: a cut made on another device shows here`);
   expect((await programCalls()).length === 1, `${tag}: following someone else's cut sends nothing back`);
 
   // Back to Auto.
@@ -720,9 +722,78 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   const bad = await openScreen('console', { w, h, phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'], programFails: true } });
   await t(bad.page, 'cuts').click(); await bad.page.waitForTimeout(200);
   await t(bad.page, 'cut-close').click(); await bad.page.waitForTimeout(400);
-  expect((await bad.page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), `${tag}: a cut the server refused is put back`);
+  expect((await onAir(bad.page)).includes('camfeed-a-wide-me'), `${tag}: a cut the server refused is put back`);
   expect(await t(bad.page, 'cut-refused').count() === 1, `${tag}: and the artist is told it did not take`);
   await bad.context.close();
+}
+
+// ── Q: the stage on a phone: no black frame, looks, and the way back ──
+{
+  // The artist's console. Two cameras, both drawing, the one on air on top.
+  const { page, context } = await openScreen('console', { phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'], lateCameras: { 'camfeed-a-close-x1': 2300 } } });
+  const tag = 'stage';
+  expect(await t(page, 'camera-camfeed-a-wide-me').count() === 1 && await t(page, 'camera-camfeed-a-close-x1').count() === 1, `${tag}: every camera in the show has its own view, on air or not`);
+  expect((await onAir(page)).includes('camfeed-a-wide-me'), `${tag}: the main camera is on air`);
+  // Cut to a camera that has not drawn a frame yet (its first frame comes 2.3 s after it joins).
+  await t(page, 'cuts').click(); await page.waitForTimeout(200);
+  await t(page, 'cut-close').click(); await page.waitForTimeout(250);
+  expect((await onAir(page)).includes('camfeed-a-wide-me'), `${tag}: a camera with no picture yet is not put on air; the one on air stays, got "${await onAir(page)}"`);
+  await page.waitForTimeout(1300);
+  expect((await onAir(page)).includes('camfeed-a-close-x1'), `${tag}: it goes on air once it has a picture, got "${await onAir(page)}"`);
+  // Now both have drawn: a cut is immediate, both ways.
+  await t(page, 'cut-main').click(); await page.waitForTimeout(120);
+  expect((await onAir(page)).includes('camfeed-a-wide-me'), `${tag}: a cut to a camera that is already drawing is immediate`);
+  await t(page, 'cut-close').click(); await page.waitForTimeout(120);
+  expect((await onAir(page)).includes('camfeed-a-close-x1'), `${tag}: and back`);
+  expect(await t(page, 'camera-camfeed-a-wide-me').count() === 1, `${tag}: the camera that went off air is still there, still drawing`);
+  // A look on the close camera is drawn by its own view, on air or not.
+  await page.getByText('Change the look').click(); await page.waitForTimeout(200);
+  await t(page, 'look-camera-close').click(); await t(page, 'look-mono').scrollIntoViewIfNeeded(); await t(page, 'look-mono').click(); await page.waitForTimeout(300);
+  expect((await onAir(page)).includes('look@1'), `${tag}: the camera on air is drawn with its look, got "${await onAir(page)}"`);
+  expect(!(await t(page, 'camera-camfeed-a-wide-me').innerText()).includes('look@'), `${tag}: and the other camera, which has none, is not`);
+  await shot(page, 'Q1-stage-look');
+  await context.close();
+
+  // A camera whose view never draws: the wait runs out and the cut is made anyway.
+  const never = await openScreen('console', { phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'], neverDraws: ['camfeed-a-close-x1'] } });
+  await t(never.page, 'cuts').click(); await never.page.waitForTimeout(200);
+  await t(never.page, 'cut-close').click(); await never.page.waitForTimeout(600);
+  expect((await onAir(never.page)).includes('camfeed-a-wide-me'), 'stage: still holding at 600 ms');
+  await never.page.waitForTimeout(1300);
+  expect((await onAir(never.page)).includes('camfeed-a-close-x1'), `stage: the hold is never longer than a second and a half, got "${await onAir(never.page)}"`);
+  await never.context.close();
+
+  // An app without its own video view (installed before 2 Dec, or an iPhone): LiveKit's view, as before.
+  const old = await openScreen('console', { phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'], ownVideoView: false } });
+  expect((await old.page.locator('body').innerText()).includes('VIDEO camfeed-a-wide-me'), 'stage, older app: the main camera shows through LiveKit\'s view');
+  expect(!(await old.page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), 'stage, older app: only the camera on air is drawn');
+  await t(old.page, 'cuts').click(); await old.page.waitForTimeout(200);
+  await t(old.page, 'cut-close').click(); await old.page.waitForTimeout(300);
+  expect((await old.page.locator('body').innerText()).includes('VIDEO camfeed-a-close-x1'), 'stage, older app: and a cut still changes it');
+  await old.context.close();
+
+  // The viewer's screen: the same stage, following the room's note.
+  const note = (o) => JSON.stringify({ cut: 'main', mode: 'manual', seq: 1, cutSeq: 1, at: 1, ...o });
+  const v = await openScreen('show', { phone: { remotes: ['contestant-a-1', 'camfeed-a-close-2'], roomNote: note({}) } });
+  await v.page.waitForTimeout(400);
+  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer: the main camera is on air, got "${await onAir(v.page)}"`);
+  expect(await t(v.page, 'camera-camfeed-a-close-2').count() === 1, 'viewer: the close camera is already drawing underneath');
+  await v.page.evaluate((n) => globalThis.__viewerRoom.set({ note: n }), note({ cut: 'close', seq: 2, cutSeq: 2, looks: { close: { lut: 'mono', strength: 0.6 } } }));
+  await v.page.waitForTimeout(200);
+  expect((await onAir(v.page)).includes('camfeed-a-close-2') && (await onAir(v.page)).includes('look@0.6'), `viewer: a cut and a look made by the artist show here, got "${await onAir(v.page)}"`);
+  // A crossfade: it runs and ends on the camera asked for.
+  await v.page.evaluate((n) => globalThis.__viewerRoom.set({ note: n }), note({ cut: 'main', seq: 3, cutSeq: 3, transition: { type: 'fade', durationMs: 300 } }));
+  await v.page.waitForTimeout(600);
+  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer: a crossfade ends on the camera asked for, got "${await onAir(v.page)}"`);
+  expect(await v.page.evaluate(() => { const e = document.querySelector('[data-testid="on-air-0"]'); return e ? Number(getComputedStyle(e).opacity) : 0; }) === 1, 'viewer: and the picture is fully there when it is done');
+  // The camera on air leaves: back to the main camera, never an empty screen.
+  await v.page.evaluate((n) => globalThis.__viewerRoom.set({ note: n }), note({ cut: 'close', seq: 4, cutSeq: 4 }));
+  await v.page.waitForTimeout(200);
+  await v.page.evaluate(() => globalThis.__viewerRoom.set({ remotes: ['contestant-a-1'] }));
+  await v.page.waitForTimeout(250);
+  expect((await onAir(v.page)).includes('contestant-a-1'), `viewer: a camera that leaves while on air gives way to the main camera, got "${await onAir(v.page)}"`);
+  await shot(v.page, 'Q2-viewer-stage');
+  await v.context.close();
 }
 
 // ── H: a cover on the booking form ────────────────────────────

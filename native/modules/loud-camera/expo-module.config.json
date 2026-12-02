@@ -1,5 +1,17 @@
 {
-  "platforms": ["apple", "android"],
-  "apple": { "modules": ["LoudCameraModule"] },
-  "android": { "modules": ["app.loudentify.loudcamera.LoudCameraModule"] }
+  "platforms": [
+    "apple",
+    "android"
+  ],
+  "apple": {
+    "modules": [
+      "LoudCameraModule"
+    ]
+  },
+  "android": {
+    "modules": [
+      "app.loudentify.loudcamera.LoudCameraModule",
+      "app.loudentify.loudcamera.LoudVideoViewModule"
+    ]
+  }
 }

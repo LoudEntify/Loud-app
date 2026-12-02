@@ -673,3 +673,17 @@ What I found for point 3. With the console open on your laptop and on your phone
 - [ ] **Cuts, Change the look.** You can choose Every camera or one camera. The choice is saved and sent to every screen, but a phone does not draw looks yet. That is the next piece.
 
 Reviews needed before promotion: `app/api/performer/join-show/route.js` (one performer per artist), `app/api/artist/shows/[id]/tick/route.js` (a heartbeat no longer decides what is on air), `app/api/artist/shows/[id]/program/route.js` (new), migration `20261202110000_shows_program.sql`.
+
+### Cuts, looks and transitions on the phone (needs the new install: native code)
+
+The app now has its own video view. I could not run it on a phone, so it checks itself: if it fails on your phone the app falls back to the old view by itself and tells the server which it used. Either way you get a picture. What I need from you is whether you see the new behaviour.
+
+- [ ] **Two cameras, cut back and forth on the console.** No black flash on your phone or on a viewer's phone.
+- [ ] **Cuts, Change the look, pick a camera, pick Mono.** That camera turns black and white on your phone and on a viewer's phone. The other camera stays in colour.
+- [ ] **A look for Every camera.** Both change.
+- [ ] **If the picture ever goes black or freezes for five seconds and then comes back,** tell me. That is the app giving up on the new view and falling back, and I will see why in the reports.
+- [ ] **Phone temperature and battery** as a viewer with three cameras in the show. Every camera is now drawn all the time so that a cut is instant.
+
+Transitions cannot be chosen from the phone yet. That is in the controller, which is the next piece.
+
+Reviews needed before promotion: `native/modules/loud-camera/android/.../LoudVideoView.kt`, `LoudLookDrawer.kt`, `LoudVideoViewModule.kt` (new native code, not run on a device by me).

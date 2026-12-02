@@ -11,7 +11,7 @@ const P = () => (globalThis.__phone || {});
 export const RoomEvent = new Proxy({}, { get: (_, k) => String(k) });
 export const Track = { Source: { Camera: 'camera' }, Kind: { Audio: 'audio', Video: 'video' } };
 const mkPart = (identity) => {
-  const pub = { kind: 'video', track: { name: identity, sid: `TR_${identity}` }, trackSid: `TR_${identity}`, isMuted: false, isSubscribed: true, setSubscribed() {}, setVideoQuality() {} };
+  const pub = { kind: 'video', track: { name: identity, sid: `TR_${identity}`, mediaStreamTrack: { id: `mst-${identity}`, remote: true, _peerConnectionId: 1 } }, trackSid: `TR_${identity}`, isMuted: false, isSubscribed: true, setSubscribed() {}, setVideoQuality() {} };
   return { identity, videoTrackPublications: new Map([[pub.trackSid, pub]]), trackPublications: new Map([[pub.trackSid, pub]]) };
 };
 export class Room {
