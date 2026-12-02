@@ -662,3 +662,14 @@ What staging showed for point 1: your show "Week 1" was booked at 09:28 with a v
 - [ ] **Viewer: tap the chat box in a show.** It sits on top of the keyboard. The side buttons step aside while you type and come back after.
 - [ ] **Viewer: Hide chat** (the fifth button on the right). Comments and the typing box go. Show chat brings them back.
 - [ ] **Any other typing box that is still covered.** Tell me which screen. Every screen and sheet now makes room, but I have only seen it in a simulated phone.
+
+### Cutting and looks (same build)
+
+What I found for point 3. With the console open on your laptop and on your phone at the same time, the two overwrote each other's camera every few seconds, so no cut held. Separately, the laptop joined the show as a second performer: its webcam counted as another main camera and its microphone as another voice.
+
+- [ ] **Phone only: Cuts, then Close.** The picture changes on your phone and on a viewer's phone and stays changed.
+- [ ] **Open the console on your laptop while the phone is live.** The laptop says "Your show is running on another device" and sends no camera or sound. The phone's cuts still hold.
+- [ ] **Add a camera after the console is open.** It appears in Cuts without leaving the screen.
+- [ ] **Cuts, Change the look.** You can choose Every camera or one camera. The choice is saved and sent to every screen, but a phone does not draw looks yet. That is the next piece.
+
+Reviews needed before promotion: `app/api/performer/join-show/route.js` (one performer per artist), `app/api/artist/shows/[id]/tick/route.js` (a heartbeat no longer decides what is on air), `app/api/artist/shows/[id]/program/route.js` (new), migration `20261202110000_shows_program.sql`.

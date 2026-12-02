@@ -10,6 +10,7 @@ import { correlationFrom, withCorrelation } from '../../../../../../lib/correlat
 import { loadOwnedShow } from '../../../../../../lib/artistShow';
 import { recordAuditEvent } from '../../../../../../lib/audit';
 import { normaliseDirection } from '../../../../../../lib/direction';
+import { pushRoomState } from '../../../../../../lib/roomNote';
 
 export async function PUT(request, { params }) {
   const cid = correlationFrom(request);
@@ -25,5 +26,8 @@ export async function PUT(request, { params }) {
   const { error } = await admin.from('shows').update({ look }).eq('id', show.id);
   if (error) return withCorrelation(NextResponse.json({ error: 'Could not save the look.' }, { status: 500 }), cid);
   await recordAuditEvent(admin, { actorType: 'artist', actorId: auth.user.id, action: 'show.look_changed', subjectType: 'show', subjectId: show.id, correlationId: cid, before: { look: show.look ?? null }, after: { look } });
+  // Tell the room, so the screens drawing the show change with it. Until
+  // 2 December only the recorder ever learned a look had been chosen.
+  await pushRoomState(show.room_name, { program: show.program || null, versusView: show.versus_view, showLook: look, now: true });
   return withCorrelation(NextResponse.json({ ok: true, look }), cid);
 }

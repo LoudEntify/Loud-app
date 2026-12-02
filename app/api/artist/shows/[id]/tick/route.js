@@ -15,6 +15,7 @@ import { CUT_ROLES } from '../../../../../../lib/liveCuts';
 import { lookPlan } from '../../../../../../lib/pipeline/lut';
 import { viewerCount, openPrompt } from '../../../../../../lib/showPayload';
 import { pushRoomState } from '../../../../../../lib/roomNote';
+import { applyProgramChange, normaliseProgram } from '../../../../../../lib/program';
 
 export async function POST(request, { params }) {
   const cid = correlationFrom(request);
@@ -27,6 +28,11 @@ export async function POST(request, { params }) {
   const { show, slot } = owned;
   const egress = egressFor(show.id);
   let delivery = { state: show.delivery_state };
+  // What is on air is the server's to keep (lib/program.js, shows.program).
+  // Until 2 December it was whatever the last heartbeat said, and a
+  // heartbeat that said nothing was read as "the main camera": two
+  // consoles open on one show overwrote each other every few seconds.
+  let program = normaliseProgram(show.program);
   if (show.actual_started_at && !show.actual_ended_at) {
     // Which camera is on air, from the console's Cuts sheet. The console
     // decides it (lib/liveCuts.js has the rules, and runs on the phone so
@@ -34,7 +40,20 @@ export async function POST(request, { params }) {
     // into the composed frame and the egress log, so a recorded show knows
     // which camera it was on at every moment. An unknown value is dropped
     // rather than trusted: this is a client-supplied field.
-    const cut = CUT_ROLES.includes(body.cut) ? body.cut : null;
+    // AN APP FROM BEFORE 2 DECEMBER still sends its camera here and
+    // knows no other way to cut. It is honoured as a change, the same
+    // as if it had asked properly, and only when it differs from what
+    // is on air. Newer apps and the website send v: 2 and never cut
+    // from a heartbeat.
+    if (body.v !== 2 && CUT_ROLES.includes(body.cut)) {
+      const auto = body.directorMode !== 'manual';
+      const legacy = applyProgramChange(program, { take: body.cut, mode: auto ? 'auto' : 'manual' }, { by: auto ? 'cue' : 'artist' });
+      if (legacy.changed) {
+        const { error: saveError } = await admin.from('shows').update({ program: legacy.program }).eq('id', show.id);
+        if (!saveError) program = legacy.program;
+      }
+    }
+    const cut = program.cut;
     const layout = composeLayout({ mode: show.performance_mode, view: show.versus_view, orientation: show.orientation, cut, healthy: body.healthy || { a: true, b: true } });
     // The look on screen: the show's own (shows.look, set at booking from the artist's default or changed from the console), with the
     // console's per-tick colour match; an unknown look logs as none rather than failing the tick. The transition in flight, if the
@@ -46,7 +65,7 @@ export async function POST(request, { params }) {
     // Tell the room which camera is on air, for viewers watching there
     // (lib/roomNote.js). Not waited on past the heartbeat's own work and
     // never a reason to fail it.
-    const noted = pushRoomState(show.room_name, { cut, versusView: show.versus_view });
+    const noted = pushRoomState(show.room_name, { program, versusView: show.versus_view, showLook: show.look || null });
     delivery = await deliveryTick(supabaseLifecycleStore(admin), egress, { showId: show.id, correlationId: cid });
     await noted;
   }
@@ -63,5 +82,5 @@ export async function POST(request, { params }) {
     const samples = delays.map((d) => (Date.parse(d.created_at) - start - Number(d.playback_position_ms)) / 1000).filter((x) => Number.isFinite(x) && x >= 0 && x < 120);
     if (samples.length) { samples.sort((a, b) => a - b); delaySeconds = Math.round(samples[Math.floor(samples.length / 2)] * 100) / 100; await admin.from('shows').update({ measured_delay_seconds: delaySeconds }).eq('id', show.id); }
   }
-  return withCorrelation(NextResponse.json({ slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at) }), cid);
+  return withCorrelation(NextResponse.json({ slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at), program, look: show.look || null }), cid);
 }

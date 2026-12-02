@@ -162,7 +162,10 @@ test('there is a way in from kit check step 4, and the show follows the sheet', 
   const follow = consoleSrc.slice(consoleSrc.indexOf('followRef.current = (role) =>'), consoleSrc.indexOf('const followCue'));
   assert.match(follow, /resolveCut\(/);
   assert.doesNotMatch(follow, /setMode\(/);
-  assert.match(follow, /if \(!r\.refused && r\.role !== cut\) setCut\(r\.role\)/, 'a cut to a camera that is not there is skipped');
+  // Since 2 Dec a cue asks the server's programme for the camera, as a
+  // cue, which is what keeps the director on Auto (lib/program.js).
+  assert.match(follow, /if \(!r\.refused && r\.role !== cut\) change\(\{ take: r\.role \}, 'cue'\)/, 'a cut to a camera that is not there is skipped');
+  assert.match(follow, /if \(mode !== 'auto'\) return;/, 'and the sheet waits while a person is cutting');
 });
 
 test('a cue is written in the music\'s time, so it lands on the beat whichever earphones are worn', () => {

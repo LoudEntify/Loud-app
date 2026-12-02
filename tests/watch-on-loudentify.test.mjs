@@ -67,11 +67,16 @@ test('who is who in the room', () => {
 });
 
 test('the room note says which camera is on air, and anything unreadable is the main camera', () => {
-  assert.deepEqual(parseRoomState(roomStateFor({ cut: 'close', versusView: 'split' })), { cut: 'close', versusView: 'split' });
-  assert.deepEqual(parseRoomState(''), { cut: 'main', versusView: null });
-  assert.deepEqual(parseRoomState('{not json'), { cut: 'main', versusView: null });
-  assert.deepEqual(parseRoomState(undefined), { cut: 'main', versusView: null });
-  assert.deepEqual(parseRoomState(JSON.stringify({ cut: 7 })), { cut: 'main', versusView: null });
+  // The note has carried the whole programme since 2 Dec (lib/program.js);
+  // the camera and the Versus view are where they always were.
+  const two = (m) => { const s = parseRoomState(m); return { cut: s.cut, versusView: s.versusView }; };
+  assert.deepEqual(two(roomStateFor({ cut: 'close', versusView: 'split' })), { cut: 'close', versusView: 'split' });
+  assert.deepEqual(two(''), { cut: 'main', versusView: null });
+  assert.deepEqual(two('{not json'), { cut: 'main', versusView: null });
+  assert.deepEqual(two(undefined), { cut: 'main', versusView: null });
+  assert.deepEqual(two(JSON.stringify({ cut: 7 })), { cut: 'main', versusView: null });
+  // A note written by the server before 2 Dec still reads.
+  assert.deepEqual(two('{"cut":"side","versusView":null}'), { cut: 'side', versusView: null });
 });
 
 test('a camera going away never leaves an empty screen', () => {
