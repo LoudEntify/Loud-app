@@ -17,7 +17,7 @@ function pictureFor(identity) {
   const c = document.createElement('canvas'); c.width = 90; c.height = 160;
   const g = c.getContext('2d');
   let n = 0;
-  const paint = () => { g.fillStyle = identity.includes('-b-') ? '#ff9f1c' : identity.includes('close') ? '#e71d36' : '#2ec4b6'; g.fillRect(0, 0, 90, 160); g.fillStyle = '#011627'; g.fillRect((n += 3) % 90, 70, 12, 12); };
+  const paint = () => { g.fillStyle = identity.includes('-b-') ? '#ff9f1c' : identity.includes('close') ? '#e71d36' : identity.includes('side') ? '#6a4c93' : '#2ec4b6'; g.fillRect(0, 0, 90, 160); g.fillStyle = '#011627'; g.fillRect((n += 3) % 90, 70, 12, 12); };
   paint(); setInterval(paint, 100);
   return c.captureStream(10);
 }
@@ -30,11 +30,13 @@ function toneStream() {
 }
 
 /** Someone in the show: `camera` and `mic` say what they send. */
-export function person(identity, { camera = true, mic = false } = {}) {
+export function person(identity, { camera = true, mic = false, lateMs = 0 } = {}) {
   const pubs = new Map();
   if (camera) {
     const stream = pictureFor(identity);
-    const track = { kind: 'video', sid: `V_${identity}`, attach(el) { el.srcObject = stream; el.dataset.camera = identity; el.play?.().catch(() => {}); return el; }, detach(el) { if (el) { el.srcObject = null; delete el.dataset.camera; } } };
+    // `lateMs`: a camera whose first frame takes that long to arrive,
+    // as one does that has only just joined.
+    const track = { kind: 'video', sid: `V_${identity}`, attach(el) { if (lateMs) { el.dataset.camera = identity; setTimeout(() => { el.srcObject = stream; el.play?.().catch(() => {}); }, lateMs); return el; } el.srcObject = stream; el.dataset.camera = identity; el.play?.().catch(() => {}); return el; }, detach(el) { if (el) { el.srcObject = null; delete el.dataset.camera; } } };
     pubs.set(track.sid, { kind: 'video', source: 'camera', isMuted: false, track });
   }
   const audio = [];

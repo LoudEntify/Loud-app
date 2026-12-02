@@ -258,3 +258,24 @@ test('the migration adds one column and changes no row', () => {
   const down = read('supabase/rollbacks/20261202110000_shows_program.sql');
   assert.match(down, /alter table public\.shows drop column if exists program;/);
 });
+
+// ── the website draws it (lib/player/programStage.js) ────────────────
+// The drawing itself is walked in a real browser, frame by frame, by
+// scripts/screen-harness/liveroom/run.mjs. These hold the wiring.
+test('the website keeps every camera playing and cuts by changing which is on top', () => {
+  const stage = read('lib/player/programStage.js');
+  assert.match(stage, /c\.track\.attach\(video\)/, 'a camera is attached once, when it appears');
+  assert.doesNotMatch(stage, /srcObject\s*=/, 'and no <video> is ever handed a different camera');
+  assert.match(stage, /if \(ready\(feeds\.get\(L\.identity\)\.video\)\) \{ take\(i, L\.identity, L\.look, now\); return; \}/, 'a cut goes to a camera that already has a picture');
+  assert.match(stage, /s\.waitingFor = L\.identity/, 'and waits, on the camera already on air, for one that does not');
+  assert.match(stage, /WAIT_FOR_FIRST_FRAME_MS/);
+  assert.match(stage, /createLutPass\(canvas\)/, 'looks are the recorder\'s own GPU pass');
+  assert.match(stage, /renderTransition\(/, 'transitions are the recorder\'s own drawing');
+  assert.match(stage, /if \(!pass\) \{ noGl = true; return null; \}/, 'no WebGL means no looks, never no picture');
+
+  const room = read('lib/player/liveRoom.js');
+  assert.match(room, /createProgramStage\(/);
+  assert.match(room, /look: lookFor\(state, roleOfIdentity\(layer\.camera\.identity\), state\.look \|\| show\?\.look \|\| null\)/, 'each picture has its own camera\'s look');
+  assert.match(room, /transition: state\.transition/);
+  assert.match(room, /new Room\(\{ adaptiveStream: false \}\)/, 'cameras not on air are kept arriving, so a cut opens sharp');
+});
