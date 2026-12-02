@@ -796,6 +796,71 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   await v.context.close();
 }
 
+// ── R: the controller, beside the performer screen ────────────
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const { page, context } = await openScreen('console', { w, h, phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'] } });
+  const tag = `controller ${w}`;
+  const programCalls = async () => (await calls(page, 'api')).filter((c) => c[1] === 'POST' && /\/program$/.test(c[2])).map((c) => c[3]);
+  const text = (id) => t(page, id).innerText();
+  expect(await t(page, 'controller-page').count() === 0, `${tag}: the console opens on the performer screen`);
+  { const r = await t(page, 'open-controller').boundingBox(); expect(r && r.height >= 43.5 && r.width >= 43.5 && r.x >= 0, `${tag}: the way to the controller is big enough to press, got ${JSON.stringify(r)}`); }
+  await t(page, 'open-controller').click(); await page.waitForTimeout(700);
+  expect(await t(page, 'controller-page').count() === 1, `${tag}: the controller opens`);
+  { const r = await t(page, 'controller-page').boundingBox(); expect(r && Math.abs(r.x) < 2 && Math.abs(r.width - w) < 2, `${tag}: and is the page in front, got ${JSON.stringify(r)}`); }
+  expect(await t(page, 'stage').count() === 0, `${tag}: the performer screen is not drawing its cameras behind it`);
+
+  // The three things on one page.
+  expect((await text('control-program')).includes('camfeed-a-wide-me'), `${tag}: VIEWERS SEE shows what is on air, got "${await text('control-program')}"`);
+  expect((await text('control-on-air')).includes('MAIN'), `${tag}: and says which camera that is`);
+  expect(await t(page, 'control-feed-main').count() === 1 && await t(page, 'control-feed-close').count() === 1, `${tag}: every camera that is sending is in the list`);
+  expect(await t(page, 'control-feed-side').count() === 0, `${tag}: and one that is not is not`);
+  expect((await text('control-preview')).includes('camfeed-a-wide-me'), `${tag}: the preview starts on the camera on air`);
+  for (const id of ['control-program', 'control-preview']) { const r = await t(page, id).boundingBox(); expect(r && r.x >= 0 && r.x + r.width <= w + 0.5 && r.y >= 0 && r.y + r.height <= h + 0.5, `${tag}: ${id} is on the first screen, got ${JSON.stringify(r)}`); }
+  for (const id of ['control-take', 'control-use-look', 'control-director', 'control-done']) { const r = await t(page, id).boundingBox(); expect(r && r.height >= 43.5 && r.x >= 0 && r.x + r.width <= w + 0.5, `${tag}: ${id} is at least 44 high and on screen, got ${JSON.stringify(r)}`); }
+  await shot(page, `R1-controller-${w}`);
+
+  // Pick the close camera: it is in the preview and nothing is on air yet.
+  await t(page, 'control-feed-close').click(); await page.waitForTimeout(200);
+  expect((await text('control-preview')).includes('camfeed-a-close-x1'), `${tag}: a tapped camera goes to the preview`);
+  expect((await text('control-program')).includes('camfeed-a-wide-me') && (await programCalls()).length === 0, `${tag}: and nothing has changed on air`);
+  // Try a look on it. Only the preview wears it.
+  await t(page, 'control-look-mono').scrollIntoViewIfNeeded(); await t(page, 'control-look-mono').click(); await page.waitForTimeout(200);
+  expect((await text('control-preview')).includes('look@1'), `${tag}: the look being tried is drawn in the preview, got "${await text('control-preview')}"`);
+  expect(!(await t(page, 'control-feed-close').innerText()).includes('look@') && (await programCalls()).length === 0, `${tag}: and is not published`);
+  expect((await text('control-preview-line')).includes('not on air yet'), `${tag}: the page says it is not on air yet`);
+  await t(page, 'control-strength-0.5').click(); await page.waitForTimeout(150);
+  expect((await text('control-preview')).includes('look@0.5'), `${tag}: its strength can be tried too`);
+  await shot(page, `R2-controller-preview-${w}`);
+  // Use this look: published on that camera, without cutting.
+  await t(page, 'control-use-look').scrollIntoViewIfNeeded(); await t(page, 'control-use-look').click(); await page.waitForTimeout(300);
+  let sent = await programCalls();
+  expect(sent.length === 1 && sent[0].look?.camera === 'close' && sent[0].look?.lut === 'mono' && sent[0].look?.strength === 0.5 && sent[0].take === undefined, `${tag}: Use this look publishes the look and does not cut, got ${JSON.stringify(sent)}`);
+  expect((await t(page, 'control-feed-close').innerText()).includes('look@0.5'), `${tag}: the camera in the list now wears it`);
+  expect((await text('control-program')).includes('camfeed-a-wide-me'), `${tag}: and the main camera is still on air`);
+  // Take: the previewed camera goes on air.
+  await t(page, 'control-take').click(); await page.waitForTimeout(350);
+  sent = await programCalls();
+  expect(sent.length === 2 && sent[1].take === 'close' && sent[1].look === undefined, `${tag}: Take puts the previewed camera on air, got ${JSON.stringify(sent[1])}`);
+  expect((await text('control-on-air')).includes('CLOSE'), `${tag}: and the page says so`);
+  expect((await text('control-director')).includes('Manual'), `${tag}: a take by hand is Manual`);
+  // A transition for the next cuts.
+  await t(page, 'control-transition-fade').scrollIntoViewIfNeeded(); await t(page, 'control-transition-fade').click(); await page.waitForTimeout(250);
+  sent = await programCalls();
+  expect(sent.at(-1).transition?.type === 'fade', `${tag}: a transition is chosen for the show, got ${JSON.stringify(sent.at(-1))}`);
+  expect(/chosen/.test(await t(page, 'control-transition-fade').getAttribute('aria-label')), `${tag}: and shown as chosen`);
+  // Take with a look tried and not yet published: both go in one change.
+  await t(page, 'control-feed-main').scrollIntoViewIfNeeded(); await t(page, 'control-feed-main').click(); await page.waitForTimeout(150);
+  await t(page, 'control-look-punch').scrollIntoViewIfNeeded(); await t(page, 'control-look-punch').click(); await page.waitForTimeout(150);
+  await t(page, 'control-take').scrollIntoViewIfNeeded(); await t(page, 'control-take').click(); await page.waitForTimeout(350);
+  sent = await programCalls();
+  expect(sent.at(-1).take === 'main' && sent.at(-1).look?.camera === 'main' && sent.at(-1).look?.lut === 'punch', `${tag}: Take with a look tried sends both at once, got ${JSON.stringify(sent.at(-1))}`);
+  // Back to the performer screen, which shows what the controller did.
+  await t(page, 'control-done').scrollIntoViewIfNeeded(); await t(page, 'control-done').click(); await page.waitForTimeout(700);
+  expect(await t(page, 'controller-page').count() === 0 && await t(page, 'stage').count() === 1, `${tag}: Perform goes back to the performer screen`);
+  expect((await onAir(page)).includes('camfeed-a-wide-me') && (await onAir(page)).includes('look@1'), `${tag}: which shows the camera and the look the controller chose, got "${await onAir(page)}"`);
+  await context.close();
+}
+
 // ── H: a cover on the booking form ────────────────────────────
 for (const [w, h] of [[390, 844], [360, 640]]) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

@@ -33,7 +33,7 @@ function Washes({ layers }) {
  * A whole screen. `dark` for video and anything live, light for everything
  * else — the first of the six rules that are easy to break.
  */
-export function Screen({ dark = false, style, children, ...rest }) {
+export function Screen({ dark = false, style, children, keyboard = true, ...rest }) {
   // Every screen makes room for the keyboard (./keyboard.js): a form
   // that scrolls gets shorter, so the field being typed in can be
   // scrolled into view instead of sitting under the keyboard. Things
@@ -44,7 +44,10 @@ export function Screen({ dark = false, style, children, ...rest }) {
     <View
       ref={kb.ref}
       onLayout={kb.onLayout}
-      style={[{ flex: 1, backgroundColor: dark ? gradient.base.dark : gradient.base.light }, style, kb.cover > 0 ? { paddingBottom: kb.cover } : null]}
+      // `keyboard={false}` is for a screen that moves its own typing box
+      // and whose picture must not be squeezed when the keyboard opens
+      // (the console).
+      style={[{ flex: 1, backgroundColor: dark ? gradient.base.dark : gradient.base.light }, style, keyboard && kb.cover > 0 ? { paddingBottom: kb.cover } : null]}
       {...rest}
     >
       <Washes layers={dark ? gradient.darkSilk : gradient.lightSilk} />

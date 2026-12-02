@@ -282,6 +282,11 @@ export default function ConsoleScreen({ showId }) {
               ? 'Your show is running on another device. This screen is not sending a camera or sound.'
               : describePublishing(publish.phase, { error: publish.error })}
           </span>
+          {/* The controller: cut, try looks and add cameras from here,
+              without this screen sending a picture or sound. */}
+          <a className="v-chip v-chip-dark" style={{ height: 32, fontSize: 14, display: 'inline-flex', alignItems: 'center' }} href={`/artist/control/${showId}`} data-testid="open-controller">
+            Controller
+          </a>
           {publish.elsewhere ? (
             <button className="v-chip v-chip-dark" style={{ height: 32, fontSize: 14 }} onClick={publish.takeOver} data-testid="publish-takeover">
               Perform from here instead
