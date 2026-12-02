@@ -580,12 +580,13 @@ test('the address is made once per show, found again on a second ask, and remove
   };
   const template = async () => ({ base: 'https://staging.example', tried: [] });
   const a = await ensureProgramTarget({ room: 'show-1', client, template });
-  assert.deepEqual(a, { ingestUrl: 'rtmps://in.example/x', streamKey: 'sekret', ingressId: 'IN_1', room: 'show-1-audience', templateBase: 'https://staging.example' });
+  assert.deepEqual(a, { ingestUrl: 'rtmps://in.example/x', streamKey: 'sekret', ingressId: 'IN_1', room: 'show-1-audience', templateBase: 'https://staging.example', encoding: 'set' });
   const create = made.find((m) => m[0] === 'create');
   assert.equal(create[2].roomName, 'show-1-audience', 'it publishes into the audience room, not the room the cameras are in');
   assert.equal(create[2].participantIdentity, programIdentityFor('show-1'));
   const b = await ensureProgramTarget({ room: 'show-1', client, template });
   assert.equal(b.ingressId, 'IN_1');
+  assert.equal(b.encoding, 'kept');
   assert.equal(made.filter((m) => m[0] === 'create').length, 1);
   assert.deepEqual(await dropProgramTarget({ room: 'show-1', client }), { removed: 1 });
   assert.equal(client.list.length, 0);
@@ -597,6 +598,33 @@ test('the address is made once per show, found again on a second ask, and remove
   await assert.rejects(() => ensureProgramTarget({ room: 'show-2', client, template: async () => ({ base: null, tried: [{ base: 'https://loudentify.app', status: '404' }] }) }), /did not answer \(loudentify\.app: 404\)/);
   assert.equal(made.filter((m) => m[0] === 'create').length, before);
   assert.deepEqual(await dropProgramTarget({ room: 'show-1', client: null }), { removed: 0 });
+});
+
+test('viewers are passed the show in its own shape, with a smaller copy for a poor connection, and music-quality stereo', async () => {
+  const { ensureProgramTarget, programEncoding } = await import('../lib/pipeline/programFeed.js');
+  const template = async () => ({ base: 'https://staging.example', tried: [] });
+  const portrait = programEncoding({ w: 1080, h: 1920 });
+  const layers = portrait.video.toJson().options.layers;
+  assert.deepEqual(layers.map((L) => [L.quality, L.width, L.height]), [['HIGH', 1080, 1920], ['MEDIUM', 540, 960]], 'upright, not a landscape preset');
+  assert.equal(portrait.video.toJson().options.frameRate, 30);
+  assert.equal(portrait.audio.toJson().preset, 'OPUS_STEREO_96KBPS');
+  assert.deepEqual(programEncoding({ w: 1920, h: 1080 }).video.toJson().options.layers.map((L) => [L.width, L.height]), [[1920, 1080], [960, 540]]);
+  assert.deepEqual(programEncoding(null).video.toJson().options.layers[0].height, 1920, 'no shape given is portrait, as every show was');
+  for (const L of programEncoding({ w: 1082, h: 1918 }).video.toJson().options.layers.slice(1)) assert.ok(L.width % 2 === 0 && L.height % 2 === 0, 'the smaller copy has even sides');
+
+  // The settings are sent when the address is made.
+  const sent = [];
+  const client = { async listIngress() { return []; }, async createIngress(type, opts) { sent.push(opts); return { ingressId: 'IN_2', url: 'rtmps://in.example/x', streamKey: 'k', participantIdentity: opts.participantIdentity }; } };
+  await ensureProgramTarget({ room: 'show-9', frame: { w: 1920, h: 1080 }, client, template });
+  assert.equal(sent[0].video.toJson().options.layers[0].width, 1920);
+  assert.ok(sent[0].audio);
+  // LiveKit refuses the settings: the address is still made, with LiveKit's own, and it says so.
+  const sent2 = [];
+  const fussy = { async listIngress() { return []; }, async createIngress(type, opts) { sent2.push(opts); if (opts.video) throw new Error('unsupported layers'); return { ingressId: 'IN_3', url: 'rtmps://in.example/x', streamKey: 'k', participantIdentity: opts.participantIdentity }; } };
+  const r = await ensureProgramTarget({ room: 'show-8', client: fussy, template });
+  assert.equal(r.encoding, 'default');
+  assert.equal(sent2.length, 2);
+  assert.equal(sent2[1].video, undefined);
 });
 
 test('the recorder is only ever sent to an address where the programme page really is', async () => {
