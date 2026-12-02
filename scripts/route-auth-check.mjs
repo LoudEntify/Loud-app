@@ -114,6 +114,17 @@ const ALLOWLIST = {
       'Since 1 Dec 2026 the token-less answer is CDN-cacheable for 2 s (lib/cachePolicy.js) and the ' +
       'screens poll it without a token; own flags come from viewer/show/[id]/me (requireSession).',
   },
+  'viewer/show/[id]/feed/route.js': {
+    status: 'settled',
+    reason:
+      'Where a viewer watches a show (2 Dec 2026): the audience room with the one composed stream, ' +
+      'or the show\'s own room when that stream is not there. Public for the same reason token/route.js ' +
+      'is: people watch without an account. The grant it mints is narrower than that route\'s: ' +
+      'canPublish:false AND canPublishData:false, and the identity is forced to a viewer-shaped name ' +
+      '(lib/player/feedRules.js cleanViewerName), so a caller cannot name itself as a camera, a ' +
+      'controller or the programme. Rate-limited per client. `?check=1` returns only the mode and is ' +
+      'CDN-cacheable.',
+  },
   'viewer/feed/route.js': {
     status: 'settled',
     reason:

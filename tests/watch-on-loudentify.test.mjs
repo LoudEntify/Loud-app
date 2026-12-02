@@ -240,7 +240,9 @@ test('both players, and the console, are wired to the room', () => {
   assert.match(web, /keepsItself: true/);
   assert.match(read('components/viewer/PlayerFrame.jsx'), /if \(src\.keepsItself\) return;/);
   const phone = read('native/src/player/LiveRoom.js');
-  assert.match(phone, /autoSubscribe: false/);
+  // What is taken from a room is decided in one place for both players.
+  assert.match(read('lib/player/feedSession.js'), /autoSubscribe: false/);
+  assert.match(phone, /createFeedSession\(/);
   assert.match(phone, /createLiveLink/);
   assert.match(phone, /AppState\.addEventListener/);
   // The tick tells the room which camera is on air.
@@ -344,7 +346,10 @@ test('a viewer\'s phone is set up for listening to music, not for a call, and pu
   const phone = read('native/src/player/LiveRoom.js');
   assert.match(phone, /configureAudio\?\.\(\{ android: \{ audioTypeOptions: AndroidAudioTypePresets\.media \} \}\)/);
   // Set before joining: the preset only applies to a room joined after it.
-  assert.ok(phone.indexOf('await soundForWatching();') < phone.indexOf('await r.connect('), 'sound is set up before the room is joined');
+  assert.match(phone, /beforeJoin: soundForWatching/);
+  const session = read('lib/player/feedSession.js');
+  const open = session.slice(session.indexOf('async open() {'));
+  assert.ok(open.indexOf('await beforeJoin()') > 0 && open.indexOf('await beforeJoin()') < open.indexOf('await join('), 'sound is set up before the room is joined');
   assert.match(phone, /soundPutBack\(\);/);
   assert.match(phone, /AndroidAudioTypePresets\.communication/);
 });

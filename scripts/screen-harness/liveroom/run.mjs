@@ -1,12 +1,19 @@
-// Runs the website's room player (lib/player/liveRoom.js) in a real
-// browser against a pretend LiveKit, with the browser's own rule about
-// sound switched on. It checks the things a viewer would notice:
-// a picture, the right camera, "Tap for sound" when the browser says
-// no, the picture following a cut, a camera leaving, the connection
-// dropping and coming back by itself, and Versus as two pictures.
+// Runs the website's player for a show watched on Loudentify
+// (lib/player/liveRoom.js) in a real browser against a pretend LiveKit,
+// with the browser's own rule about sound switched on.
+//
+// Korey, 2 Dec: "the viewer should only receive the final product, not
+// all 3 cameras at once." So the first thing looked at here is what a
+// viewer is being SENT: one stream, from the audience room, with the
+// cuts already in it. Then the things a viewer would notice: a picture,
+// "Tap for sound" when the browser says no, the connection dropping and
+// coming back by itself. Then what happens when the final product is
+// not there: one camera at a time, and a move to the final product, or
+// away from it, with no dark frame.
 //
 // It is not LiveKit and it is not a phone. What it proves is that the
-// player does the right thing with what LiveKit tells it.
+// player does the right thing with what LiveKit tells it. The page that
+// composes the final product is walked by program-run.mjs.
 //
 //   cd scripts/screen-harness && PLAYWRIGHT_PATH=... node liveroom/run.mjs
 import { createRequire } from 'node:module';
@@ -24,7 +31,6 @@ await build({
 });
 const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#123"><div id="box" style="position:relative;width:360px;height:640px"></div><script src="/page.bundle.js"></script>';
 const server = http.createServer((req, res) => {
-  if (req.url.startsWith('/api/token')) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ token: 't', url: 'wss://pretend' })); return; }
   if (req.url === '/page.bundle.js') { res.setHeader('content-type', 'text/javascript'); res.end(fs.readFileSync(path.join(OUT, 'page.bundle.js'))); return; }
   res.setHeader('content-type', 'text/html'); res.end(html);
 }).listen(0);
@@ -46,49 +52,75 @@ const notice = (page) => page.evaluate(() => { const n = document.querySelector(
 const soundButton = (page) => page.evaluate(() => { const b = document.querySelector('#box button'); return Boolean(b) && b.style.display !== 'none'; });
 const sounds = (page) => page.evaluate(() => [...document.querySelectorAll('#box audio')].map((a) => ({ who: a.dataset.sound, muted: a.muted, paused: a.paused })));
 const SHOW = { id: 'show-1', room_name: 'show-abc', performance_mode: 'solo', active_performer_slot: 'a', actual_started_at: new Date(Date.now() - 60000).toISOString() };
+const ROOM = 'show-abc'; const AUD = 'show-abc-audience'; const PROG = 'program-show-abc';
+const STAGE = [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}], ['camfeed-a-side-3', {}]];
+const PROGRAMME = [[PROG, { mic: true, program: ROOM }]];
 
-// ── a solo show ───────────────────────────────────────────────
+// The pretend cameras are flat colours: main teal (46,196,182), close
+// red (231,29,54), side purple (106,76,147). The pretend final product
+// is the colour of whichever camera the show's note says is on air. The
+// stage's background is ink (1,22,39). "Dark" means ink, or nothing.
+const TEAL = [46, 196, 182]; const RED = [231, 29, 54]; const PURPLE = [106, 76, 147];
+const near = (c, want, tol = 28) => Boolean(c) && c.every((v, k) => Math.abs(v - want[k]) <= tol);
+const dark = (c) => !c || (c[0] < 30 && c[1] < 45 && c[2] < 60);
+const sample = (page) => page.evaluate(() => globalThis.__src.sample(0));
+const debug = (page) => page.evaluate(() => globalThis.__src.debug());
+const world = (page, fn, ...args) => page.evaluate(([name, a]) => globalThis.__world[name](...a), [fn, args]);
+const record = (page) => page.evaluate(() => { globalThis.__samples = []; const loop = () => { if (!globalThis.__samples) return; globalThis.__samples.push({ t: performance.now(), c: globalThis.__src.sample(0), on: (globalThis.__src.debug()?.layers || [])[0]?.shown || null }); requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
+const stop = (page) => page.evaluate(() => { const s = globalThis.__samples; globalThis.__samples = null; return s; });
+const darkOnes = (run) => JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c));
+
+// ── the final product: what every viewer normally gets ────────
 {
-  const page = await newPage({ show: SHOW, people: [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}]] });
+  const page = await newPage({ show: SHOW, rooms: { [ROOM]: STAGE, [AUD]: PROGRAMME } });
   // Nothing is asked of the page until the sound has been tried: asking
   // counts as a touch, and the point is what happens without one.
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1300);
   const untouched = { button: await soundButton(page), sounds: await sounds(page) };
+
+  // What this viewer is being sent.
+  expect((await world(page, 'openIn', AUD)) === 1 && (await world(page, 'openIn', ROOM)) === 0, 'final product: the viewer is in the audience room and not in the room the cameras are in');
+  expect(JSON.stringify(await world(page, 'taking', AUD)) === JSON.stringify([PROG]), `final product: one picture is being sent, got ${JSON.stringify(await world(page, 'taking', AUD))}`);
+  expect(JSON.stringify(await world(page, 'taking', AUD, 'audio')) === JSON.stringify([PROG]), 'final product: and one sound');
+  const asks = await page.evaluate(() => globalThis.__world.asks);
+  expect(asks.length === 1 && asks[0].mode === 'program' && /^viewer-/.test(asks[0].identity), `final product: it asked the server once where to watch, got ${JSON.stringify(asks)}`);
+
   let v = await shown(page);
-  expect(v.length === 1 && v[0].camera === 'contestant-a-1', `solo: the main camera is on screen, got ${JSON.stringify(v)}`);
-  expect(v[0]?.live, 'solo: and it is a moving picture');
-  expect(v[0]?.width === '100%' && v[0]?.height === '100%', 'solo: filling the frame');
-  expect((await notice(page)) === '', `solo: nothing is written over a picture, got "${await notice(page)}"`);
-  expect((await page.evaluate(() => globalThis.__states)).includes('playing'), 'solo: it reports playing, so the viewer is counted');
-  expect((await page.evaluate(() => globalThis.__src.positionMs())) >= 60000, 'solo: where the viewer is in the show comes from when it started');
+  expect(v.length === 1 && v[0].camera === PROG && v[0].live, `final product: it is on screen and moving, got ${JSON.stringify(v)}`);
+  expect(v[0]?.width === '100%' && v[0]?.height === '100%' && !v[0]?.graded, 'final product: filling the frame, with nothing put on it here');
+  expect(near(await sample(page), TEAL), `final product: showing the main camera, got ${JSON.stringify(await sample(page))}`);
+  expect((await notice(page)) === '', `final product: nothing is written over a picture, got "${await notice(page)}"`);
+  expect((await page.evaluate(() => globalThis.__states)).includes('playing'), 'final product: it reports playing, so the viewer is counted');
+  expect((await page.evaluate(() => globalThis.__src.positionMs())) >= 60000, 'final product: where the viewer is in the show comes from when it started');
 
   // Sound. The frame asked for it a moment after mounting, with nobody
   // having touched the page.
   let s = untouched.sounds;
-  expect(s.length === 1 && s[0].who === 'contestant-a-1', `sound: the artist's sound is there, got ${JSON.stringify(s)}`);
+  expect(s.length === 1 && s[0].who === PROG, `sound: the show's sound is there, got ${JSON.stringify(s)}`);
   expect(untouched.button, 'sound: the browser said no, so "Tap for sound" is offered');
   expect(s[0]?.muted === true, `sound: and meanwhile it is kept running silently, not left half on, got ${JSON.stringify(s)}`);
-  v = await shown(page);
-  expect(v[0]?.live, 'sound: the picture does not wait for the sound');
   await page.screenshot({ path: path.join(OUT, '1-tap-for-sound.png') });
   await page.mouse.click(200, 300);        // any touch, anywhere
   await page.waitForTimeout(500);
   expect(!(await soundButton(page)), 'sound: one touch anywhere and the button is gone');
   s = await sounds(page);
-  expect(s[0] && !s[0].muted && !s[0].paused, `sound: and the artist is heard, got ${JSON.stringify(s)}`);
+  expect(s[0] && !s[0].muted && !s[0].paused, `sound: and the show is heard, got ${JSON.stringify(s)}`);
 
-  // The artist cuts to the close camera: the server writes it on the room.
-  await page.evaluate(() => { const r = globalThis.__world.rooms.at(-1); r.metadata = JSON.stringify({ cut: 'close' }); r.emit('roomMetadataChanged'); });
-  await page.waitForTimeout(300);
-  v = await shown(page);
-  expect(v.length === 1 && v[0].camera === 'camfeed-a-close-2', `cut: the picture follows the artist's cut, got ${JSON.stringify(v)}`);
-
-  // The close camera's phone dies while it is on air.
-  await page.evaluate(() => { const r = globalThis.__world.rooms.at(-1); const p = r.remoteParticipants.get('camfeed-a-close-2'); r.remoteParticipants.delete('camfeed-a-close-2'); globalThis.__world.people = globalThis.__world.people.filter((x) => x !== p); r.emit('participantDisconnected', p); });
-  await page.waitForTimeout(300);
-  v = await shown(page);
-  expect(v.length === 1 && v[0].camera === 'contestant-a-1', `camera lost: back to the main camera, never an empty screen, got ${JSON.stringify(v)}`);
-  expect((await notice(page)) === '', 'camera lost: and no message, because there is a picture');
+  // The artist cuts, again and again. The cut is made upstream: the
+  // viewer's player is sent nothing new and asks for nothing.
+  await record(page);
+  for (const [k, cut] of ['close', 'side', 'main', 'close', 'main', 'side', 'close', 'main'].entries()) { await world(page, 'note', ROOM, { cut, seq: k + 1, cutSeq: k + 1 }); await page.waitForTimeout(160); }
+  await page.waitForTimeout(200);
+  let run = await stop(page);
+  expect(run.length > 40, `cuts: enough frames were looked at (${run.length})`);
+  expect(run.every((x) => !dark(x.c)), `cuts: no frame is dark, got ${darkOnes(run)}`);
+  expect(run.every((x) => near(x.c, TEAL) || near(x.c, RED) || near(x.c, PURPLE)), 'cuts: every frame is one camera or another, never a mix');
+  expect(run.some((x) => near(x.c, RED)) && run.some((x) => near(x.c, PURPLE)), 'cuts: and the cuts are seen');
+  expect(run.every((x) => x.on === PROG), 'cuts: on the one stream throughout');
+  const d = await debug(page);
+  expect(d.cuts === 0 && d.feeds.length === 1, `cuts: the player itself cut nothing and holds one picture, got cuts ${d.cuts}, feeds ${JSON.stringify(d.feeds)}`);
+  expect((await page.evaluate(() => globalThis.__world.mostVideo)) === 1, 'cuts: one picture was the most it was ever sent');
+  expect((await world(page, 'openIn', ROOM)) === 0, 'cuts: and it never went near the cameras');
 
   // A short drop that LiveKit mends itself.
   await page.evaluate(() => globalThis.__world.rooms.at(-1).emit('reconnecting'));
@@ -100,186 +132,193 @@ const SHOW = { id: 'show-1', room_name: 'show-abc', performance_mode: 'solo', ac
 
   // A long drop: LiveKit gives up. Nobody touches anything.
   const roomsBefore = await page.evaluate(() => globalThis.__world.rooms.length);
+  const asksBefore = await page.evaluate(() => globalThis.__world.asks.length);
   await page.evaluate(() => { globalThis.__world.down = true; const r = globalThis.__world.rooms.at(-1); r.open = false; r.emit('disconnected', 'signal lost'); });
   await page.waitForTimeout(2500);
   expect((await notice(page)) === 'Reconnecting', `long drop: it says Reconnecting, got "${await notice(page)}"`);
-  expect((await page.evaluate(() => globalThis.__world.rooms.length)) >= roomsBefore + 2, 'long drop: and it is trying, again and again');
+  expect(!dark(await sample(page)), 'long drop: with the last picture still behind the words, not a dark space');
   expect((await page.evaluate(() => document.querySelectorAll('#box button').length)) === 1 && !(await soundButton(page)), 'long drop: there is no button to press to get the show back');
   await page.screenshot({ path: path.join(OUT, '2-reconnecting.png') });
   // The network returns. The browser says so, and the player does not wait out its timer.
   await page.evaluate(() => { globalThis.__world.down = false; window.dispatchEvent(new Event('online')); });
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(900);
   v = await shown(page);
-  expect(v.length === 1 && v[0].camera === 'contestant-a-1' && v[0].live, `long drop: the picture is back by itself, got ${JSON.stringify(v)}`);
+  expect(v.length === 1 && v[0].camera === PROG && v[0].live, `long drop: the picture is back by itself, got ${JSON.stringify(v)}`);
   expect((await notice(page)) === '', 'long drop: and the message is gone');
   s = await sounds(page);
   expect(s.length === 1 && !s[0].muted && !s[0].paused, `long drop: and the sound is back without another touch, got ${JSON.stringify(s)}`);
+  expect((await page.evaluate(() => globalThis.__world.rooms.length)) > roomsBefore && (await page.evaluate(() => globalThis.__world.asks.length)) > asksBefore, 'long drop: it asked again where to watch and joined again');
   const open = await page.evaluate(() => globalThis.__world.rooms.filter((r) => r.open).length);
   expect(open === 1, `long drop: exactly one connection is open afterwards, got ${open}`);
-
-  // The artist's phone drops out of the room but the viewer is still in it.
-  await page.evaluate(() => { const r = globalThis.__world.rooms.at(-1); const p = r.remoteParticipants.get('contestant-a-1'); r.remoteParticipants.delete('contestant-a-1'); r.emit('participantDisconnected', p); });
-  await page.waitForTimeout(200);
-  expect((await notice(page)).startsWith('Waiting for the artist'), `artist gone: it says it is waiting, got "${await notice(page)}"`);
-  await page.evaluate(() => { const r = globalThis.__world.rooms.at(-1); const p = globalThis.__world.people[0]; r.remoteParticipants.set(p.identity, p); r.emit('trackSubscribed', p.videoTrackPublications.values().next().value.track, null, p); });
-  await page.waitForTimeout(300);
-  v = await shown(page);
-  expect(v.length === 1 && v[0].camera === 'contestant-a-1' && (await notice(page)) === '', 'artist back: the picture returns the moment they do');
 
   // Leaving: nothing left behind, and nothing still trying.
   await page.evaluate(() => globalThis.__src.destroy());
   await page.waitForTimeout(300);
-  const left = await page.evaluate(() => ({ inBox: document.querySelectorAll('#box *').length, open: globalThis.__world.rooms.filter((r) => r.open).length, rooms: globalThis.__world.rooms.length }));
+  const left = await page.evaluate(() => ({ inBox: document.querySelectorAll('#box *').length, open: globalThis.__world.rooms.filter((r) => r.open).length, rooms: globalThis.__world.rooms.length, asks: globalThis.__world.asks.length }));
   expect(left.inBox === 0 && left.open === 0, `leaving: nothing left on the page and no connection open, got ${JSON.stringify(left)}`);
   await page.evaluate(() => { globalThis.__world.down = true; });
   await page.waitForTimeout(1500);
-  expect((await page.evaluate(() => globalThis.__world.rooms.length)) === left.rooms, 'leaving: and it has stopped trying');
+  expect((await page.evaluate(() => globalThis.__world.rooms.length)) === left.rooms && (await page.evaluate(() => globalThis.__world.asks.length)) === left.asks, 'leaving: and it has stopped trying');
   await page.close();
 }
 
-// ── cuts, looks and transitions (2 Dec) ───────────────────────
-// The pretend cameras are flat colours: main teal (46,196,182), close
-// red (231,29,54), side purple (106,76,147). The stage's background is
-// ink (1,22,39). "Black" here means ink, or nothing to read.
-const TEAL = [46, 196, 182]; const RED = [231, 29, 54];
-const near = (c, want, tol = 28) => Boolean(c) && c.every((v, k) => Math.abs(v - want[k]) <= tol);
-const dark = (c) => !c || (c[0] < 30 && c[1] < 45 && c[2] < 60);
-const setNote = (page, note) => page.evaluate((n) => { const r = globalThis.__world.rooms.at(-1); r.metadata = JSON.stringify(n); r.emit('roomMetadataChanged'); }, note);
-const record = (page) => page.evaluate(() => { globalThis.__samples = []; const loop = () => { if (!globalThis.__samples) return; globalThis.__samples.push({ t: performance.now(), c: globalThis.__src.sample(0), d: globalThis.__src.debug() }); requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
-const stop = (page) => page.evaluate(() => { const s = globalThis.__samples; globalThis.__samples = null; return s; });
+// ── a show starting: early viewers, then the final product arrives ──
 {
-  const page = await newPage({ show: SHOW, people: [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}], ['camfeed-a-side-3', {}]] });
+  const page = await newPage({ show: SHOW, rooms: { [ROOM]: STAGE, [AUD]: [] } });
   await page.waitForTimeout(1300);
-  expect(near(await page.evaluate(() => globalThis.__src.sample(0)), TEAL), `cut: it starts on the main camera, got ${JSON.stringify(await page.evaluate(() => globalThis.__src.sample(0)))}`);
-  const d0 = await page.evaluate(() => globalThis.__src.debug());
-  expect(d0.feeds.length === 3, `cut: every camera in the show is already playing, got ${JSON.stringify(d0.feeds)}`);
-  expect(await page.evaluate(() => [...document.querySelectorAll('#box video')].every((v) => v.readyState >= 2 && !v.paused)), 'cut: including the two that are not on air');
+  await page.mouse.click(200, 300);
+  await page.waitForTimeout(300);
+  expect((await world(page, 'openIn', ROOM)) === 1 && (await world(page, 'openIn', AUD)) === 0, 'starting: with no final product yet, the viewer is in the show\'s own room');
+  expect(JSON.stringify(await world(page, 'taking', ROOM)) === JSON.stringify(['contestant-a-1']), `starting: and is sent ONE camera, the one on air, of the three there, got ${JSON.stringify(await world(page, 'taking', ROOM))}`);
+  expect(JSON.stringify(await world(page, 'taking', ROOM, 'audio')) === JSON.stringify(['contestant-a-1']), 'starting: with the artist\'s sound');
+  expect(near(await sample(page), TEAL) && (await notice(page)) === '', 'starting: it is on screen');
+  let s = await sounds(page);
+  expect(s.length === 1 && s[0].who === 'contestant-a-1' && !s[0].muted, `starting: and heard, got ${JSON.stringify(s)}`);
 
-  // A plain cut: sampled on every frame the browser draws.
+  // The recorder comes up. The player asks every few seconds while a show is starting.
+  await record(page);
+  await world(page, 'add', AUD, PROG, { mic: true, program: ROOM });
+  await page.waitForTimeout(6500);
+  const run = await stop(page);
+  let v = await shown(page);
+  expect(v.length === 1 && v[0].camera === PROG && v[0].live, `starting: the viewer is moved to the final product by itself, got ${JSON.stringify(v)}`);
+  expect(run.every((x) => !dark(x.c)), `starting: with no dark frame on the way (${run.length} frames), got ${darkOnes(run)}`);
+  { const first = run.findIndex((x) => x.on === PROG); expect(first > 0 && run.slice(first).every((x) => x.on === PROG), 'starting: and once moved it does not flick back'); }
+  expect((await world(page, 'openIn', ROOM)) === 0 && (await world(page, 'openIn', AUD)) === 1, 'starting: the cameras\' room is left once the final product is on screen');
+  s = await sounds(page);
+  expect(s.length === 1 && s[0].who === PROG && !s[0].muted && !s[0].paused, `starting: one sound, the final product's, without another touch, got ${JSON.stringify(s)}`);
+  expect((await notice(page)) === '', 'starting: and nothing was written over it');
+  const checks = (await page.evaluate(() => globalThis.__world.asks)).filter((a) => a.check).length;
+  expect(checks >= 1 && checks <= 2, `starting: it asked after the final product a sensible number of times (${checks})`);
+  // It stops asking once it has it.
+  const asked = await page.evaluate(() => globalThis.__world.asks.length);
+  await page.waitForTimeout(5600);
+  expect((await page.evaluate(() => globalThis.__world.asks.length)) === asked, 'starting: and stops asking once it has it');
+  await page.close();
+}
+
+// ── no final product at all: one camera at a time ─────────────
+{
+  const page = await newPage({ show: SHOW, rooms: { [ROOM]: STAGE, [AUD]: [] } });
+  await page.waitForTimeout(1300);
+  expect(near(await sample(page), TEAL), 'fallback: it starts on the main camera');
+  let d = await debug(page);
+  expect(d.feeds.length === 1, `fallback: one picture is held, not every camera in the show, got ${JSON.stringify(d.feeds)}`);
+
+  // A cut. The camera cut to is asked for; the one on air stays on
+  // screen until the new one has a frame; then the old one is let go.
   await record(page);
   await page.waitForTimeout(150);
-  await setNote(page, { cut: 'close', seq: 1, cutSeq: 1 });
-  await page.waitForTimeout(450);
+  await world(page, 'note', ROOM, { cut: 'close', seq: 1, cutSeq: 1 });
+  await page.waitForTimeout(700);
   let run = await stop(page);
-  expect(run.length > 15, `cut: enough frames were looked at (${run.length})`);
-  expect(run.every((s) => !dark(s.c)), `cut: no frame is black, got ${JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c))}`);
-  expect(run.every((s) => near(s.c, TEAL) || near(s.c, RED)), `cut: every frame is one camera or the other, never a mix, got ${JSON.stringify(run.filter((s) => !near(s.c, TEAL) && !near(s.c, RED)).slice(0, 3).map((s) => s.c))}`);
-  expect(near(run.at(-1).c, RED), 'cut: and it ends on the close camera');
-  { const firstRed = run.findIndex((s) => near(s.c, RED)); expect(firstRed > 0 && run.slice(firstRed).every((s) => near(s.c, RED)), 'cut: once it has cut it does not flick back'); }
-  expect((await page.evaluate(() => globalThis.__src.debug())).cuts === 1, 'cut: one cut was made');
-
-  // Ten cuts in a row, as a controller working the buttons would.
+  expect(run.every((x) => !dark(x.c)), `fallback cut: no frame is dark, got ${darkOnes(run)}`);
+  expect(run.every((x) => near(x.c, TEAL) || near(x.c, RED)), 'fallback cut: every frame is one camera or the other');
+  expect(near(run.at(-1).c, RED), 'fallback cut: and it ends on the close camera');
+  expect(JSON.stringify(await world(page, 'taking', ROOM)) === JSON.stringify(['camfeed-a-close-2']), `fallback cut: the camera cut away from is let go, got ${JSON.stringify(await world(page, 'taking', ROOM))}`);
+  // Several more.
   await record(page);
-  for (let k = 0; k < 10; k += 1) { await setNote(page, { cut: k % 2 ? 'close' : 'main', seq: 2 + k, cutSeq: 2 + k }); await page.waitForTimeout(90); }
-  await page.waitForTimeout(200);
+  for (const [k, cut] of ['side', 'main', 'close', 'side'].entries()) { await world(page, 'note', ROOM, { cut, seq: 2 + k, cutSeq: 2 + k }); await page.waitForTimeout(450); }
   run = await stop(page);
-  expect(run.every((s) => !dark(s.c)), `ten cuts: no frame is black in ${run.length} frames`);
-  expect(near(run.at(-1).c, RED), 'ten cuts: and it is on the last camera asked for');
+  expect(run.every((x) => !dark(x.c)), `fallback cuts: no frame is dark in ${run.length} frames, got ${darkOnes(run)}`);
+  expect(near(run.at(-1).c, PURPLE), 'fallback cuts: and it is on the last camera asked for');
+  expect((await page.evaluate(() => globalThis.__world.mostVideo)) <= 2, `fallback cuts: never more than two pictures at once, and those only for the moment of a cut, got ${await page.evaluate(() => globalThis.__world.mostVideo)}`);
+  expect((await world(page, 'taking', ROOM)).length === 1, 'fallback cuts: one picture when settled');
+  // Cuts faster than a camera can arrive: it still ends on the right one.
+  for (const [k, cut] of ['main', 'close', 'main', 'side', 'close'].entries()) { await world(page, 'note', ROOM, { cut, seq: 10 + k, cutSeq: 10 + k }); await page.waitForTimeout(40); }
+  await page.waitForTimeout(700);
+  expect(near(await sample(page), RED) && (await world(page, 'taking', ROOM)).length === 1, `fallback fast cuts: on the last camera asked for, holding one picture, got ${JSON.stringify(await sample(page))} ${JSON.stringify(await world(page, 'taking', ROOM))}`);
+  expect((await page.evaluate(() => globalThis.__world.mostVideo)) <= 3, 'fallback fast cuts: and never the whole stage');
 
-  // A camera that has only just joined and has no picture yet.
-  await page.evaluate(() => { const p = globalThis.__person('camfeed-a-side-9', { lateMs: 700 }); const r = globalThis.__world.rooms.at(-1); r.remoteParticipants.delete('camfeed-a-side-3'); r.remoteParticipants.set(p.identity, p); r.emit('trackSubscribed', p.videoTrackPublications.values().next().value.track, null, p); });
-  await page.waitForTimeout(100);
+  // The look and the transition still reach a viewer on the fallback.
+  await world(page, 'note', ROOM, { cut: 'close', seq: 20, cutSeq: 14, looks: { close: { lut: 'mono', strength: 1 } } });
+  await page.waitForTimeout(450);
+  let c = await sample(page);
+  d = await debug(page);
+  expect(d.layers[0].graded && c && Math.abs(c[0] - c[1]) < 10 && Math.abs(c[1] - c[2]) < 10, `fallback look: the close camera is black and white, got ${JSON.stringify(c)}`);
+  await world(page, 'note', ROOM, { cut: 'close', seq: 21, cutSeq: 14, transition: { type: 'fade', durationMs: 500 } });
+  await page.waitForTimeout(150);
   await record(page);
-  await setNote(page, { cut: 'side', seq: 20, cutSeq: 20 });
-  await page.waitForTimeout(350);
-  let mid = await page.evaluate(() => globalThis.__src.debug());
-  expect(mid.layers[0].shown === 'camfeed-a-close-2' && mid.layers[0].waitingFor === 'camfeed-a-side-9', `late camera: the camera on air stays on air until the new one has a picture, got ${JSON.stringify(mid.layers[0])}`);
-  await page.waitForTimeout(900);
+  await world(page, 'note', ROOM, { cut: 'main', seq: 22, cutSeq: 15, transition: { type: 'fade', durationMs: 500 } });
+  await page.waitForTimeout(1100);
   run = await stop(page);
-  expect(run.every((s) => !dark(s.c)), `late camera: no frame is black while waiting, got ${JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c))}`);
-  expect((await page.evaluate(() => globalThis.__src.debug())).layers[0].shown === 'camfeed-a-side-9', 'late camera: and it goes on air when its picture arrives');
-  expect(near(run.at(-1).c, [106, 76, 147]), `late camera: showing its own picture, got ${JSON.stringify(run.at(-1).c)}`);
+  expect(run.every((x) => !dark(x.c)) && near(run.at(-1).c, TEAL), `fallback fade: no dark frame, ending on the main camera, got ${JSON.stringify(run.at(-1).c)}`);
+  { const mixes = run.filter((x) => !near(x.c, TEAL, 20) && !near(x.c, RED, 20)); expect(mixes.length >= 3, `fallback fade: with frames part way between the two (${mixes.length} of ${run.length})`); }
+  expect((await world(page, 'taking', ROOM)).length === 1, 'fallback fade: and the camera faded from is let go afterwards');
 
-  // A look on one camera.
-  await setNote(page, { cut: 'close', seq: 30, cutSeq: 30, looks: { close: { lut: 'mono', strength: 1 } } });
-  await page.waitForTimeout(400);
-  let d = await page.evaluate(() => globalThis.__src.debug());
-  expect(d.gl, 'look: this browser can draw looks');
-  let c = await page.evaluate(() => globalThis.__src.sample(0));
-  expect(d.layers[0].graded && c && Math.abs(c[0] - c[1]) < 10 && Math.abs(c[1] - c[2]) < 10, `look: the close camera is black and white, got ${JSON.stringify(c)}`);
-  await page.screenshot({ path: path.join(OUT, '4-look-mono.png') });
-  // Cut to a camera with no look of its own: it is in colour.
+  // The camera on air dies. Its last frame stays until the main camera has one.
+  await world(page, 'note', ROOM, { cut: 'close', seq: 30, cutSeq: 16 });
+  await page.waitForTimeout(600);
   await record(page);
-  await setNote(page, { cut: 'main', seq: 31, cutSeq: 31, looks: { close: { lut: 'mono', strength: 1 } } });
-  await page.waitForTimeout(350);
+  await world(page, 'remove', ROOM, 'camfeed-a-close-2');
+  await page.waitForTimeout(700);
   run = await stop(page);
-  expect(run.every((s) => !dark(s.c)), 'look: cutting from a graded camera to a plain one has no black frame');
-  expect(near(run.at(-1).c, TEAL) && !run.at(-1).d.layers[0].graded, `look: the main camera is as it is, got ${JSON.stringify(run.at(-1).c)}`);
-  // The same look at half strength is between the two.
-  await setNote(page, { cut: 'close', seq: 32, cutSeq: 32, looks: { close: { lut: 'mono', strength: 0.5 } } });
-  await page.waitForTimeout(350);
-  c = await page.evaluate(() => globalThis.__src.sample(0));
-  expect(c && c[0] > c[1] + 20 && c[0] < 225, `look: at half strength it is part way, got ${JSON.stringify(c)}`);
-  // A look for the whole show reaches a camera with none of its own.
-  await setNote(page, { cut: 'main', seq: 33, cutSeq: 33, look: { lut: 'mono', strength: 1 } });
-  await page.waitForTimeout(350);
-  c = await page.evaluate(() => globalThis.__src.sample(0));
-  expect(c && Math.abs(c[0] - c[1]) < 10 && Math.abs(c[1] - c[2]) < 10, `look: a look for every camera is on the main camera, got ${JSON.stringify(c)}`);
-  // And it comes off again.
-  await setNote(page, { cut: 'main', seq: 34, cutSeq: 34 });
+  expect(run.every((x) => !dark(x.c)), `camera lost: its last frame is held, no dark frame, got ${darkOnes(run)}`);
+  let v = await shown(page);
+  expect(v.length === 1 && v[0].camera === 'contestant-a-1' && v[0].live, `camera lost: then the main camera, got ${JSON.stringify(v)}`);
+  expect((await notice(page)) === '', 'camera lost: and no message, because there is a picture');
+
+  // The artist's phone drops out of the room but the viewer is still in it.
+  await world(page, 'remove', ROOM, 'camfeed-a-side-3');
+  await world(page, 'remove', ROOM, 'contestant-a-1');
   await page.waitForTimeout(300);
-  expect(near(await page.evaluate(() => globalThis.__src.sample(0)), TEAL), 'look: taking the look off shows the camera as it is');
+  expect((await notice(page)).startsWith('Waiting for the artist'), `artist gone: it says it is waiting, got "${await notice(page)}"`);
+  await world(page, 'add', ROOM, 'contestant-a-1', { mic: true });
+  await page.waitForTimeout(500);
+  v = await shown(page);
+  expect(v.length === 1 && v[0].camera === 'contestant-a-1' && v[0].live && (await notice(page)) === '', `artist back: the picture returns when they do, got ${JSON.stringify(v)} "${await notice(page)}"`);
+  await page.close();
+}
 
-  // A crossfade.
-  await setNote(page, { cut: 'main', seq: 40, cutSeq: 40, transition: { type: 'fade', durationMs: 600 } });
-  await page.waitForTimeout(200);
-  await record(page);
-  await page.waitForTimeout(100);
-  await setNote(page, { cut: 'close', seq: 41, cutSeq: 41, transition: { type: 'fade', durationMs: 600 } });
-  await page.waitForTimeout(1000);
-  run = await stop(page);
-  const mixes = run.filter((s) => !near(s.c, TEAL, 20) && !near(s.c, RED, 20));
-  expect(run.every((s) => !dark(s.c)), `fade: no frame is black, got ${JSON.stringify(run.filter((s) => dark(s.c)).slice(0, 3).map((s) => s.c))}`);
-  expect(mixes.length >= 5, `fade: there are frames part way between the two cameras (${mixes.length} of ${run.length})`);
-  expect(mixes.every((s) => s.c[0] > 40 && s.c[0] < 235), `fade: and they are mixes of the two, got ${JSON.stringify(mixes.slice(0, 3).map((s) => s.c))}`);
-  expect(near(run[0].c, TEAL) && near(run.at(-1).c, RED), 'fade: from the main camera to the close camera');
-  { const span = mixes.length ? mixes.at(-1).t - mixes[0].t : 0; expect(span > 300 && span < 800, `fade: it lasts about as long as it was asked to (${Math.round(span)} ms of 600)`); }
-  expect((await page.evaluate(() => globalThis.__src.debug())).fx === null, 'fade: and it gets out of the way when it is done');
-  // Back to plain cuts.
-  await setNote(page, { cut: 'close', seq: 42, cutSeq: 41 });
-  await record(page);
-  await setNote(page, { cut: 'main', seq: 43, cutSeq: 42 });
+// ── the final product stops in the middle of a show ───────────
+{
+  const page = await newPage({ show: SHOW, rooms: { [ROOM]: STAGE, [AUD]: PROGRAMME }, metadata: { [ROOM]: JSON.stringify({ cut: 'close', seq: 1, cutSeq: 1 }) } });
+  await page.waitForTimeout(1300);
+  await page.mouse.click(200, 300);
   await page.waitForTimeout(300);
-  run = await stop(page);
-  expect(run.every((s) => near(s.c, TEAL) || near(s.c, RED)), 'fade off: a cut is a cut again');
-
-  // Every other transition runs, ends, and never shows an empty frame.
-  for (const type of ['flash', 'dip', 'swipe', 'whip', 'punch', 'filmroll', 'glitch', 'lightleak']) {
-    const to = (await page.evaluate(() => globalThis.__src.debug())).layers[0].shown.includes('close') ? 'main' : 'close';
-    await setNote(page, { cut: to === 'main' ? 'close' : 'main', seq: 50, cutSeq: 50, transition: { type, durationMs: 300 } });
-    await page.waitForTimeout(120);
-    await record(page);
-    await setNote(page, { cut: to, seq: 51, cutSeq: 51, transition: { type, durationMs: 300 } });
-    await page.waitForTimeout(150);
-    const during = await page.evaluate(() => globalThis.__src.debug());
-    await page.waitForTimeout(450);
-    run = await stop(page);
-    expect(during.fx?.type === type, `${type}: it runs, got ${JSON.stringify(during.fx)}`);
-    expect(run.every((s) => s.c !== null), `${type}: there is always a picture`);
-    expect(near(run.at(-1).c, to === 'close' ? RED : TEAL) && run.at(-1).d.fx === null, `${type}: it ends on the camera asked for and gets out of the way, got ${JSON.stringify(run.at(-1).c)}`);
-  }
+  expect(near(await sample(page), RED) && (await shown(page))[0]?.camera === PROG, 'stopped: watching the final product, on the close camera');
+  await record(page);
+  await world(page, 'remove', AUD, PROG);
+  await page.waitForTimeout(600);
+  expect((await notice(page)) === 'Reconnecting', `stopped: it says Reconnecting over the last picture, got "${await notice(page)}"`);
+  await page.waitForTimeout(2200);
+  const run = await stop(page);
+  expect(run.every((x) => !dark(x.c)), `stopped: no dark frame while it changes over (${run.length} frames), got ${darkOnes(run)}`);
+  const v = await shown(page);
+  expect(v.length === 1 && v[0].camera === 'camfeed-a-close-2' && v[0].live, `stopped: the viewer is on the camera that is on air, got ${JSON.stringify(v)}`);
+  expect((await notice(page)) === '', 'stopped: and the words are gone');
+  expect((await world(page, 'openIn', AUD)) === 0 && (await world(page, 'openIn', ROOM)) === 1 && (await world(page, 'taking', ROOM)).length === 1, 'stopped: in the show\'s own room, sent one camera');
+  const s = await sounds(page);
+  expect(s.length === 1 && s[0].who === 'contestant-a-1' && !s[0].muted && !s[0].paused, `stopped: the artist is heard, without another touch, got ${JSON.stringify(s)}`);
+  expect((await page.evaluate(() => globalThis.__world.asks)).some((a) => a.want === 'direct'), 'stopped: it asked the server for the other way in');
   await page.close();
 }
 
 // ── Versus ────────────────────────────────────────────────────
 {
-  const page = await newPage({ show: { ...SHOW, performance_mode: 'versus' }, people: [['contestant-a-1', { mic: true }], ['contestant-b-2', { mic: true }]], metadata: JSON.stringify({ cut: 'main', versusView: 'conversation' }) });
+  // With the final product: still one stream, however many artists.
+  const VS = [['contestant-a-1', { mic: true }], ['contestant-b-2', { mic: true }]];
+  let page = await newPage({ show: { ...SHOW, performance_mode: 'versus' }, rooms: { [ROOM]: VS, [AUD]: PROGRAMME }, metadata: { [ROOM]: JSON.stringify({ cut: 'main', versusView: 'conversation' }) } });
   await page.waitForTimeout(1200);
   let v = await shown(page);
-  expect(v.length === 2 && v[0].camera === 'contestant-a-1' && v[1].camera === 'contestant-b-2', `versus: both artists are on screen, got ${JSON.stringify(v)}`);
-  expect(v[0]?.height === '50%' && v[1]?.top === '50%', `versus: one above the other, got ${JSON.stringify(v)}`);
-  expect((await sounds(page)).length === 2, 'versus: and both are heard');
-  await page.evaluate(() => { const r = globalThis.__world.rooms.at(-1); r.metadata = JSON.stringify({ cut: 'main', versusView: 'b_performing' }); r.emit('roomMetadataChanged'); });
-  await page.waitForTimeout(300);
+  expect(v.length === 1 && v[0].camera === PROG && v[0].width === '100%' && (await world(page, 'taking', AUD)).length === 1, `versus: one stream with both artists already in it, got ${JSON.stringify(v)}`);
+  await page.close();
+  // Without it: the two pictures the layout needs, and both artists heard.
+  page = await newPage({ show: { ...SHOW, performance_mode: 'versus' }, rooms: { [ROOM]: VS, [AUD]: [] }, metadata: { [ROOM]: JSON.stringify({ cut: 'main', versusView: 'conversation' }) } });
+  await page.waitForTimeout(1200);
   v = await shown(page);
-  expect(v.length === 2 && v[0].camera === 'contestant-b-2' && v[0].width === '100%' && v[1].camera === 'contestant-a-1' && v[1].z === '1', `versus: B full, A in the corner on top, got ${JSON.stringify(v)}`);
-  expect(parseFloat(v[1]?.left) > 50 && parseFloat(v[1]?.top) > 50 && parseFloat(v[1]?.left) + parseFloat(v[1]?.width) <= 100, 'versus: the corner is lower right and inside the frame');
+  expect(v.length === 2 && v[0].camera === 'contestant-a-1' && v[1].camera === 'contestant-b-2', `versus fallback: both artists are on screen, got ${JSON.stringify(v)}`);
+  expect(v[0]?.height === '50%' && v[1]?.top === '50%', `versus fallback: one above the other, got ${JSON.stringify(v)}`);
+  expect((await sounds(page)).length === 2, 'versus fallback: and both are heard');
+  await world(page, 'note', ROOM, { cut: 'main', versusView: 'b_performing' });
+  await page.waitForTimeout(400);
+  v = await shown(page);
+  expect(v.length === 2 && v[0].camera === 'contestant-b-2' && v[0].width === '100%' && v[1].camera === 'contestant-a-1' && v[1].z === '1', `versus fallback: B full, A in the corner on top, got ${JSON.stringify(v)}`);
   await page.screenshot({ path: path.join(OUT, '3-versus-corner.png') });
-  // One artist's phone goes: the other fills the screen.
-  await page.evaluate(() => { const r = globalThis.__world.rooms.at(-1); const p = r.remoteParticipants.get('contestant-b-2'); r.remoteParticipants.delete('contestant-b-2'); r.emit('participantDisconnected', p); });
-  await page.waitForTimeout(300);
+  await world(page, 'remove', ROOM, 'contestant-b-2');
+  await page.waitForTimeout(400);
   v = await shown(page);
-  expect(v.length === 1 && v[0].camera === 'contestant-a-1' && v[0].width === '100%', `versus: one artist gone, the other fills the screen, got ${JSON.stringify(v)}`);
+  expect(v.length === 1 && v[0].camera === 'contestant-a-1' && v[0].width === '100%', `versus fallback: one artist gone, the other fills the screen, got ${JSON.stringify(v)}`);
   await page.close();
 }
 

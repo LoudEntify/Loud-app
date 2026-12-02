@@ -651,6 +651,34 @@ If you want a warning for a show left on (a notification after some time with no
 
 Reviews needed before promotion: `app/api/performer/join-show/route.js` and `app/api/camfeed/session/route.js` (who is let into a show's room, and for how long).
 
+## Viewers receive one finished stream (2 Dec, 15:00 correction)
+
+You said: "the viewer should only receive the final product not all 3 cameras at once. Viewer is viewing final product, so cuts should happen elsewhere while viewer receives final product." That is what the build does now. The show is cut, graded and mixed once, by LiveKit's recorder running our page, and viewers receive that one stream. The website is live on staging; the phone needs the new install (no native code changed, but the app's player did).
+
+**One thing only you can do, and it decides what you see on the next test.** LiveKit refused to start the recorder for this morning's show. The audit log on staging has the row: 2 Dec 09:32, "egress minutes exceeded". That is the message LiveKit's free plan gives when its allowance is used: 60 recorder minutes a month, and when they are gone it refuses instead of billing. They reset on the first of each month, so 1 January. I cannot see your LiveKit account, so the plan is my reading of the message and of LiveKit's published limits; the Billing page will say for certain. The finished stream is made by the recorder, and it uses the allowance twice over (once to compose, once to hand the result to viewers).
+
+- [ ] **Change the LiveKit plan.** cloud.livekit.io, sign in, choose the project staging uses, Settings, Billing, choose **Ship**. At the time of writing that is 50 US dollars a month with 600 of those minutes included, then 2 cents a minute. A show uses two a minute, so the plan covers about five hours of show a month and each hour after that is about 2.40 dollars. Check the figures on the page before you pay; they are LiveKit's and I read them today.
+- [ ] Nothing to change in Vercel. The server finds the address of the new page by itself.
+
+**Until that is done** nothing breaks: viewers are sent the one camera that is on air, never all of them, and a cut takes a moment longer to show (the new camera has to arrive). You can tell which you are getting: on the one-camera path a cut on the viewer's phone lands a beat after you press it and looks and transitions are drawn by the viewer's device; on the finished stream the viewer is two to five seconds behind you and everything is already in the picture.
+
+Device checklist, with the plan changed:
+
+- [ ] **Go live with three cameras. Watch on a second phone and on a laptop.** For the first ten to twenty seconds (my estimate of how long the recorder takes to come up, not measured) the viewer sees your main camera directly. Then the picture changes over to the finished stream by itself. It should not go dark when it does. Tell me if it does, or if the sound doubles or drops at that moment.
+- [ ] **Cut between cameras.** On the viewer's screen every cut is clean: no dark frame, no half-and-half. The viewer is a few seconds behind you. Tell me roughly how many.
+- [ ] **Put Mono on one camera, and pick Crossfade.** The viewer sees both, on the phone and on the laptop.
+- [ ] **Watch for five minutes.** Sound and picture stay together. Tell me if they drift.
+- [ ] **End show.** The viewer's screen goes to the end of the show within a few seconds.
+- [ ] **Afterwards, the recording** has the cuts, looks and transitions in it. It did not before.
+
+With the plan not changed (so you know what the fallback looks like):
+
+- [ ] **Cut between cameras.** The viewer's picture follows about half a second to a second later, with no dark frame.
+
+Not done, and you should know: on a phone, if the finished stream stops in the middle of a show the screen is dark with "Reconnecting" for a second or two before the camera on air appears. The website holds the last picture instead. And I have not been able to run any of this against LiveKit itself, only against a stand-in. The first show after the plan changes is the first real run.
+
+Reviews needed before promotion: `app/api/viewer/show/[id]/feed/route.js` (new, public, hands out a watch-only way in), `lib/pipeline/programFeed.js` (holds a stream key in memory; never logged or returned), `lib/pipeline/lifecycle.js` (go-live, heartbeat and end-show now start and stop a second output).
+
 ## After your third device test (2 Dec)
 
 What staging showed for point 1: your show "Week 1" was booked at 09:28 with a video cover. Your phone fetched the cover while the booking form was open and never again. Discover had loaded once when the app opened and did not look again, so the new show was not on it.
@@ -682,7 +710,7 @@ The app now has its own video view. I could not run it on a phone, so it checks 
 - [ ] **Cuts, Change the look, pick a camera, pick Mono.** That camera turns black and white on your phone and on a viewer's phone. The other camera stays in colour.
 - [ ] **A look for Every camera.** Both change.
 - [ ] **If the picture ever goes black or freezes for five seconds and then comes back,** tell me. That is the app giving up on the new view and falling back, and I will see why in the reports.
-- [ ] **Phone temperature and battery** as a viewer with three cameras in the show. Every camera is now drawn all the time so that a cut is instant.
+- [ ] ~~**Phone temperature and battery** as a viewer with three cameras in the show.~~ No longer applies: since the 15:00 correction a viewer is sent one stream, not every camera (see the section above).
 
 Transitions cannot be chosen from the phone yet. That is in the controller, which is the next piece.
 

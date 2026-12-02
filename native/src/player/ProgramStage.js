@@ -35,9 +35,10 @@ const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 };
  * @param fit         'cover' | 'contain' for a full or half picture
  * @param mirrorOf    identity of a camera to mirror (the artist's own front camera), or null
  * @param lookOf      (identity) => { lut, strength }: the look a camera has whether or not it is on air, so it is already graded when it is cut to
+ * @param onShown     (identities) => void: whose pictures are on screen now, told whenever that changes. A viewer's player keeps those arriving and lets the rest go (lib/player/feedSession.js)
  * @param showId      for reports
  */
-export function ProgramStage({ cameras = [], layers = [], transition = null, width, height, fit = 'cover', mirrorOf = null, lookOf = null, showId = null }) {
+export function ProgramStage({ cameras = [], layers = [], transition = null, width, height, fit = 'cover', mirrorOf = null, lookOf = null, onShown = null, showId = null }) {
   const own = ownViewWorks();
   const ready = useRef(new Set());
   const [shown, setShown] = useState([]);
@@ -92,6 +93,14 @@ export function ProgramStage({ cameras = [], layers = [], transition = null, wid
   const hereKey = cameras.map((c) => c.identity).join('|');
   useEffect(() => { settle(); }, [askedKey, hereKey, settle]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  // Whose pictures are on screen: each place's, and the one a
+  // transition is still leaving.
+  const leavingNow = fx.current?.from || null;
+  const onAirKey = [...new Set([...shown.map((x, i) => (x?.identity && layers[i] ? x.identity : null)), leavingNow].filter(Boolean))].join('|');
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
+  useEffect(() => { onShownRef.current?.(onAirKey ? onAirKey.split('|') : []); }, [onAirKey]);
 
   const byId = new Map(cameras.map((c) => [c.identity, c]));
   const placeOf = new Map();
