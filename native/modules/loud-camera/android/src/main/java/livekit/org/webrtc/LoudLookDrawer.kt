@@ -1,11 +1,19 @@
-package app.loudentify.loudcamera
+// THIS FILE IS IN WEBRTC'S PACKAGE ON PURPOSE.
+//
+// WebRTC's GlGenericDrawer is the one class that draws a frame through a
+// fragment shader of the caller's choosing, in all three forms a frame
+// arrives in, and in this build of WebRTC it is not public: only code in
+// the package livekit.org.webrtc may use it (the first build of this
+// file, in the app's own package, did not compile for that reason). A
+// class in the same package may. Nothing else of the app's lives here.
+//
+// If a future WebRTC makes that impossible at run time rather than at
+// compile time, building this class throws, LoudVideoView catches it,
+// and the picture is drawn by WebRTC's plain public drawer with no look.
+package livekit.org.webrtc
 
 import android.opengl.GLES20
 import java.nio.ByteBuffer
-import livekit.org.webrtc.GlGenericDrawer
-import livekit.org.webrtc.GlRectDrawer
-import livekit.org.webrtc.GlShader
-import livekit.org.webrtc.RendererCommon
 
 /**
  * Draws a camera's picture through its look.
@@ -27,7 +35,7 @@ import livekit.org.webrtc.RendererCommon
  * this file existed. A wrong colour is a fault. No picture is a show
  * that has stopped.
  */
-internal class LoudLookDrawer(private val onFailure: (String) -> Unit) : RendererCommon.GlDrawer {
+class LoudLookDrawer(private val onFailure: (String) -> Unit) : RendererCommon.GlDrawer {
   // Set from the main thread, read on the drawing thread.
   @Volatile private var pending: ByteArray? = null
   @Volatile private var pendingSize = 0

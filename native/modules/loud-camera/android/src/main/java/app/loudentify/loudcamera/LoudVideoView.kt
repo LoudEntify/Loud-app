@@ -16,6 +16,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import livekit.org.webrtc.EglBase
+import livekit.org.webrtc.GlRectDrawer
+import livekit.org.webrtc.LoudLookDrawer
 import livekit.org.webrtc.RendererCommon
 import livekit.org.webrtc.SurfaceEglRenderer
 import livekit.org.webrtc.VideoTrack
@@ -58,7 +60,13 @@ class LoudVideoView(context: Context, appContext: AppContext) : ExpoView(context
   val onFailure by EventDispatcher<Map<String, Any>>()
 
   private val texture = TextureView(context)
-  private val drawer = LoudLookDrawer { why -> post { report("look", why) } }
+  // The drawer that can apply a look. If it cannot be built on this
+  // phone the picture is drawn by WebRTC's plain drawer, with no look.
+  private val drawer: LoudLookDrawer? = try {
+    LoudLookDrawer { why -> post { report("look", why) } }
+  } catch (e: Throwable) {
+    null
+  }
   private var renderer: SurfaceEglRenderer? = null
   private var track: VideoTrack? = null
 
@@ -96,8 +104,9 @@ class LoudVideoView(context: Context, appContext: AppContext) : ExpoView(context
     addView(texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     try {
       val r = SurfaceEglRenderer("LoudVideo")
-      r.init(EglUtils.getRootEglBaseContext(), events, EglBase.CONFIG_PLAIN, drawer)
+      r.init(EglUtils.getRootEglBaseContext(), events, EglBase.CONFIG_PLAIN, drawer ?: GlRectDrawer())
       renderer = r
+      if (drawer == null) post { report("look", "the look drawer could not be built") }
     } catch (e: Throwable) {
       renderer = null
       post { report("renderer", e.message ?: e.javaClass.simpleName) }
@@ -172,9 +181,10 @@ class LoudVideoView(context: Context, appContext: AppContext) : ExpoView(context
     val encoded = look?.get("table") as? String
     val size = (look?.get("size") as? Number)?.toInt() ?: 0
     val strength = (look?.get("strength") as? Number)?.toFloat() ?: 1f
-    if (encoded.isNullOrEmpty() || size < 2) { drawer.setLook(null, 0, 0f); return }
+    val d = drawer ?: return
+    if (encoded.isNullOrEmpty() || size < 2) { d.setLook(null, 0, 0f); return }
     val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: Throwable) { null }
-    drawer.setLook(bytes, size, strength)
+    d.setLook(bytes, size, strength)
   }
 
   /**

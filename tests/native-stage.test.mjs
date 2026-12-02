@@ -121,7 +121,7 @@ test('a look crosses to the phone as the same table the website draws from', () 
 
 // ── the Kotlin, read as text: what it must and must not do ───────────
 test('the look can never cost the picture', () => {
-  const k = read('native/modules/loud-camera/android/src/main/java/app/loudentify/loudcamera/LoudLookDrawer.kt');
+  const k = read('native/modules/loud-camera/android/src/main/java/livekit/org/webrtc/LoudLookDrawer.kt');
   const shader = k.slice(k.indexOf('private const val FRAGMENT'));
   // WebRTC's drawer rewrites the text "sample(" for two of the three
   // forms a frame arrives in. One use of it, the picture read, and no more.
@@ -131,6 +131,9 @@ test('the look can never cost the picture', () => {
   assert.match(k, /with\(plain\)/, 'and the plain drawer carries on');
   assert.match(k, /private val plain = GlRectDrawer\(\)/);
   assert.match(k, /table\.size != size \* size \* size \* 4/, 'a table of the wrong size is not a look');
+  assert.match(k, /^package livekit\.org\.webrtc$/m, 'in WebRTC\'s package, because the drawer it wraps is not public');
+  const view = read('native/modules/loud-camera/android/src/main/java/app/loudentify/loudcamera/LoudVideoView.kt');
+  assert.match(view, /drawer \?: GlRectDrawer\(\)/, 'a phone that cannot build the look drawer still gets a picture');
   // The sum is the website's, term for term.
   const web = read('lib/pipeline/lutGl.js');
   for (const line of ['float blue = c.b * (n - 1.0);', 'float b0 = floor(blue);', 'float b1 = min(b0 + 1.0, n - 1.0);', 'vec2 inner = (c.rg * (n - 1.0) + 0.5) / n;', 'return mix(s0, s1, fb);']) {
