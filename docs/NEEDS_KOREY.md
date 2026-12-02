@@ -687,3 +687,14 @@ The app now has its own video view. I could not run it on a phone, so it checks 
 Transitions cannot be chosen from the phone yet. That is in the controller, which is the next piece.
 
 Reviews needed before promotion: `native/modules/loud-camera/android/.../LoudVideoView.kt`, `LoudLookDrawer.kt`, `LoudVideoViewModule.kt` (new native code, not run on a device by me).
+
+### The controller (same build; the website part is live on staging without installing anything)
+
+- [ ] **Phone: swipe right on the console,** or tap DESK on the left edge. The controller comes in from the left. Swipe left or tap Perform to go back.
+- [ ] **On the controller:** VIEWERS SEE on the left, PREVIEW on the right, your cameras underneath. Tap a camera: it goes to the preview. Pick a look: only the preview changes. Take puts that camera on air with the look. Use this look puts the look on that camera without cutting.
+- [ ] **Transition:** pick Crossfade, then Take another camera. Viewers see a fade instead of a cut.
+- [ ] **Laptop:** sign in, open your show's console, press Controller (or go to `/artist/control/` followed by the show's id). The same three windows, wider. Keys 1, 2, 3 pick a camera, Enter takes it.
+- [ ] **Laptop: Add a camera.** It shows a code to scan and "Use this computer's camera". Either should appear in CAMERAS within a few seconds and be cuttable.
+- [ ] **Phone and laptop at once:** cut on one, the other follows.
+
+Not done, point 4: assigning the controller to a device that joined with a camera code. Today the controller works on any device signed in to your account (your phone, your laptop, a second phone signed in as you). A phone that joined by scanning a camera code is not signed in, so the server has no way to know it may change your show. That needs its own permission and is the next piece.

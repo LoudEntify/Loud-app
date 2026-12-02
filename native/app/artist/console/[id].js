@@ -14,7 +14,7 @@
 // Everything it calls is the API the web console calls, so the two cannot
 // drift: /console on open, /tick while live, /go-live, /end, /look.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, AppState, TextInput } from 'react-native';
+import { View, Text, Pressable, ScrollView, AppState, TextInput, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
@@ -39,6 +39,7 @@ import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, rigFromRo
 import { lookFor, LOOK_CAMERAS } from '@loud/lib/program.js';
 import { useProgram, useRoomRoles } from '../../../src/useProgram';
 import { camerasInRoom } from '../../../src/ui/Stage';
+import { ControllerPage } from '../../../src/console/ControllerPage';
 import { bottomAboveKeyboard } from '@loud/lib/keyboardSpace.js';
 import { report } from '../../../src/report';
 
@@ -105,6 +106,20 @@ export default function Console() {
   const [refused, setRefused] = useState(null);
   // Which camera the look sheet is choosing for: 'all', or one camera.
   const [lookCamera, setLookCamera] = useState('all');
+  // ── PERFORM AND CONTROL, SIDE BY SIDE ───────────────────────
+  // Korey, 2 Dec, point 5: "where main camera is also a controller,
+  // then a swipe right should introduce this controller screen, while a
+  // swipe left back takes artist to the performer screen." The
+  // controller is the page to the left of the performer screen: a swipe
+  // to the right brings it in, a swipe to the left goes back. The
+  // console opens on the performer screen.
+  const { width: screenW } = useWindowDimensions();
+  const pager = useRef(null);
+  const [page, setPage] = useState('perform');       // 'control' | 'perform'
+  const goTo = useCallback((which) => {
+    setPage(which);
+    try { pager.current?.scrollTo({ x: which === 'control' ? 0 : screenW, animated: true }); } catch { /* the pager has gone */ }
+  }, [screenW]);
   const holdRef = useRef(null);
   const lastComment = useRef(0);
 
@@ -379,7 +394,48 @@ export default function Console() {
   const lookKey = lookNow?.lut || 'none';
 
   return (
-    <Screen dark>
+    <Screen dark keyboard={false}>
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        bounces={false}
+        overScrollMode="never"
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        // A sheet is over the whole screen: the pages do not move under it.
+        scrollEnabled={!sheet && kb.cover === 0}
+        contentOffset={{ x: screenW, y: 0 }}
+        onLayout={() => { if (page === 'perform') { try { pager.current?.scrollTo({ x: screenW, animated: false }); } catch { /* not ready */ } } }}
+        onMomentumScrollEnd={(e) => setPage(e.nativeEvent.contentOffset.x < screenW / 2 ? 'control' : 'perform')}
+        style={{ flex: 1 }}
+        // The pages are as tall as the screen: the performer screen
+        // places everything by its distance from an edge and has no
+        // height of its own to give.
+        contentContainerStyle={{ height: '100%' }}
+        testID="console-pager"
+      >
+        {/* The controller, to the left. Drawn only while it is the page
+            in front: it holds a view of every camera, and so does the
+            performer screen, and a phone should not draw both. */}
+        <View style={{ width: screenW, height: '100%' }}>
+          {page === 'control' ? (
+            <ControllerPage
+              room={room}
+              slot={data?.slot || 'a'}
+              program={program}
+              showLook={showLook || show.look || null}
+              change={change}
+              rows={rows}
+              width={screenW}
+              onDone={() => goTo('perform')}
+              showId={id}
+            />
+          ) : null}
+        </View>
+
+        {/* The performer screen. */}
+        <View style={{ width: screenW, height: '100%' }} testID="perform-page">
       {/* What viewers are seeing — the picture, not a description of it.
           Every camera in the show is already on this phone (the join
           token carries canSubscribe), so composing them the way the
@@ -387,7 +443,7 @@ export default function Console() {
           versus splits, and the small window is the other artist, which
           is the only thing a small window was ever for. */}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-        <Stage room={room} cut={cut} versus={versus} slot={data?.slot || 'a'} program={program} showLook={showLook || show.look || null} showId={id} />
+        {page === 'perform' ? <Stage room={room} cut={cut} versus={versus} slot={data?.slot || 'a'} program={program} showLook={showLook || show.look || null} showId={id} /> : null}
       </View>
 
       {/* The label stays, over the picture rather than instead of it. */}
@@ -427,6 +483,19 @@ export default function Console() {
           </Text>
         </Pressable>
       </View>
+
+      {/* The way to the controller for anyone who does not find the
+          swipe: a tab at the left edge, where the page comes in from. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open the controller"
+        onPress={() => goTo('control')}
+        testID="open-controller"
+        style={{ position: 'absolute', left: 0, top: 104, minHeight: 56, width: 44, borderTopRightRadius: 14, borderBottomRightRadius: 14, backgroundColor: 'rgba(1,22,39,0.7)', alignItems: 'center', justifyContent: 'center', gap: 2 }}
+      >
+        <Icon.Camera size={20} color={color.porcelain} />
+        <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 10, color: color.porcelain }}>DESK</Text>
+      </Pressable>
 
       {/* Your own camera — the real one. This tile used to be an empty
           MediaTile, and the artist's phone never joined the room at all,
@@ -583,6 +652,9 @@ export default function Console() {
         </View>
       ) : null}
       <LiveNotice message={err} onDismiss={() => setErr(null)} cover={240} testID="console-notice" />
+
+        </View>
+      </ScrollView>
 
       {/* ── The Cuts sheet ───────────────────────────────────────────── */}
       {sheet === 'cuts' ? (
