@@ -24,14 +24,14 @@
 // from the room itself, so it answers the question that narrows it: if
 // the picture is here and not on YouTube, the fault is in the
 // compositor; if it is missing here too, the fault is in the room.
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { View, Text } from 'react-native';
 import { color, space, face } from './tokens';
 import { MediaTile } from './Surface';
 import { roleOfIdentity, slotOfIdentity } from '@loud/lib/player/liveRoomRules.js';
 
-let VideoTrack = null;
-try { VideoTrack = require('@livekit/react-native').VideoTrack; } catch { /* Expo Go: no native LiveKit */ }
+import { ProgramStage } from '../player/ProgramStage';
+import { lookFor } from '@loud/lib/program.js';
 
 // 'camfeed-{slot}-{role}-…' and 'contestant-{slot}-…', as the room
 // names them. The one reading of them, shared with the viewer's screen
@@ -89,37 +89,22 @@ export function cameraForCut(cameras, cut, slot = 'a') {
   );
 }
 
-function Feed({ camera, style, label }) {
-  if (VideoTrack && camera?.publication?.track && camera?.participant) {
-    return (
-      <View style={[{ overflow: 'hidden', backgroundColor: color.ink }, style]}>
-        <VideoTrack
-          trackRef={{ participant: camera.participant, publication: camera.publication, source: 'camera' }}
-          style={{ flex: 1 }}
-          objectFit="cover"
-        />
-        {label ? (
-          <Text style={{ position: 'absolute', left: 8, bottom: 6, fontFamily: face.bold, fontSize: 12, fontWeight: '700', color: color.porcelain }}>{label}</Text>
-        ) : null}
-      </View>
-    );
-  }
-  return <MediaTile label={label || 'Waiting for a camera'} style={style} />;
-}
-
 /**
  * @param room      the LiveKit room this phone is in
  * @param cut       the cut on air ('main' | 'side' | 'close' | 'broll')
  * @param versus    true for a two-artist show
  * @param slot      this artist's slot
+ * @param program   what is on air (lib/program.js), for each camera's look and the transition
+ * @param showLook  the show's own look, for a camera with none of its own
  */
-export function Stage({ room, cut = 'main', versus = false, slot = 'a', style }) {
+export function Stage({ room, cut = 'main', versus = false, slot = 'a', program = null, showLook = null, showId = null, style }) {
   // The room is a mutable object, not state: a camera joining or
   // dropping changes nothing React can see. Without this the stage
   // shows whatever was in the room at the moment it first rendered,
   // which on a show that starts before the second phone is scanned is
   // one camera, forever.
   const [, bump] = useReducer((n) => n + 1, 0);
+  const [box, setBox] = useState(null);
   useEffect(() => {
     if (!room?.on) return undefined;
     const EVENTS = [
@@ -136,20 +121,49 @@ export function Stage({ room, cut = 'main', versus = false, slot = 'a', style })
 
   const cameras = camerasInRoom(room);
   const mine = cameraForCut(cameras, cut, slot);
+  const lookOf = (identity) => lookFor(program, roleOfIdentity(identity), showLook);
+  const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
+  const onLayout = (e) => { const { width, height } = e.nativeEvent.layout; setBox((b) => (b && b.w === width && b.h === height ? b : { w: width, h: height })); };
 
+  // What a viewer sees, drawn the way a viewer's screen draws it
+  // (../player/ProgramStage.js): every camera kept drawing, the one on
+  // air on top, so the artist sees the same clean cut, the same look
+  // and the same transition the audience does.
+  const otherSlot = slot === 'a' ? 'b' : 'a';
+  const theirs = versus ? (cameras.find((c) => c.slot === otherSlot) || null) : null;
+  const layers = [];
   if (!versus) {
-    // Solo: what a viewer sees, and nothing else. No small window —
-    // there is no second artist for it to hold.
-    return <Feed camera={mine} style={[{ flex: 1 }, style]} />;
+    if (mine) layers.push({ identity: mine.identity, role: 'full', rect: WHOLE, look: lookOf(mine.identity) });
+  } else {
+    // Versus on the artist's own screen: you above, them below. The
+    // small window is the other artist, which is the only thing a small
+    // window was ever for.
+    if (mine) layers.push({ identity: mine.identity, role: 'half', rect: { x: 0, y: 0, w: 1, h: 0.5 }, look: lookOf(mine.identity) });
+    if (theirs) layers.push({ identity: theirs.identity, role: 'half', rect: { x: 0, y: 0.5, w: 1, h: 0.5 }, look: lookOf(theirs.identity) });
   }
 
-  const otherSlot = slot === 'a' ? 'b' : 'a';
-  const theirs = cameras.find((c) => c.slot === otherSlot) || null;
   return (
-    <View style={[{ flex: 1 }, style]}>
-      <Feed camera={mine} style={{ flex: 1 }} label="You" />
-      <View style={{ height: space.xs }} />
-      <Feed camera={theirs} style={{ flex: 1 }} label="Them" />
+    <View style={[{ flex: 1, backgroundColor: color.ink }, style]} onLayout={onLayout} testID="stage">
+      {box && cameras.length ? (
+        <ProgramStage
+          cameras={cameras}
+          layers={layers}
+          transition={versus ? null : program?.transition || null}
+          lookOf={lookOf}
+          width={box.w}
+          height={box.h}
+          showId={showId}
+        />
+      ) : null}
+      {!mine ? <MediaTile label="Waiting for a camera" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: versus ? '50%' : 0 }} /> : null}
+      {versus && !theirs ? <MediaTile label="Waiting for the other artist" style={{ position: 'absolute', left: 0, right: 0, top: '50%', bottom: 0 }} /> : null}
+      {versus ? (
+        <>
+          <Text style={{ position: 'absolute', left: 8, top: '50%', marginTop: -24, fontFamily: face.bold, fontSize: 12, fontWeight: '700', color: color.porcelain }}>You</Text>
+          <Text style={{ position: 'absolute', left: 8, bottom: 6, fontFamily: face.bold, fontSize: 12, fontWeight: '700', color: color.porcelain }}>Them</Text>
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '50%', height: space.xs, marginTop: -space.xs / 2, backgroundColor: color.ink }} />
+        </>
+      ) : null}
     </View>
   );
 }

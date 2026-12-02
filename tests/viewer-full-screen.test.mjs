@@ -77,5 +77,7 @@ test('the phone screen has both layouts, and the full one is the wireframe', () 
   // The framed layout still has nothing over the player: the player is not inside an overlay.
   assert.match(framed, /Nothing over the frame/);
   // The room player can show a landscape picture whole.
-  assert.match(read('native/src/player/LiveRoom.js'), /objectFit=\{layer\.role === 'corner' \? 'cover' : fit\}/);
+  // Since 2 Dec the room player draws through the stage, which is where the fit is applied.
+  assert.match(read('native/src/player/LiveRoom.js'), /<ProgramStage[\s\S]*fit=\{fit\}/);
+  assert.match(read('native/src/player/ProgramStage.js'), /fit=\{L && !corner \? fit : 'cover'\}/);
 });

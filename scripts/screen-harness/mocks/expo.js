@@ -47,3 +47,24 @@ export const NotificationFeedbackType = { Success: 'success', Warning: 'warning'
 export const impactAsync = async () => {};
 export const selectionAsync = async () => {};
 export const notificationAsync = async () => {};
+
+// expo-modules-core: the app's own video view (native/src/player/CameraView.js).
+// __phone.ownVideoView === false is an app without it (an older build).
+// __phone.neverDraws lists cameras whose view never shows a frame, and
+// __phone.firstFrameMs is how long the others take.
+export const requireOptionalNativeModule = (name) => (name === 'LoudVideoView' && P().ownVideoView === false ? null : {});
+export const requireNativeModule = () => ({});
+export const requireNativeViewManager = () => function OwnVideoView({ style, track, look, fit, mirror, testID, onFirstFrame }) {
+  const id = String(testID || '').replace(/^camera-/, '');
+  React.useEffect(() => {
+    if ((P().neverDraws || []).includes(id)) return undefined;
+    const late = (P().lateCameras || {})[id];
+    const t = setTimeout(() => onFirstFrame?.({ nativeEvent: {} }), late ?? P().firstFrameMs ?? 40);
+    return () => clearTimeout(t);
+  }, [id, track?.id]);
+  return (
+    <View style={[style, { backgroundColor: '#3d5a6c', alignItems: 'center', justifyContent: 'center' }]} testID={testID}>
+      <Text style={{ color: '#fff' }}>{`OWN ${id}${look ? ` look@${look.strength}` : ''}${fit === 'contain' ? ' contain' : ''}${mirror ? ' mirrored' : ''}`}</Text>
+    </View>
+  );
+};

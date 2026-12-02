@@ -387,7 +387,7 @@ export default function Console() {
           versus splits, and the small window is the other artist, which
           is the only thing a small window was ever for. */}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-        <Stage room={ownCamera.session?.room || null} cut={cut} versus={versus} slot={data?.slot || 'a'} />
+        <Stage room={room} cut={cut} versus={versus} slot={data?.slot || 'a'} program={program} showLook={showLook || show.look || null} showId={id} />
       </View>
 
       {/* The label stays, over the picture rather than instead of it. */}
