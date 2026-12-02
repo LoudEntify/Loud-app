@@ -23,6 +23,7 @@ import { View, Text, Image, Pressable } from 'react-native';
 import { color, face, Icon } from './ui';
 import { coverKindOfUrl } from '@loud/lib/showCover.js';
 import { coverSound } from '@loud/lib/coverSound.js';
+import { report } from './report';
 
 let useVideoPlayer = null;
 let VideoView = null;
@@ -64,6 +65,22 @@ function CoverVideo({ url, active, fit, soundCorner, soundKey }) {
   }, [player, active, key]);
 
   useEffect(() => { try { if (player) player.muted = !heard; } catch { /* the player has gone */ } }, [player, heard]);
+
+  // What the player says happened to this cover, kept so a cover that
+  // does not play can be read about afterwards (src/report.js). On 2 Dec
+  // staging showed a phone asking for one cover video nine times in six
+  // seconds, and nothing recorded why.
+  useEffect(() => {
+    if (!player?.addListener) return undefined;
+    const tail = String(url || '').slice(-24);
+    let sub = null;
+    try {
+      sub = player.addListener('statusChange', (e) => {
+        report('cover_video', { status: String(e?.status || ''), error: e?.error?.message ? String(e.error.message) : undefined, cover: tail });
+      });
+    } catch { /* an older player without events */ }
+    return () => { try { sub?.remove?.(); } catch { /* gone */ } };
+  }, [player, url]);
 
   // Leaving the screen gives the sound up.
   useEffect(() => () => coverSound.release(key), [key]);

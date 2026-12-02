@@ -26,6 +26,14 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (method === 'POST') return { ok: true, data: { comment: { id: 900 + Math.floor(Math.random() * 99), author: 'You', body: body.body } } };
     return { ok: true, data: { comments: /after=0/.test(path) ? (P().comments || [{ id: 1, author: 'Ama', body: 'This one is my favourite' }, { id: 2, author: 'Tobi', body: 'Turn it up \uD83D\uDD25' }, { id: 3, author: 'Korey', body: 'Thank you all for coming, this next one is new and it is a long message to see how it wraps' }]) : [] } };
   }
+  if (path === '/api/viewer/feed') return P().feedFails ? { ok: false, status: 503, data: { error: 'Could not load Discover.' } } : { ok: true, data: { cards: P().feed || [], signedIn: true } };
+  if (path === '/api/events') return { ok: true, data: { ok: true } };
+  if (/^\/api\/artist\/shows\/[^/]+\/console$/.test(path)) {
+    const show = { id: 'show1', title: 'Friday live', room_name: 'show-abc', performance_mode: 'solo', orientation: 'portrait', delivery: 'loudentify-live', look: { lut: 'none', strength: 1 }, actual_started_at: P().notStarted ? null : new Date(Date.now() - 125000).toISOString(), actual_ended_at: null, ...(P().consoleShow || {}) };
+    return { ok: true, data: { show, slot: 'a', cameras: P().rig || { main: { live: true }, close: { live: true } }, brollCount: 0, direction: state.direction, program: P().program || null } };
+  }
+  if (/^\/api\/artist\/shows\/[^/]+\/tick$/.test(path)) return { ok: true, data: { live: !P().notStarted, viewers: 12, delivery: { state: 'live' }, program: P().program || null } };
+  if (path === '/api/performer/join-show') return { ok: true, status: 200, data: { livekitToken: 't', livekitUrl: 'wss://pretend', token: 't', url: 'wss://pretend', room: 'show-abc', roomName: 'show-abc', slot: 'a', identity: 'contestant-a-me' } };
   if (path === '/api/viewer/vote') return { ok: true, data: { ok: true } };
   if (path === '/api/reactions') return { ok: true, data: { ok: true } };
   if (path.startsWith('/api/token')) return { ok: true, data: { token: 't', url: 'wss://pretend' } };

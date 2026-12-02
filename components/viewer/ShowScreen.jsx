@@ -59,6 +59,7 @@ export default function ShowScreen({ showId, initialShow = null }) {
   const payload = useMemo(() => (shared ? { ...shared, following: mine.following, reminded: mine.reminded } : shared), [shared, mine]);
   const [loadError, setLoadError] = useState(null);
   const [comments, setComments] = useState([]);
+  const [chatHidden, setChatHidden] = useState(false);
   const [draft, setDraft] = useState('');
   const [sheet, setSheet] = useState(null); // 'support' | 'signup' | 'login' | 'report' | 'reactions' | null
   const [bigger, setBigger] = useState(false);
@@ -323,12 +324,24 @@ export default function ShowScreen({ showId, initialShow = null }) {
     </section>
   ) : null;
 
-  const commentList = (compact = false, lines = null) => (
+  // Korey, 2 Dec, point 10: "Need hide and show comment for viewers."
+  // Put away, the comments go and the picture is clear; the one button
+  // left brings them back. The typing box stays, so a viewer who has
+  // hidden the room can still speak to it.
+  const chatToggle = (
+    <button type="button" onClick={() => setChatHidden((v) => !v)} aria-pressed={chatHidden} data-testid="comments-toggle" style={{ alignSelf: 'flex-end', minHeight: 44, padding: '0 12px', borderRadius: 22, fontSize: 14, fontWeight: 700, color: 'var(--porcelain)', background: 'rgba(1,22,39,0.55)', flexShrink: 0 }}>
+      {chatHidden ? 'Show comments' : 'Hide comments'}
+    </button>
+  );
+  const commentList = (compact = false, lines = null) => (chatHidden ? (
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }} data-testid="comments">{chatToggle}</div>
+  ) : (
     <div role="log" aria-label="Comments" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 6, fontSize: 16, lineHeight: 1.25, minHeight: 0 }} data-testid="comments">
+      {chatToggle}
       {(lines ? comments.slice(-lines) : comments.slice(-40)).map((c) => <div key={c.id} className={compact ? 'v-ellipsis' : ''}><span style={{ fontWeight: 700, color: 'var(--orange)' }}>{c.author}</span> {c.body}</div>)}
       {!comments.length && <div className="v-muted" style={{ fontSize: 15 }}>{live ? 'Say something to get the chat going.' : 'Chat is open early. Say hello.'}</div>}
     </div>
-  );
+  ));
   const composer = (
     <form onSubmit={sendComment} className="v-row" style={{ gap: 8 }} data-testid="composer">
       <button type="button" aria-label="Emoji" className="v-icon-btn" style={{ background: 'rgba(253,255,252,0.16)' }} onClick={() => setSheet(sheet === 'emoji' ? null : 'emoji')}><Emoji /></button>

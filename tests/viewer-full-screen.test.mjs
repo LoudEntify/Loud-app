@@ -66,7 +66,7 @@ test('the phone screen has both layouts, and the full one is the wireframe', () 
   // Vote, Support and Share down the right, as agreed; Report kept reachable.
   for (const id of ['show-vote', 'show-support', 'show-share', 'show-report']) assert.ok(full.includes(`testID="${id}"`), `${id} is on the full screen`);
   // The same chat box in both layouts, which is the artist's (smiley, words, paper plane).
-  assert.ok(full.includes('{chatBox}') && framed.includes('{chatBox}'));
+  assert.ok(/chatHidden \? .* : chatBox\}/.test(full) && framed.includes('{chatBox}'));
   assert.equal((src.match(/<ChatBox/g) || []).length, 1, 'one chat box, used twice');
   assert.match(read('native/app/artist/console/[id].js'), /<ChatBox/);
   // Each column button is a full touch target.

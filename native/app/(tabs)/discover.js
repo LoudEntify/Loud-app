@@ -24,6 +24,9 @@ import { useSession } from '../../src/session';
 import { PreviewMeter } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
 import { ShowCover } from '../../src/ShowCover';
+import { useFreshOnFocus } from '../../src/useFreshOnFocus';
+import { report } from '../../src/report';
+import { sameFeed, placeAfterReload, cardKey } from '@loud/lib/freshList.js';
 
 export default function Discover() {
   const { width, height } = useWindowDimensions();
@@ -36,14 +39,50 @@ export default function Discover() {
   const meter = useRef(new PreviewMeter());
   const phase = useLoadingPhase(cards === null && !failed);
 
-  const load = useCallback(async () => {
-    setFailed(false);
-    const r = await api('/api/viewer/feed', { accessToken });
-    if (!r.ok) { setFailed(true); setCards((c) => c || []); return; }
-    setCards(r.data.cards);
-  }, [accessToken]);
+  const list = useRef(null);
+  const cardsRef = useRef(null);
+  const activeRef = useRef(0);
+  activeRef.current = active;
+  const [pulling, setPulling] = useState(false);
 
-  useEffect(() => { if (!loading) load(); }, [loading, load]);
+  // ── THE FEED KEEPS UP ───────────────────────────────────────
+  // Until 2 December this ran once, when the app opened. A show booked
+  // after that was not on Discover until the app was closed and opened
+  // again, which is why Korey's cover never appeared here: staging shows
+  // the phone asking for the cover on the booking form and never again.
+  // Now it asks when Discover comes into view, when the app comes back
+  // to the front, every twenty seconds while it is being looked at, and
+  // when the list is pulled down (lib/freshList.js).
+  const load = useCallback(async () => {
+    const r = await api('/api/viewer/feed', { accessToken });
+    if (!r.ok) {
+      // A reload that fails leaves what is on screen alone.
+      if (!cardsRef.current?.length) { setFailed(true); setCards((c) => c || []); }
+      return;
+    }
+    setFailed(false);
+    const next = r.data.cards || [];
+    const before = cardsRef.current;
+    if (sameFeed(before, next)) return;
+    // The card being watched stays the card being watched, wherever
+    // it has moved to in the new list.
+    const at = placeAfterReload(before, next, activeRef.current);
+    cardsRef.current = next;
+    setCards(next);
+    report('discover_feed', { cards: next.length, live: next.filter((c) => c.kind === 'live').length, covers: next.filter((c) => c.show?.cover_url).length });
+    if (at !== activeRef.current) {
+      setActive(at);
+      requestAnimationFrame(() => { try { list.current?.scrollToOffset({ offset: at * heightRef.current, animated: false }); } catch { /* the list has gone */ } });
+    }
+  }, [accessToken]);
+  const heightRef = useRef(height);
+  heightRef.current = height;
+
+  // Also whether Discover is the screen in front. A card plays its
+  // show only then: Discover stays in memory behind every other screen,
+  // and until now its front card went on playing there, joined to the
+  // show's room and making sound behind whatever was open on top of it.
+  const focused = useFreshOnFocus(load, { enabled: !loading });
 
   // The free minute, counted across cards rather than per card.
   useEffect(() => {
@@ -82,7 +121,7 @@ export default function Discover() {
             dark
             icon={<Icon.Eye size={24} color={color.ink} />}
             title="Nothing live right now"
-            body="Shows are booked at least thirty minutes ahead, so there is always something coming."
+            body="When an artist books a show it appears here. Pull down to look again."
             actionLabel="See what is coming"
             onAction={() => router.push('/live')}
             testID="discover-empty"
@@ -95,15 +134,19 @@ export default function Discover() {
   return (
     <View style={{ flex: 1, backgroundColor: color.ink }}>
       <FlatList
+        ref={list}
         data={cards}
-        keyExtractor={(c, i) => `${c.show?.id || c.recording?.id || 'card'}-${i}`}
+        keyExtractor={(c) => cardKey(c)}
+        refreshing={pulling}
+        onRefresh={async () => { setPulling(true); await load(); setPulling(false); }}
+        getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
         pagingEnabled
         showsVerticalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setActive(Math.round(e.nativeEvent.contentOffset.y / height))}
         renderItem={({ item, index }) => (
           <FeedCard
             card={item}
-            active={index === active}
+            active={index === active && focused}
             width={width}
             height={height}
             onState={(s) => meter.current.onPlayerState(s)}
@@ -136,6 +179,10 @@ export default function Discover() {
 }
 
 function FeedCard({ card, active, width, height, onState }) {
+  // Whether the live show on this card has a picture yet. Until it
+  // does, the show's cover stays up instead of an empty dark screen.
+  const [picture, setPicture] = useState(false);
+  useEffect(() => { if (!active) setPicture(false); }, [active]);
   const show = card.show;
   const rec = card.recording;
   const artist = show?.artist || rec?.artist;
@@ -149,14 +196,17 @@ function FeedCard({ card, active, width, height, onState }) {
     <View style={{ width, height, backgroundColor: color.ink, justifyContent: 'flex-end' }}>
       {live && active ? (
         <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <Player show={show} width={Math.min(width, (height * 9) / 16)} height={height} onState={onState} />
+          <Player show={show} width={Math.min(width, (height * 9) / 16)} height={height} onState={onState} onPicture={setPicture} />
         </View>
       ) : null}
 
-      {/* The show's cover, behind everything, whenever the show itself is
-          not playing on this card. A video plays only on the card in
-          front, silently until its speaker is pressed. */}
-      {!(live && active) && show?.cover_url ? (
+      {/* The show's cover: the artist's advert for it. It is up whenever
+          the show itself is not on this card, which includes a live show
+          whose picture has not arrived yet. A video plays only on the
+          card in front, silently until its speaker is pressed. Drawn
+          after the player so it is on top of the player's empty space;
+          it is taken away the moment there is a picture. */}
+      {!(live && active && picture) && show?.cover_url ? (
         <ShowCover url={show.cover_url} active={active} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} soundCorner={{ left: space.l, top: 52 }} />
       ) : null}
 

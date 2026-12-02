@@ -35,7 +35,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
 import {
   Screen, Sheet, Button, Badge, ErrorPanel, Skeleton, Icon,
-  color, space, radius, surface, playerFrame, text, textOnDark, face, useLoadingPhase, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET,
+  color, space, radius, surface, playerFrame, text, textOnDark, face, useLoadingPhase, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET, useKeyboardCover,
 } from '../../src/ui';
 import { api } from '../../src/api';
 import { API_BASE } from '../../src/config';
@@ -45,6 +45,7 @@ import { GATED_ACTIONS } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
 import { useViewMeter } from '../../src/viewMeter';
 import { ShowCover } from '../../src/ShowCover';
+import { report } from '../../src/report';
 import { SUPPORT_AMOUNTS, SUPPORT_MESSAGE_MAX } from '@loud/lib/support.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
 import { ChatBox, EmojiText } from '../../src/chat/ChatBox';
@@ -69,6 +70,13 @@ export default function Show() {
   const [sheet, setSheet] = useState(null);         // 'support' | 'report'
   const [toast, setToast] = useState(null);
   const [bigger, setBigger] = useState(false);
+  // Korey, 2 Dec, point 10: "Need hide and show comment for viewers."
+  // Put away, the messages and the typing box both go and the picture
+  // is clear; the button that brings them back stays.
+  const [chatHidden, setChatHidden] = useState(false);
+  // How much of this screen the keyboard covers (src/ui/keyboard.js).
+  const kb = useKeyboardCover();
+  useEffect(() => { if (kb.cover > 0) report('keyboard', { screen: 'show', cover: kb.cover }, id); }, [kb.cover, id]);
   const playerRef = useRef(null);
   // What the player last said, so the server can be told who is watching.
   const [playerState, setPlayerState] = useState(null);
@@ -286,7 +294,10 @@ export default function Show() {
           </View>
         ) : null}
 
-        <KeyboardAvoidingView behavior={KEYBOARD_BEHAVIOR} keyboardVerticalOffset={KEYBOARD_OFFSET} style={{ flex: 1 }} pointerEvents="box-none">
+        {/* Everything over the picture. It makes room for the keyboard by
+            exactly what the keyboard covers, so the typing box sits on
+            top of it on every phone (point 8). */}
+        <View ref={kb.ref} onLayout={kb.onLayout} style={{ flex: 1, paddingBottom: kb.cover }} pointerEvents="box-none">
           {/* Who is on, and Follow. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 52, paddingHorizontal: 12 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Leave show" onPress={() => router.back()} testID="show-leave" style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.6)', borderWidth: 1, borderColor: 'rgba(253,255,252,0.5)' }}>
@@ -332,10 +343,10 @@ export default function Show() {
             </View>
           ) : null}
 
-          {/* The room talking on the left, the three buttons down the right. */}
+          {/* The room talking on the left, the buttons down the right. */}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 12 }} pointerEvents="box-none">
             <View style={{ flex: 1, gap: 8 }} pointerEvents="none" testID="show-chat">
-              {bubblesFor(comments).map((c) => (
+              {(chatHidden ? [] : bubblesFor(comments)).map((c) => (
                 <View key={c.id} style={{ alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(1,22,39,0.8)' }}>
                   <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain }}>
                     <Text style={{ fontFamily: face.bold, fontWeight: '700' }}>{c.author} </Text>
@@ -344,6 +355,9 @@ export default function Show() {
                 </View>
               ))}
             </View>
+            {/* While the keyboard is up the buttons step aside: there is
+                not room for them and the typing box on a small phone. */}
+            {kb.cover > 0 ? null : (
             <View style={{ width: 60, gap: 10 }}>
               <ColumnButton label="Vote" dot={voteState === 'waiting'} onPress={() => (prompt ? setVoteOpen((v) => !v) : say('No vote is open right now'))} testID="show-vote">
                 <Icon.Check size={24} color={color.porcelain} />
@@ -363,11 +377,15 @@ export default function Show() {
               <ColumnButton label="Report" onPress={() => setSheet('report')} testID="show-report">
                 <Icon.Flag size={22} color={color.porcelain} />
               </ColumnButton>
+              <ColumnButton label={chatHidden ? 'Show chat' : 'Hide chat'} selected={chatHidden} onPress={() => setChatHidden((v) => !v)} testID="show-chat-toggle">
+                <Icon.Chat size={22} color={color.porcelain} />
+              </ColumnButton>
             </View>
+            )}
           </View>
 
-          {chatBox}
-        </KeyboardAvoidingView>
+          {chatHidden ? <View style={{ height: 16 }} /> : chatBox}
+        </View>
 
         {sheets}
       </View>
@@ -565,10 +583,11 @@ function ReportSheet({ showId, title, onDone }) {
 const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 
 /** One of the buttons down the right of the full-screen show: an icon with a short word under it. */
-function ColumnButton({ label, onPress, children, strong = false, dot = false, testID }) {
+function ColumnButton({ label, onPress, children, strong = false, dot = false, selected = undefined, testID }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={selected === undefined ? undefined : { selected }}
       accessibilityLabel={dot ? `${label}, a vote is waiting for you` : label}
       onPress={onPress}
       testID={testID}

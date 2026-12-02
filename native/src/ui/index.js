@@ -10,7 +10,7 @@ export { Skeleton, Empty, ErrorPanel, OfflineBar, Spinner, useLoadingPhase } fro
 export { LiveNotice, NOTICE_FADE_MS } from './LiveNotice';
 export { OwnCameraView } from './OwnCameraView';
 export { Stage, camerasInRoom, cameraForCut, roleOfIdentity, slotOfIdentity } from './Stage';
-export { KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET } from './keyboard';
+export { KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET, useKeyboardCover } from './keyboard';
 export { Field } from './Field';
 export { TabBar } from './TabBar';
 export { Wordmark, WORDMARK_ASPECT, WORDMARK_MIN_HEIGHT } from './Wordmark';

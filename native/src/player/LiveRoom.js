@@ -60,7 +60,7 @@ function camerasIn(room) {
   return out;
 }
 
-export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, height, onState, fit = 'cover' }, ref) {
+export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, height, onState, fit = 'cover', onPicture = null }, ref) {
   const [status, setStatus] = useState('connecting');
   const [, bump] = useReducer((n) => n + 1, 0);
   const room = useRef(null);
@@ -140,6 +140,12 @@ export const LiveRoomSource = forwardRef(function LiveRoomSource({ show, width, 
     orientation: show?.orientation,
   }) : [];
   const line = status !== 'live' ? LINES[status] : stage.length ? null : LINES.waiting;
+
+  // Whether there is a picture to look at. A screen with something
+  // better to show than a dark space while there is not (the show's
+  // cover on Discover) is told.
+  const hasPicture = stage.length > 0;
+  useEffect(() => { onPicture?.(hasPicture); }, [hasPicture, onPicture]);
 
   return (
     <View style={{ width, height, backgroundColor: color.inkDeep, overflow: 'hidden' }} testID="live-room">

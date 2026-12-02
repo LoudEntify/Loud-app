@@ -8,13 +8,14 @@
 // The chips filter on the device from what the route already returned,
 // rather than refetching per tap: the list is small, and a filter that
 // waits on the network feels broken.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, Pressable, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import {
   Screen, Card, MediaTile, Chip, Badge, Button, Empty, ErrorPanel, Skeleton, Icon,
   color, space, size, radius, text, face, useLoadingPhase,
 } from '../../src/ui';
+import { useFreshOnFocus } from '../../src/useFreshOnFocus';
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
 
@@ -39,14 +40,20 @@ export default function Live() {
   const [filter, setFilter] = useState('all');
   const phase = useLoadingPhase(data === null && !failed);
 
+  // Asked again whenever this tab comes into view, when the app comes
+  // back to the front and every twenty seconds while it is open, so a
+  // show that has just gone live or just been booked is here without
+  // closing the app (lib/freshList.js). A reload that fails leaves what
+  // is on screen alone.
+  const have = useRef(false);
   const load = useCallback(async () => {
-    setFailed(false);
     const r = await api('/api/viewer/live', { accessToken });
-    if (!r.ok) { setFailed(true); return; }
+    if (!r.ok) { if (!have.current) setFailed(true); return; }
+    have.current = true;
+    setFailed(false);
     setData(r.data);
   }, [accessToken]);
-
-  useEffect(() => { if (!loading) load(); }, [loading, load]);
+  useFreshOnFocus(load, { enabled: !loading });
 
   const match = useCallback((s) => {
     if (filter === 'all') return true;
