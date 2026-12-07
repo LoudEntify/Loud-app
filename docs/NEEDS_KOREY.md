@@ -703,7 +703,7 @@ One thing to decide before launch, not now: the homepage photographs load from U
 
 One thing that is now wrong and is yours to word: the cookie banner says "Watching uses a YouTube player, which sets YouTube's cookies." With YouTube switched off that is no longer true. I have not changed it because it is consent wording. Tell me the wording you want, or I will write a plain version for the solicitor to check.
 
-One thing I have left as the live site has it, against our own rule: several things you tap are smaller than the 44px we set for ourselves (the menu button is 42, the genre tabs 30, the footer links 14 to 18). You asked for the look as it is, so it is. In piece 3 I will make the area a finger can hit bigger without changing what you see.
+Tap sizes: done (7 Dec). Everything you tap on these pages now has at least 44px for a finger, without changing how the page looks with a mouse. On a phone a few things sit slightly further apart than on loudentify.app so each can be hit: the footer links, the tick-box lines on the waitlist and sign-up forms, and the small progress marks under the homepage hero. Checks for you are under "Tap sizes on the copied pages" below.
 
 Reviews needed before promotion: `supabase/migrations/20261207100000_waitlist_signups.sql` (a new table holding names and email addresses; closed to every key a browser holds), `app/api/waitlist/route.js` (public sign-up, guarded in layers).
 
@@ -716,6 +716,14 @@ On the website, not the phone app, most buttons were being drawn as plain words 
 - [ ] Open a live show on the website. Follow is a teal button, Support is orange, and the send button beside "Say something" is a teal circle.
 - [ ] Open Schedule a show. Portrait and Landscape, and Solo and Versus, are chips, and the chosen one has a dark outline.
 - [ ] If any button anywhere on the website now looks wrong to you (too big, wrong colour, pushed out of place), tell me the page. Every one of them changed at once, and I have looked at the main screens, not every state of every screen.
+
+**Tap sizes on the copied pages.**
+
+- [ ] On your phone, open the staging front page. Tap the logo, the menu button, each genre tab, the small marks under the hero, the round arrows beside each row. Each should respond to a normal tap, first time.
+- [ ] Scroll to the footer on your phone and tap each link. They are spaced so you do not hit the one above or below by mistake.
+- [ ] On the sign-in page tap the eye in the password box, "Forgot password?", and Privacy and Need help at the foot.
+- [ ] On the waitlist and sign-up forms, tap the tick boxes and tap the words beside them. Both should tick the box.
+- [ ] On a laptop the pages should look exactly as they did. If anything has moved, tell me which page.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

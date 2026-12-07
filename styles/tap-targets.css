@@ -1,0 +1,159 @@
+/* styles/tap-targets.css — a finger-sized area behind every small control
+   on the pages copied from the live site.
+
+   docs/CLAUDE.md section 6: touch targets are at least 44px. The live
+   site's pages have many that are smaller (the logo link is 32px tall,
+   the menu button 42, the genre tabs 30, the footer links 14 to 18). The
+   copied stylesheets are held byte for byte to the live site's, so the
+   fix lives here, in a file of staging's own.
+
+   Two kinds of rule, and only two:
+
+   1. GROW. An invisible box, centred on the control and at least 46 by 46
+      (44 plus a pixel each side for rounding),
+      added as a pseudo-element. A tap on it is a tap on the control.
+      Nothing that is seen changes, at any width, with any pointer.
+
+   2. SPACE, only under `@media (pointer: coarse)`, that is, only on a
+      screen that is touched. Where the live site sets two controls closer
+      together than 44px (its footer links are 29px apart), no invisible
+      box can give each one 44px of its own. On a touch screen those few
+      are set further apart. With a mouse they stay exactly as the live
+      site has them.
+
+   The selectors match the CSS-module class names by their stable part
+   (`Navbar_logoLink__x1Y2z` is matched by `[class*="Navbar_logoLink"]`).
+   tests/tap-targets.test.mjs fails if a class named here stops existing
+   in the stylesheet it comes from, and the site suite measures the real
+   area a finger can hit on every one of these pages. */
+
+/* ---------- 1. GROW ---------- */
+
+/* controls with no pseudo-element of their own: the box is ::after */
+[class*="Navbar_logoLink"],
+[class*="Navbar_menuButton"],
+[class*="Navbar_signIn"],
+[class*="Navbar_joinButton"],
+[class*="Footer_logoLink"],
+[class*="Footer_legal"] a,
+[class*="PerformanceHero_genreTabs"] button,
+[class*="PerformanceHero_pauseButton"],
+[class*="PerformanceHero_arrows"] button,
+[class*="ExperienceCarousel_controls"] button,
+[class*="ExperienceCarousel_footer"] a,
+[class*="streaming-home_textLink"],
+[class*="Waitlist_heroTopline"] a,
+[class*="Waitlist_backLink"],
+[class*="Waitlist_privacyLink"],
+[class*="Waitlist_artistLogin"],
+[class*="auth-page_header"] a,
+[class*="auth-page_back"],
+[class*="auth-page_audienceNav"] a,
+[class*="auth-page_footer"] a,
+[class*="Auth_forgotLink"],
+[class*="Auth_switchMode"] a,
+[class*="auth-page_waitlistNote"] a,
+[class*="AccountDashboard_setupStep"] a,
+[class*="AccountDashboard_kitStep"] a,
+[class*="AccountDashboard_showList"] a,
+[class*="AccountDashboard_subtleLink"],
+[class*="AccountDashboard_footer"] a,
+[class*="AccountDashboard_fanWorkspaceHeader"] a,
+[class*="AccountDashboard_fanEmpty"] a {
+  position: relative;
+}
+
+[class*="Navbar_logoLink"]::after,
+[class*="Navbar_menuButton"]::after,
+[class*="Navbar_signIn"]::after,
+[class*="Navbar_joinButton"]::after,
+[class*="Footer_logoLink"]::after,
+[class*="Footer_legal"] a::after,
+[class*="PerformanceHero_genreTabs"] button::after,
+[class*="PerformanceHero_pauseButton"]::after,
+[class*="PerformanceHero_arrows"] button::after,
+[class*="ExperienceCarousel_controls"] button::after,
+[class*="ExperienceCarousel_footer"] a::after,
+[class*="streaming-home_textLink"]::after,
+[class*="Waitlist_heroTopline"] a::after,
+[class*="Waitlist_backLink"]::after,
+[class*="Waitlist_privacyLink"]::after,
+[class*="Waitlist_artistLogin"]::after,
+[class*="auth-page_header"] a::after,
+[class*="auth-page_back"]::after,
+[class*="auth-page_audienceNav"] a::after,
+[class*="auth-page_footer"] a::after,
+[class*="Auth_forgotLink"]::after,
+[class*="Auth_switchMode"] a::after,
+[class*="auth-page_waitlistNote"] a::after,
+[class*="AccountDashboard_setupStep"] a::after,
+[class*="AccountDashboard_kitStep"] a::after,
+[class*="AccountDashboard_showList"] a::after,
+[class*="AccountDashboard_subtleLink"]::after,
+[class*="AccountDashboard_footer"] a::after,
+[class*="AccountDashboard_fanWorkspaceHeader"] a::after,
+[class*="AccountDashboard_fanEmpty"] a::after,
+/* these two are positioned by their own stylesheet already */
+[class*="MobileAppPreview_motionControl"]::after,
+[class*="Auth_showPassword"]::after,
+/* these two already use ::after for something that is seen, so the box is ::before */
+[class*="PerformanceHero_indicators"] button::before,
+[class*="Footer_linkGroup"] a::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* 46, not 44: a box that is exactly 44px wide and starts part-way
+     through a pixel covers only 43 whole ones. */
+  width: max(100%, 46px);
+  height: max(100%, 46px);
+  transform: translate(-50%, -50%);
+}
+
+/* The block under the waitlist page's logo is positioned and comes later,
+   so it would lie over the lower edge of the logo's box. */
+[class*="Waitlist_heroTopline"] a { z-index: 1; }
+
+/* The footer's two link columns are 29px apart, row to row. With a mouse
+   each link's box fills the gap to its neighbours and no more, so the
+   boxes meet and never overlap a neighbour's words. */
+[class*="Footer_linkGroup"] a::before { height: calc(100% + 15px); }
+/* A tick box and its sentence are one <label>, and the whole row already
+   ticks the box. A box laid over the row would sit on top of the tick box
+   itself, so rows get no box here; on touch screens they are made 44px
+   tall below. */
+
+/* ---------- 2. SPACE, on touch screens only ---------- */
+
+@media (pointer: coarse) {
+  /* `:root` in front of each: these have to beat the copied stylesheet's
+     own rule for the same class, which loads after this file. */
+
+  /* footer link columns: each link is a row of its own (46px: 44 and a
+     pixel to spare each side, as above) */
+  :root [class*="Footer_linkGroup"] { gap: 0; }
+  :root [class*="Footer_linkGroup"] a { display: flex; align-items: center; min-height: 46px; }
+  :root [class*="Footer_linkGroup"] a::before { height: 100%; }
+  :root [class*="Footer_groupLabel"] { margin-bottom: 0; }
+
+  /* hero progress marks: 32px wide and 8px apart on the live site */
+  :root [class*="PerformanceHero_indicators"] { gap: 14px; }
+
+  /* carousel arrows: 35px with a 6px gap at phone width on the live site */
+  :root [class*="ExperienceCarousel_controls"] { gap: 11px; }
+
+  /* the footer's legal row: short words (Privacy, Cookies) 16px apart.
+     How wide a word is depends on the typeface the device has, so each
+     link is given a 46px box of its own and no box can reach a neighbour. */
+  :root [class*="Footer_legal"] a { display: inline-flex; align-items: center; justify-content: center; min-width: 46px; min-height: 46px; }
+
+  /* waitlist consent rows: each row is a full finger tall */
+  :root [class*="Waitlist_consentGroup"] { gap: 0; }
+  :root [class*="Waitlist_consentRow"] { min-height: 46px; padding-block: 6px; }
+
+  /* the sign-up form's two tick-box rows: the same */
+  :root label[class*="Auth_privacy"] { min-height: 46px; }
+
+  /* the app sidebar (components/reactions.css): 41px rows, 2px apart */
+  :root .sidebar-item { min-height: 46px; }
+}
