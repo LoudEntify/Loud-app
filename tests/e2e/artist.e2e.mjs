@@ -254,7 +254,7 @@ await step('Settings: the hub with the phone\'s three groups, Devices (this comp
   await A.page.goto(`${BASE}/settings`);
   await A.page.waitForSelector('[data-testid="settings-hub"]', { timeout: 20000 });
   for (const s of ['stage', 'account', 'help']) await A.page.waitForSelector(`[data-testid="settings-section-${s}"]`);
-  assert.deepEqual(await A.page.locator('[data-testid="settings-section-stage"] [data-testid^="settings-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('href'))), ['/settings/devices', '/settings/direction', '/artist/kit-check', '/settings/account#youtube']);
+  assert.deepEqual(await A.page.locator('[data-testid="settings-section-stage"] [data-testid^="settings-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('href'))), ['/settings/devices', '/settings/audio', '/settings/direction', '/artist/kit-check', '/settings/account#youtube']);
   await A.page.waitForSelector('[data-testid="settings-value-direction"]');
   assert.match(await A.page.locator('[data-testid="settings-value-direction"]').innerText(), /^(Auto|Manual cuts only)$/);
   assert.equal((await A.page.locator('.sidebar-item.active').allTextContents()).join(',').trim(), 'SETTINGS', 'Settings is in the navigation and lit');
@@ -292,6 +292,48 @@ await step('Settings: the hub with the phone\'s three groups, Devices (this comp
   // where YouTube sends an artist back to after connecting a channel
   await A.page.goto(`${BASE}/settings?youtube=connected`);
   await A.page.waitForURL(/\/settings\/account\?youtube=connected$/);
+});
+
+await step('Settings, Audio: the vocal settings the phone saves, changed here, saved to the same record and audited; Kit Check\'s chain takes them', async () => {
+  // Korey, 7 Dec: "Every thing should be functioning properly and in
+  // sync with the mobile app and the staging data base."
+  await A.page.goto(`${BASE}/settings/audio`);
+  await A.page.waitForSelector('[data-testid="settings-audio"]', { timeout: 20000 });
+  assert.equal(await A.page.locator('[data-testid="audio-preset-line"]').innerText(), 'Using the tested preset.');
+  assert.equal(await A.page.locator('[data-testid="audio-meter"]').getAttribute('aria-valuenow'), '0', 'the microphone is not opened by opening the page');
+  await A.page.click('[data-testid="audio-up-inputDb"]');
+  await A.page.click('[data-testid="audio-up-inputDb"]');
+  await A.page.click('[data-testid="audio-effects"]');
+  assert.equal(await A.page.locator('[data-testid="audio-value-inputDb"]').innerText(), '1.0 dB');
+  await A.page.waitForSelector('[data-testid="audio-save-state"]:has-text("Saved")', { timeout: 10000 });
+  const row = await q(`select settings from audio_settings where artist_id = $1`, [amaId]);
+  assert.equal(row.length, 1);
+  assert.equal(row[0].settings.inputDb, 1); assert.equal(row[0].settings.effectsOn, true);
+  const audit = await q(`select count(*)::int as n from audit.audit_log where action = 'audio.settings_changed' and subject_id = $1`, [amaId]);
+  assert.ok(audit[0].n >= 1, 'the change left an audit trace');
+  // heard as it is set: the show's own chain on this microphone
+  await A.page.click('[data-testid="audio-listen"]');
+  await A.page.waitForFunction(() => Number(document.querySelector('[data-testid="audio-meter"]')?.getAttribute('aria-valuenow')) > 0, null, { timeout: 15000 });
+  await A.page.click('[data-testid="audio-listen"]');
+  // it is still there after a reload, and the hub says so
+  await A.page.reload();
+  await A.page.waitForSelector('[data-testid="audio-reset"]', { timeout: 20000 });
+  assert.equal(await A.page.locator('[data-testid="audio-value-inputDb"]').innerText(), '1.0 dB');
+  await A.page.goto(`${BASE}/settings`);
+  await A.page.waitForSelector('[data-testid="settings-value-audio"]:has-text("Your settings, effects on")', { timeout: 20000 });
+  // Kit Check builds a chain and tunes it to what was saved: the desk opens with effects on
+  await A.page.goto(`${BASE}/artist/kit-check`);
+  await A.page.waitForSelector('[data-testid="kit-check"]', { timeout: 20000 });
+  for (let i = 0; i < 3; i += 1) await A.page.click('[data-testid="kit-next"]');
+  await A.page.waitForSelector('[data-testid="kit-sound-desk"] >> text=/EFFECTS ON/i', { timeout: 15000 });
+  // back to the preset, so the steps after this one run as they always have
+  await A.page.goto(`${BASE}/settings/audio`);
+  await A.page.waitForSelector('[data-testid="audio-reset"]', { timeout: 20000 });
+  await A.page.click('[data-testid="audio-reset"]');
+  await A.page.click('[data-testid="audio-effects"]');
+  await A.page.waitForSelector('[data-testid="audio-save-state"]:has-text("Saved")', { timeout: 10000 });
+  const after = await q(`select settings from audio_settings where artist_id = $1`, [amaId]);
+  assert.equal(after[0].settings.inputDb, 0); assert.equal(after[0].settings.effectsOn, false);
 });
 
 await step('Earnings and insights screens load for the artist', async () => {

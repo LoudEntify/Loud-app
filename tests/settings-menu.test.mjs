@@ -60,13 +60,15 @@ test('the value on the right is what was read, and blank when it was not', () =>
   assert.equal(rowValue('direction', { autoDirector: true }), 'Auto');
   assert.equal(rowValue('direction', { autoDirector: false }), 'Manual cuts only');
   assert.equal(rowValue('direction', {}), '', 'not read is not "Manual"');
+  assert.equal(rowValue('audio', { audio: 'Preset' }), 'Preset');
+  assert.equal(rowValue('audio', {}), '');
   assert.equal(rowValue('account', { devices: 'x' }), '');
 });
 
 test('Settings is in the navigation, and lit on every settings page', () => {
   const sidebar = read('components/Sidebar.jsx');
   assert.match(sidebar, /key: 'settings', label: 'SETTINGS', href: '\/settings'/);
-  for (const p of ['/settings', '/settings/devices', '/settings/direction', '/settings/account']) assert.equal(sidebarKeyFor(p), 'settings', p);
+  for (const p of ['/settings', '/settings/devices', '/settings/audio', '/settings/direction', '/settings/account']) assert.equal(sidebarKeyFor(p), 'settings', p);
   assert.match(read('app/settings/account/page.js'), /<PageShell active="settings">/);
 });
 
