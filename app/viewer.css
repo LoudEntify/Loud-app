@@ -118,7 +118,7 @@
    `v-live`. Nothing here reaches them, or the cookie banner, or the phone
    screens drawn on the public pages. Sizes keep our own floors (docs/
    CLAUDE.md section 6): nothing tapped under 44px, text at 14px or more. */
-.v-live { --v-ground: #080d13; --v-panel: #101a24; --v-panel-2: #0b121a; --v-line: #ffffff14; --v-line-strong: #ffffff30; --v-text: #fdfffc; --v-muted: #a5b9c6; --v-teal: #2ec4b6; --v-teal-soft: #7ee4d4; --v-teal-pale: #9ce9d9; --v-on-teal: #06171b; --v-tint: #ffffff0d;
+.v-live { --v-ground: #080d13; --v-panel: #101a24; --v-panel-2: #0b121a; --v-line: #ffffff14; --v-line-strong: #ffffff30; --v-text: #fdfffc; --v-muted: #a5b9c6; --v-teal: #2ec4b6; --v-teal-soft: #7ee4d4; --v-teal-pale: #9ce9d9; --v-on-teal: #06171b; --v-tint: #ffffff0d; --v-danger: #ff8294;
   font-family: Arial, Helvetica, sans-serif; }
 .v-live.v-light, .v-live.v-dark { background: var(--v-ground); color: var(--v-text); min-height: 100dvh; }
 /* under the live navigation bar (76px; 66px on a phone, as components/reactions.css sets the shell) */
@@ -167,10 +167,6 @@
 .v-tap, .v-live .v-link { position: relative; }
 .v-live .v-link { display: inline-block; }
 .v-tap::after, .v-live .v-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 46px); height: max(100%, 46px); transform: translate(-50%, -50%); }
-.v-pilot-panel :where(a, button) { position: relative; }
-.v-pilot-panel :where(a, button)::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 46px); height: max(100%, 46px); transform: translate(-50%, -50%); }
-/* its three round icon links are 38px with a 10px gap; squeezed narrower on a phone their areas would run into each other */
-.v-pilot-panel a[href="/wallet"], .v-pilot-panel a[href="/notifications"], .v-pilot-panel a[href="/settings"] { flex-shrink: 0; }
 /* the search box (components/viewer/SearchScreen.jsx) */
 .v-search { min-width: 0; height: 48px; padding: 0 14px; border-radius: 24px; background: rgba(255,255,255,.72); gap: 8px; }
 .v-live .v-search { border-radius: 7px; background: #ffffff06; border: 1px solid #ffffff24; color: var(--v-muted); }

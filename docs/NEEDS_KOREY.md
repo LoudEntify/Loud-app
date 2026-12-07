@@ -754,7 +754,7 @@ Discover, Live, Search, Profile, Wallet, Schedule a show, Earnings, Insights, Ne
 
 Four things are not in the new look yet, and I know it:
 
-1. **A fan's Profile page** is a white panel on the dark page. It is loudentify.app's own fan profile, unchanged. Notifications and Messages are the same. I will redraw these three next.
+1. **Notifications and Settings** are still the older light pages, as they are on loudentify.app. A fan's Profile page was a white panel too; it is redrawn in the dark look now (sign in as a fan, open Profile: your name, the artists you follow and their shows, and a three-dot menu with Wallet, Notifications, Settings, Help and Log out).
 2. **The show screen, the artist's console, the controller and Kit Check** keep their own look. They are rebuilt for the browser in pieces 4 to 6 and change then.
 3. **Competitions, Shows and the other older pages** from the pilot are light, as they are on loudentify.app.
 4. **"Create"** was a tab. An artist now reaches booking from Schedule in the sidebar and from the dashboard.
