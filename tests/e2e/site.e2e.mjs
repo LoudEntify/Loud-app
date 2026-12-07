@@ -1,6 +1,6 @@
 // tests/e2e/site.e2e.mjs — the public website (Phase 5) against the real
 // app and database. Run by scripts/dev/e2e.sh after the viewer and artist
-// suites. Proves: the home hero and live strip, reduced motion honoured,
+// suites. Proves: the home hero and the row of real shows, reduced motion honoured,
 // the cookie banner, What's on with its filters and states, the share
 // page with Open Graph and a calendar file, pricing marked draft, the
 // contact form writing a row (and the honeypot not), help search with its
@@ -26,7 +26,7 @@ const soonId = (await q(`select id from shows where room_name = 'synth-soon-2'`)
 assert.ok(soloId && versusId && soonId, 'seed the database first');
 
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
-const PAGES = ['/', '/whats-on', '/artists', '/fans', '/pricing', '/about', '/contact', '/help', '/get-app', '/legal/terms', '/legal/community-guidelines', '/legal/cookies', '/legal/artist-agreement', `/s/${soonId}`];
+const PAGES = ['/', '/early-access', '/whats-on', '/artists', '/fans', '/pricing', '/about', '/contact', '/help', '/get-app', '/legal/terms', '/legal/community-guidelines', '/legal/cookies', '/legal/artist-agreement', `/s/${soonId}`];
 
 async function a11y(page, label) {
   const problems = await page.evaluate(() => {
@@ -45,54 +45,82 @@ async function a11y(page, label) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
 
-  await step('Home: landing hero, live strip with real live shows first, footer legal links, cookie banner', async () => {
+  // The homepage is the live site's (loudentify.app), brought over on
+  // 7 December: app/page.js says how. tests/front-door.test.mjs holds
+  // its stylesheets and components to the originals; this walks it.
+  const HERO = 'section[aria-label="Featured performance previews"]';
+  await step('Home: the live site\'s page, with real live shows leading Discover, footer legal links, cookie banner', async () => {
     await page.goto(`${BASE}/`);
-    await page.waitForSelector('[data-testid="hero"]');
-    assert.ok((await page.textContent('h1')).includes('Your stage.'));
-    assert.equal(await page.locator('[data-testid="mosaic"]').getAttribute('aria-hidden'), 'true', 'the mosaic is decorative');
-    assert.ok((await page.locator('[data-testid="mosaic"] img').count()) >= 8, 'the mosaic has pictures');
-    assert.ok(await page.locator('text=Illustrative images').isVisible());
-    assert.equal(await page.locator('[data-testid="cta-watch"]').getAttribute('href'), '/discover');
-    assert.ok((await page.locator('[data-testid="cta-go-live"]').getAttribute('href')).startsWith('/signup?trigger=perform'));
+    await page.waitForSelector(HERO);
+    assert.ok((await page.textContent('h1')).includes('The stage'));
+    assert.deepEqual(await page.locator('header nav[aria-label="Main navigation"] a').allTextContents(), ['Discover', 'The Experience', 'For Artists']);
+    assert.ok(await page.locator('header >> text=Sign In').first().isVisible(), 'a visitor is offered Sign In');
+    assert.equal(await page.locator(`${HERO} a:has-text("Join the waitlist")`).getAttribute('href'), '/early-access');
+    // What staging adds: shows that are really on, first in Discover.
+    const strip = page.locator('#discover [data-testid="live-strip"]');
+    assert.equal(await strip.count(), 1);
+    assert.ok((await strip.locator('h2').textContent()).includes('Live Right Now'));
     const cards = page.locator('[data-testid="live-card"]');
-    assert.ok((await cards.count()) >= 2, 'at least two cards in the strip');
+    assert.ok((await cards.count()) >= 2, 'at least two cards in the row');
     assert.equal(await cards.first().getAttribute('data-state'), 'live');
     const href = await cards.first().getAttribute('href');
     assert.ok(href.startsWith('/show/'), `a live card goes to the show screen, got ${href}`);
-    for (const t of ['Terms and Conditions', 'Community Guidelines', 'Privacy', 'Cookies']) assert.ok(await page.locator(`footer >> text=${t}`).isVisible(), t);
+    // And the live site's own two rows are still there, after it, unchanged.
+    assert.equal(await page.locator('#discover [aria-roledescription="carousel"]').count(), 3);
+    assert.ok(await page.locator('#discover >> text=The Live Experience').isVisible());
+    assert.ok(await page.locator('#discover >> text=Find Your Sound').isVisible());
+    for (const id of ['discover', 'experience', 'artists']) assert.equal(await page.locator(`#${id}`).count(), 1, `the #${id} the navigation points at exists`);
+    for (const t of ['Terms and Conditions', 'Community Guidelines', 'Privacy', 'Cookies']) assert.ok(await page.locator(`footer >> text=${t}`).first().isVisible(), t);
     await page.waitForSelector('[data-testid="cookie-banner"]');
     await page.click('[data-testid="cookie-banner"] >> text=Necessary only');
     await page.waitForSelector('[data-testid="cookie-banner"]', { state: 'detached' });
     await page.reload();
-    await page.waitForSelector('[data-testid="hero"]');
+    await page.waitForSelector(HERO);
     assert.equal(await page.locator('[data-testid="cookie-banner"]').count(), 0, 'the choice is remembered');
     await a11y(page, 'home');
   });
 
-  await step('Reduced motion: the mosaic moves only when the device allows it', async () => {
-    const names = () => [...document.querySelectorAll('.lm-track, .lm-ring, .lm-bg-layer, .lm-line')].map((el) => getComputedStyle(el).animationName);
-    const anim = await page.evaluate(names);
-    assert.ok(anim.length > 0 && anim.every((n) => n !== 'none'), 'animates by default');
+  await step('Reduced motion: the hero changes by itself only when the device allows it', async () => {
+    const current = (pg0) => pg0.evaluate(() => [...document.querySelectorAll('section[aria-label="Featured performance previews"] [aria-current="true"]')].map((el) => el.getAttribute('aria-label')).join('|'));
+    const fresh = await ctx.newPage(); await fresh.goto(`${BASE}/`); await fresh.waitForSelector(HERO);
+    const before = await current(fresh);
+    assert.ok(before, 'one preview is marked as the current one');
+    await fresh.waitForTimeout(7200);
+    assert.notEqual(await current(fresh), before, 'moves on by itself by default');
+    await fresh.close();
     const rm = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-    const p2 = await rm.newPage(); await p2.goto(`${BASE}/`); await p2.waitForSelector('.lm-track');
-    assert.ok((await p2.evaluate(names)).every((n) => n === 'none'), 'still with reduced motion');
-    assert.ok(await p2.locator('[data-testid="mosaic"] img').first().isVisible(), 'and the page is still complete');
+    const p2 = await rm.newPage(); await p2.goto(`${BASE}/`); await p2.waitForSelector(HERO);
+    const still = await current(p2);
+    await p2.waitForTimeout(7200);
+    assert.equal(await current(p2), still, 'stays put with reduced motion');
+    assert.ok(await p2.locator('h1').isVisible(), 'and the page is still complete');
     await rm.close();
   });
 
-  await step('Landing menu (phone): opens, closes on Escape, outside click and a link, focus goes to the first link from the keyboard', async () => {
+  await step('Menu (phone): opens, closes on Escape and on a link, and the page behind does not scroll sideways', async () => {
     const ctxP = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    const p = await ctxP.newPage(); await p.goto(`${BASE}/`); await p.waitForSelector('[data-testid="hero"]');
-    assert.ok(await p.locator('.lm-menu-btn').isVisible(), 'phones get a Menu button');
-    assert.equal(await p.locator('.lm-menu-btn').getAttribute('aria-expanded'), 'false');
-    await p.focus('.lm-menu-btn'); await p.keyboard.press('Enter');
-    await p.waitForSelector('[data-testid="landing-menu"]');
-    assert.equal(await p.evaluate(() => document.activeElement.textContent), 'About', 'focus moves to the first link');
-    await p.keyboard.press('Escape'); await p.waitForSelector('[data-testid="landing-menu"]', { state: 'detached' });
-    await p.click('.lm-menu-btn'); await p.waitForSelector('[data-testid="landing-menu"]');
-    await p.mouse.click(20, 500); await p.waitForSelector('[data-testid="landing-menu"]', { state: 'detached' });
-    await p.click('.lm-menu-btn'); await p.waitForSelector('[data-testid="landing-menu"]');
-    await Promise.all([p.waitForURL(/\/about$/), p.click('[data-testid="landing-menu"] >> text=About')]);
+    const p = await ctxP.newPage(); await p.goto(`${BASE}/`); await p.waitForSelector(HERO);
+    const btn = p.locator('button[aria-controls="mobile-navigation"]');
+    assert.ok(await btn.isVisible(), 'phones get a menu button');
+    assert.equal(await btn.getAttribute('aria-expanded'), 'false');
+    assert.equal(await p.locator('#mobile-navigation').getAttribute('aria-hidden'), 'true', 'closed, the menu is not read out');
+    await btn.focus(); await p.keyboard.press('Enter');
+    assert.equal(await btn.getAttribute('aria-expanded'), 'true');
+    await p.locator('#mobile-navigation >> text=For Artists').waitFor({ state: 'visible' });   // it slides in
+    await p.locator('#mobile-navigation >> text=Join Early Access').waitFor({ state: 'visible' });
+    assert.equal(await p.locator('#mobile-navigation').getAttribute('aria-hidden'), 'false');
+    await p.keyboard.press('Escape');
+    assert.equal(await btn.getAttribute('aria-expanded'), 'false');
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-controls')), 'mobile-navigation', 'focus goes back to the button');
+    await btn.click();
+    await p.locator('#mobile-navigation >> text=For Artists').waitFor({ state: 'visible' });
+    await p.click('#mobile-navigation >> text=For Artists');
+    await p.waitForURL(/\/#artists$/);
+    await p.waitForFunction(() => document.querySelector('button[aria-controls="mobile-navigation"]').getAttribute('aria-expanded') === 'false');
+    await btn.click();
+    await p.locator('#mobile-navigation >> text=Join Early Access').waitFor({ state: 'visible' });
+    await Promise.all([p.waitForURL(/\/early-access$/), p.click('#mobile-navigation >> text=Join Early Access')]);
+    await p.goto(`${BASE}/`); await p.waitForSelector(HERO);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     assert.equal(wide, false, 'no horizontal scroll');
     await ctxP.close();
@@ -101,7 +129,7 @@ async function a11y(page, label) {
   await step('Nav marks the current page; header CTA and Log in for a guest', async () => {
     await page.goto(`${BASE}/artists`);
     assert.equal(await page.locator('nav[aria-label="Main"] a[aria-current="page"]').textContent(), 'For artists');
-    assert.ok(await page.locator('header >> text=Log in').isVisible());
+    await page.locator('header >> text=Log in').waitFor({ state: 'visible' });   // shown once the page knows nobody is signed in
     assert.equal(await page.locator('[data-testid="header-cta"]').textContent(), 'Start performing');
     await a11y(page, 'artists');
   });
@@ -153,6 +181,56 @@ async function a11y(page, label) {
     assert.ok(await page.locator('[data-testid="pricing-unset"] >> text=DRAFT').isVisible());
     assert.ok(await page.locator('text=Tokens from £1.99').isVisible());
     await a11y(page, 'pricing');
+  });
+
+  await step('Early access: a fan and an artist join, the same person twice is one row, a bot is not stored, and the page says how many', async () => {
+    const before = Number((await q(`select count(*)::int as n from waitlist_signups`))[0].n);
+    await page.goto(`${BASE}/early-access`);
+    await page.waitForSelector('#early-access');
+    assert.ok(await page.locator('header nav[aria-label="Main navigation"]').isVisible(), 'under the same navigation');
+    // A fan: name, email, the two boxes.
+    await page.click('button:has-text("I\'m a fan")');
+    assert.equal(await page.getAttribute('button:has-text("I\'m a fan")', 'aria-pressed'), 'true');
+    await page.fill('input[placeholder="Your name"]', 'E2E Fan');
+    await page.fill('input[placeholder="you@email.com"]', 'E2E-Fan@Example.com');
+    assert.equal(await page.locator('input[placeholder="e.g. Manchester"]').count(), 0, 'a fan is not asked for a city');
+    for (const box of await page.locator('#early-access input[type="checkbox"]').all()) await box.check();
+    await page.waitForTimeout(2700);          // the route treats a form filled faster than this as a script
+    await page.click('button[type="submit"]:has-text("Join the waitlist")');
+    await page.waitForSelector('text=YOU\'RE IN');
+    let rows = await q(`select role, email, name, city, genre, consent, consent_version, source from waitlist_signups where lower(email) = 'e2e-fan@example.com'`);
+    assert.equal(rows.length, 1);
+    assert.deepEqual([rows[0].role, rows[0].email, rows[0].name, rows[0].city, rows[0].genre, rows[0].consent, rows[0].source], ['viewer', 'e2e-fan@example.com', 'E2E Fan', null, null, true, 'landing']);
+    assert.ok(rows[0].consent_version, 'the wording they agreed to is kept with the row');
+    // The same person again, straight to the route: accepted, and still one row.
+    const body = { role: 'viewer', email: 'e2e-fan@example.com', name: 'E2E Fan', ageConfirmed: true, consent: true, consentVersion: rows[0].consent_version, elapsedMs: 9000 };
+    const again = await page.request.post(`${BASE}/api/waitlist`, { data: body });
+    assert.equal(again.status(), 200); assert.equal((await again.json()).ok, true);
+    assert.equal((await q(`select 1 from waitlist_signups where lower(email) = 'e2e-fan@example.com'`)).length, 1, 'no second row');
+    // An artist is asked for a city and a genre, and is refused without them.
+    const noCity = await page.request.post(`${BASE}/api/waitlist`, { data: { ...body, role: 'artist', email: 'e2e-artist@example.com', name: 'E2E Artist' } });
+    assert.equal(noCity.status(), 400);
+    const artist = await page.request.post(`${BASE}/api/waitlist`, { data: { ...body, role: 'artist', email: 'e2e-artist@example.com', name: 'E2E Artist', city: 'Leeds', genre: 'Afrobeats' } });
+    assert.equal(artist.status(), 200);
+    // Nobody is added without agreeing, by a form filled in under a second, or with the hidden field filled.
+    const noConsent = await page.request.post(`${BASE}/api/waitlist`, { data: { ...body, email: 'e2e-noconsent@example.com', consent: false } });
+    assert.equal(noConsent.status(), 400);
+    const fast = await page.request.post(`${BASE}/api/waitlist`, { data: { ...body, email: 'e2e-fast@example.com', elapsedMs: 300 } });
+    assert.equal(fast.status(), 200, 'a script is told it worked');
+    const bot = await page.request.post(`${BASE}/api/waitlist`, { data: { ...body, email: 'e2e-bot@example.com', company: 'Acme' } });
+    assert.equal(bot.status(), 200);
+    assert.equal((await q(`select 1 from waitlist_signups where lower(email) in ('e2e-noconsent@example.com', 'e2e-fast@example.com', 'e2e-bot@example.com')`)).length, 0, 'and none of the three is stored');
+    assert.equal(Number((await q(`select count(*)::int as n from waitlist_signups`))[0].n), before + 2);
+    // The counts are numbers and nothing else, and may be shared between visitors.
+    const count = await page.request.get(`${BASE}/api/waitlist/count`);
+    const counted = await count.json();
+    assert.deepEqual(Object.keys(counted).sort(), ['artists', 'count', 'fans', 'ok', 'total']);
+    assert.ok(counted.ok && counted.total === counted.artists + counted.fans);
+    assert.match(count.headers()['cache-control'] || '', /s-maxage=15/);
+    // The table itself is closed to the key a browser holds.
+    const direct = await page.request.get(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/waitlist_signups?select=email`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '', authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''}` } });
+    assert.ok(direct.status() >= 400 || (await direct.json()).length === 0, `the anon key reads no waitlist rows (status ${direct.status()})`);
+    await a11y(page, 'early access');
   });
 
   await step('Contact: validation, a sent message lands in site_messages, the honeypot does not', async () => {
@@ -226,11 +304,17 @@ async function a11y(page, label) {
     assert.ok(await page.locator('.w-menu-list >> text=For fans').isVisible());
     let small = await smallTargets();
     assert.deepEqual(small, [], `targets under 44px on /artists: ${small.join(', ')}`);
-    // the landing has its own header and menu (opened and closed in the landing menu step above)
+    // The homepage has the live site's header (its menu is opened and
+    // closed in the menu step above). Its targets are the live site's
+    // sizes, which are under this project's own 44px rule: the logo is
+    // 32px tall and the menu button 42px (docs/DECISIONS.md, 7 Dec, says
+    // why they are kept for now and when they are put right). This holds
+    // them to what they are, so they cannot get smaller unnoticed.
     await page.goto(`${BASE}/`);
-    await page.waitForSelector('[data-testid="landing-header"]');
-    small = await smallTargets();
-    assert.deepEqual(small, [], `targets under 44px on /: ${small.join(', ')}`);
+    await page.waitForSelector('header button[aria-controls="mobile-navigation"]');
+    const sizes = await page.evaluate(() => [...document.querySelectorAll('header[class*="Navbar"] > div:first-child a, header[class*="Navbar"] > div:first-child button')].map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label') || el.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.w > 0));
+    assert.deepEqual(sizes.map((x) => x.name), ['Loudentify home', 'Open navigation menu'], `on a phone the header is the logo and the menu button, got ${JSON.stringify(sizes)}`);
+    assert.ok(sizes[0].h >= 32 && sizes[1].w >= 42 && sizes[1].h >= 42, `header targets are no smaller than the live site's, got ${JSON.stringify(sizes)}`);
   });
   await ctx.close();
 }

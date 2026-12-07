@@ -651,6 +651,37 @@ If you want a warning for a show left on (a notification after some time with no
 
 Reviews needed before promotion: `app/api/performer/join-show/route.js` and `app/api/camfeed/session/route.js` (who is let into a show's room, and for how long).
 
+## The live site's look on staging (7 Dec)
+
+You asked for the look and function of loudentify.app on staging, then everything the phone does on the web. It is being done in pieces. This section grows as each piece lands.
+
+**Something you and Ugo need to know first.** The live site and staging are two separate codebases. The live site (`main`) has 165 changes staging does not have, most of them Ugo's from November. Staging has 42 the live site does not have. They share no history.
+
+- [ ] **Tell Ugo that new work goes into `staging`, not `main`.** Anything added to `main` from today has to be copied across by hand, like this.
+- [ ] **Know that promotion will not be a merge.** When staging is promoted, it replaces the live site. The `promote` workflow merges `staging` into `main` and will refuse, because the two have nothing in common. I will change the workflow when we get there. It needs your yes, because it replaces what is live.
+- [ ] **The Production database was changed by hand.** It has 16 tables that match the live site's work, made outside the pipeline. I read their names only. Before promotion the two have to be reconciled, with a copy taken first. Nothing to do today.
+- Work that exists only on `main` and is not being brought across in this port: the YouTube channel readiness, broadcast management, orchestration and interaction services (Ugo's tasks 04 to 11), and the YouTube viewer page. You said YouTube stays wired but switched off, and staging already has its own YouTube wiring from October. If any of Ugo's versions should replace staging's, say which.
+
+**Piece 1: homepage, navigation, footer, early access.**
+
+- [ ] Open the staging site's front page on a laptop, with loudentify.app beside it. They should be the same page. Two differences are meant: when a show is live or about to start, a row of real shows appears first under Discover; and the footer has Terms, Community Guidelines and Cookies beside Privacy.
+- [ ] The same on your phone. Open the menu, close it, open it and tap For Artists.
+- [ ] Join Early Access as a fan with a real address, then as an artist. You should see "You're in" both times. Tell me if either does not.
+- [ ] Book a show for half an hour from now, wait for it, and reload the front page. The show should lead the Discover section and open when tapped.
+- [ ] Sign in, then go back to the front page. The navigation should say Open Studio.
+
+Not done yet, so do not test them: Sign In still opens staging's old sign-in page, and Open Studio opens staging's old dashboard. Those are piece 2. About, pricing, what's on and help still have their old header.
+
+One thing to decide before launch, not now: the homepage photographs load from Unsplash, as they do on the live site. I would replace them with our own copies.
+
+One thing that is now wrong and is yours to word: the cookie banner says "Watching uses a YouTube player, which sets YouTube's cookies." With YouTube switched off that is no longer true. I have not changed it because it is consent wording. Tell me the wording you want, or I will write a plain version for the solicitor to check.
+
+One thing I have left as the live site has it, against our own rule: several things you tap are smaller than the 44px we set for ourselves (the menu button is 42, the genre tabs 30, the footer links 14 to 18). You asked for the look as it is, so it is. In piece 3 I will make the area a finger can hit bigger without changing what you see.
+
+Reviews needed before promotion: `supabase/migrations/20261207100000_waitlist_signups.sql` (a new table holding names and email addresses; closed to every key a browser holds), `app/api/waitlist/route.js` (public sign-up, guarded in layers).
+
+**The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Two answers needed before I design it: are the ten in one place or each at home, and are all ten on screen at once or a line-up with one or two on stage at a time.
+
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)
 
 You said: "the viewer should only receive the final product not all 3 cameras at once. Viewer is viewing final product, so cuts should happen elsewhere while viewer receives final product." That is what the build does now. The show is cut, graded and mixed once, by LiveKit's recorder running our page, and viewers receive that one stream. The website is live on staging; the phone needs the new install (no native code changed, but the app's player did).

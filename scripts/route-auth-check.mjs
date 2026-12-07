@@ -114,6 +114,21 @@ const ALLOWLIST = {
       'Since 1 Dec 2026 the token-less answer is CDN-cacheable for 2 s (lib/cachePolicy.js) and the ' +
       'screens poll it without a token; own flags come from viewer/show/[id]/me (requireSession).',
   },
+  'waitlist/route.js': {
+    status: 'settled',
+    reason:
+      'Pre-launch waitlist sign-up, brought over from the live site (7 Dec 2026). Public by design: ' +
+      'anyone may join. Layered guards instead of a gate: per-client rate limit, a honeypot field, a ' +
+      'fill-time check, optional Turnstile, and server-side validation that builds the row (consent ' +
+      'is mandatory). The table has RLS on, no policies and no grants to anon or authenticated ' +
+      '(supabase/tests/waitlist_access.sql), so the only writer is this route.',
+  },
+  'waitlist/count/route.js': {
+    status: 'settled',
+    reason:
+      'Three integers (artists, fans, total) for the early access page. No personal data leaves the ' +
+      'server. Rate-limited, and a good answer is edge-cached for fifteen seconds.',
+  },
   'viewer/show/[id]/feed/route.js': {
     status: 'settled',
     reason:
