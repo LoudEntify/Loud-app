@@ -107,7 +107,7 @@ export default function SignUpSheet({ trigger = 'tap', onDone, onLogin, initialR
         )}
         <label className="v-row" style={{ fontSize: 14, lineHeight: 1.35, color: 'rgba(1,22,39,0.8)', alignItems: 'flex-start', gap: 10 }}>
           <input type="checkbox" checked={form.acceptTerms} onChange={set('acceptTerms')} style={{ width: 22, height: 22, marginTop: 2, flexShrink: 0 }} aria-describedby="terms-line" />
-          <span id="terms-line">By continuing you confirm you are 18 or over and agree to the <a href="/terms" className="v-link" style={{ padding: 0 }}>Terms and Conditions</a> and <a href="/community-guidelines" className="v-link" style={{ padding: 0 }}>Community Guidelines</a>.</span>
+          <span id="terms-line">By continuing you confirm you are 18 or over and agree to the <a href="/legal/terms" className="v-link" style={{ padding: 0 }}>Terms and Conditions</a> and <a href="/legal/community-guidelines" className="v-link" style={{ padding: 0 }}>Community Guidelines</a>.</span>
         </label>
         {errors.acceptTerms && <span className="v-err" style={{ color: 'var(--red)', fontSize: 14 }}>{errors.acceptTerms}</span>}
         {role === 'artist' && (

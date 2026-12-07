@@ -124,7 +124,7 @@ function AgreementStep({ consent, onDone }) {
         <label className="v-row" style={{ justifyContent: 'space-between', marginTop: 8 }}><span style={{ fontWeight: 700 }}>Use my footage to improve the director</span><input type="checkbox" role="switch" aria-checked={training} checked={training} onChange={(e) => setTraining(e.target.checked)} style={{ width: 44, height: 24 }} /></label>
         <span className="v-muted" style={{ fontSize: 14 }}>You can change this any time in Settings. Turning it off later stops future use.</span>
       </div>
-      <a className="v-link" href="/terms#artist-agreement">Read the full agreement</a>
+      <a className="v-link" href="/legal/artist-agreement">Read the full agreement</a>
       <button className="v-btn v-btn-lg v-btn-teal" onClick={() => onDone(training)} data-testid="agree-continue">Agree and continue</button>
     </div>
   );

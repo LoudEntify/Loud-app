@@ -90,6 +90,16 @@ await step('Kit Check: own camera in the three crops, checks run, results saved 
   await A.page.waitForSelector('[data-testid="check-connection"][data-status="ready"]', { timeout: 15000 }).catch(async (e) => { throw new Error(`connection check: ${await A.page.locator('[data-testid="check-connection"]').innerText().catch(() => '?')} — ${e.message}`); });
   await A.page.waitForSelector('[data-testid="check-camera_frames"][data-status="ready"]', { timeout: 20000 });
   await A.page.click('button:has-text("Turn on")');
+  // Add camera opens a panel on this page. It was a link to /camera, a
+  // page the website has never had (Korey, 7 Dec: "showing the 404").
+  // This server has no camera service, so the panel says it could not
+  // make a code; with one it shows the code. Either way it is the panel.
+  await A.page.click('[data-testid="kit-add-camera"]');
+  await A.page.waitForSelector('[data-testid="kit-add-panel"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="kit-add-panel-code"]') || document.querySelector('[data-testid="kit-add-panel-error"]'));
+  assert.match(new URL(A.page.url()).pathname, /^\/artist\/kit-check$/, 'Add camera stays on Kit Check');
+  assert.equal(await A.page.locator('text=This page could not be found').count(), 0);
+  await A.page.click('[data-testid="kit-add-panel-done"]');
   await A.page.click('[data-testid="kit-save"]');
   await A.page.waitForSelector('text=Saved');
   const items = await q(`select item, status from kit_check_results where show_id = $1 order by item`, [showId]);
