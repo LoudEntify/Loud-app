@@ -1,5 +1,6 @@
 'use client';
 
+import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import OnboardingNudge from './OnboardingNudge';
 import './reactions.css';
@@ -21,9 +22,12 @@ import './reactions.css';
 // halo, etc.) -- every other page's call site omits it, so nothing in
 // this build can affect Discover/Profile/etc, structurally, not just by
 // convention: the class this all depends on can't exist there.
-export default function PageShell({ active = 'live', hideSidebar = false, autoHideSidebar = false, sidebarCollapsed = false, onToggleSidebarCollapse, liveOverlay = false, children }) {
+export default function PageShell({ active = 'live', hideSidebar = false, autoHideSidebar = false, sidebarCollapsed = false, onToggleSidebarCollapse, liveOverlay = false, showNavbar = false, children }) {
   return (
-    <div className={`page-shell ${liveOverlay ? 'page-shell--live' : ''}`}>
+    <>
+    {/* The live site's navigation over the shell (its dashboards). */}
+    {showNavbar && <Navbar />}
+    <div className={`page-shell ${liveOverlay ? 'page-shell--live' : ''} ${showNavbar ? 'page-shell--with-navbar' : ''}`}>
       {!hideSidebar && (
         <Sidebar
           active={active}
@@ -37,9 +41,10 @@ export default function PageShell({ active = 'live', hideSidebar = false, autoHi
             someone's live performance is indefensible, and gating it here
             (rather than inside the component) means no live surface can
             accidentally opt back in. */}
-        {!liveOverlay && <OnboardingNudge />}
+        {!liveOverlay && active !== 'dashboard' && <OnboardingNudge />}
         {children}
       </main>
     </div>
+    </>
   );
 }

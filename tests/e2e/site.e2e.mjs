@@ -345,6 +345,80 @@ async function a11y(page, label) {
     await fp.close();
   });
 
+  // The live site's dashboards (behind "Open Studio"), fed by staging.
+  await step('Dashboards: a guest is sent to sign in; a fan and an artist each get their own, with links that lead somewhere', async () => {
+    const submit = 'form button[type="submit"]';
+    const signIn = async (ctxN, email) => {
+      const p = await ctxN.newPage();
+      await p.goto(`${BASE}/auth?next=%2Fdashboard`);
+      await p.waitForSelector('#auth-email');
+      await p.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);
+      await p.fill('#auth-email', email); await p.fill('#auth-password', 'synthetic-pass');
+      await p.click(submit);
+      return p;
+    };
+    const linksOk = async (p, label) => {
+      const hrefs = await p.evaluate(() => [...new Set([...document.querySelectorAll('main.page-shell-main a[href^="/"], .sidebar a[href^="/"]')].map((a) => a.getAttribute('href')))]);
+      assert.ok(hrefs.length >= 6, `${label}: links found, got ${hrefs.length}`);
+      for (const h of hrefs) { const r = await p.request.get(`${BASE}${h}`); assert.ok(r.status() < 400, `${label}: ${h} answered ${r.status()}`); }
+      for (const h of hrefs) assert.ok(!/^\/(kit-check|schedule|pilot)(\/|\?|$)/.test(h), `${label}: ${h} is a pilot page`);
+      return hrefs;
+    };
+    // A guest.
+    const g = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const gp = await g.newPage();
+    await gp.goto(`${BASE}/dashboard`);
+    await gp.waitForURL(/\/auth\?next=%2Fdashboard$/);
+    await g.close();
+
+    // A fan.
+    const fanCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const fp = await signIn(fanCtx, 'synth-fan@synthetic.loudentify.invalid');
+    await fp.waitForURL(/\/dashboard\/fan$/);
+    await fp.waitForSelector('text=FAN DASHBOARD');
+    assert.ok((await fp.textContent('h1')).includes('Welcome back, Sam'));
+    assert.ok(await fp.locator('header >> text=Open Studio').first().isVisible(), 'the navigation knows they are signed in');
+    await fp.waitForSelector('#fan-front-row');
+    await fp.waitForFunction(() => !document.body.innerText.includes('Checking who is playing'));
+    const rows = await fp.locator('section[aria-labelledby="fan-front-row"] a[href^="/show/"], section[aria-labelledby="fan-front-row"] a[href^="/s/"]').count();
+    const empty = await fp.locator('text=Your front row is waiting.').count() + await fp.locator('text=Nothing scheduled from your artists yet.').count();
+    assert.ok(rows > 0 || empty === 1, 'shows from the artists they follow, or an honest empty state');
+    assert.deepEqual(await fp.locator('section[aria-label="Your fan space"] a').evaluateAll((as) => as.map((a) => a.getAttribute('href'))), ['/discover', '/profile', '/notifications']);
+    assert.equal(await fp.locator('.sidebar >> text=SCHEDULE').count(), 0, 'a fan is not shown an artist\'s control');
+    assert.ok(await fp.locator('.sidebar >> text=DASHBOARD').isVisible());
+    await linksOk(fp, 'fan dashboard');
+    await a11y(fp, 'fan dashboard');
+    // The artist's dashboard is not theirs to open.
+    await fp.goto(`${BASE}/dashboard/artist`);
+    await fp.waitForURL(/\/dashboard\/fan$/);
+    await fanCtx.close();
+
+    // An artist.
+    const artCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ap = await signIn(artCtx, 'synth-ama@synthetic.loudentify.invalid');
+    await ap.waitForURL(/\/dashboard\/artist$/);
+    await ap.waitForSelector('text=ARTIST DASHBOARD');
+    await ap.waitForSelector('#artist-shows-title');
+    await ap.waitForFunction(() => !document.body.innerText.includes('Loading your performances'));
+    assert.ok(await ap.locator('text=Get ready for your stage.').isVisible());
+    const shows = ap.locator('section[aria-labelledby="artist-shows-title"] li');
+    assert.ok((await shows.count()) >= 1, 'their own shows that are on or still to come');
+    assert.match(await shows.first().locator('a').getAttribute('href'), /^\/artist\/console\/[0-9a-f-]{36}$/, 'a show on the calendar opens that show');
+    assert.equal(await ap.locator('text=Open kit check').getAttribute('href'), '/artist/kit-check');
+    assert.equal(await ap.locator('.sidebar a:has-text("SCHEDULE")').getAttribute('href'), '/artist/schedule');
+    assert.equal(await ap.locator('main.page-shell-main >> text=/YouTube/i').count(), 0, 'no YouTube card while YouTube is switched off');
+    await linksOk(ap, 'artist dashboard');
+    await a11y(ap, 'artist dashboard');
+    // On a phone it fits.
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await artCtx.storageState() });
+    const pp = await phone.newPage();
+    await pp.goto(`${BASE}/dashboard`);
+    await pp.waitForURL(/\/dashboard\/artist$/);
+    await pp.waitForSelector('#artist-shows-title');
+    assert.ok((await pp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'no sideways scroll on a phone');
+    await phone.close(); await artCtx.close();
+  });
+
   await step('Contact: validation, a sent message lands in site_messages, the honeypot does not', async () => {
     await page.goto(`${BASE}/contact?topic=press`);
     await page.waitForSelector('[data-testid="contact-form"]');
