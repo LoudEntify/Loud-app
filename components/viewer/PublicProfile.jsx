@@ -60,7 +60,7 @@ export default function PublicProfile({ username, artistId }) {
       <div className="v-row" style={{ gap: 14, alignItems: 'flex-start' }}>
         <span className="v-avatar" style={{ width: 88, height: 88, position: 'relative' }}>{p.avatar_url ? <img src={p.avatar_url} alt="" /> : <Person size={40} />}</span>
         <div className="v-col" style={{ flex: 1, gap: 4 }}>
-          <span className="v-row" style={{ gap: 8 }}><span style={{ fontSize: 28, fontWeight: 700, lineHeight: 1 }}>{p.display_name}</span>{live && <a href={`/show/${live.id}`} className="v-badge v-badge-live">LIVE</a>}</span>
+          <span className="v-row" style={{ gap: 8 }}><span style={{ fontSize: 28, fontWeight: 700, lineHeight: 1 }}>{p.display_name}</span>{live && <a href={`/show/${live.id}`} className="v-badge v-badge-live v-tap">LIVE</a>}</span>
           <span className="v-muted" style={{ fontSize: 15 }}>{p.username ? `@${p.username}` : ''}{p.genres?.length ? ` · ${p.genres.slice(0, 3).join(', ')}` : ''}{p.city ? ` · ${p.city}` : ''}</span>
           {p.bio && <p style={{ fontSize: 16, lineHeight: 1.35 }}>{p.bio}</p>}
         </div>

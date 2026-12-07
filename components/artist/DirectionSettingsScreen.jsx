@@ -15,16 +15,16 @@ import { TECHNIQUES, PACES, TRANSITION_CHOICES, LOOK_CHOICES, DEFAULT_DIRECTION,
 import { ErrorState, Skeleton, useOnline } from '../viewer/States';
 import { Back } from '../viewer/Icons';
 
-const SUB = { fontSize: 14, color: 'rgba(1,22,39,0.75)' };
+const SUB = { fontSize: 14, color: 'var(--v-muted, rgba(1,22,39,0.75))' };
 const PACE_LABEL = { calm: 'Calm', balanced: 'Balanced', lively: 'Lively' };
 const FAMILY_LABEL = { basic: 'Basic', motion: 'Motion', texture: 'Texture' };
 
 /** The design's switch: 52×32, teal silk when on. */
 function Switch({ on, label, onChange, disabled }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+    <button type="button" className="v-tap" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
       style={{ width: 52, height: 32, flexShrink: 0, boxSizing: 'border-box', padding: 3, borderRadius: 16, border: 'none', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1,
-        background: on ? 'linear-gradient(135deg, #2ec4b6 0%, #8fe6dd 48%, #2ec4b6 100%)' : 'rgba(1,22,39,0.18)', display: 'flex', justifyContent: on ? 'flex-end' : 'flex-start' }}>
+        background: on ? 'linear-gradient(135deg, #2ec4b6 0%, #8fe6dd 48%, #2ec4b6 100%)' : 'var(--v-line-strong, rgba(1,22,39,0.18))', display: 'flex', justifyContent: on ? 'flex-end' : 'flex-start' }}>
       <span style={{ width: 26, height: 26, borderRadius: 13, background: '#fff', boxShadow: '0 1px 3px rgba(1,22,39,0.3)' }} />
     </button>
   );
@@ -41,11 +41,11 @@ function Row({ title, hint, children, minHeight = 60 }) {
 
 function Segmented({ options, value, onChange, labels = {} }) {
   return (
-    <div role="radiogroup" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 999, background: 'rgba(1,22,39,0.07)' }}>
+    <div role="radiogroup" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 999, background: 'var(--v-tint, rgba(1,22,39,0.07))' }}>
       {options.map((o) => {
         const key = typeof o === 'string' ? o : o.key; const disabled = typeof o === 'object' && o.disabled; const on = value === key;
-        return <button type="button" key={key} role="radio" aria-checked={on} aria-pressed={on} disabled={disabled} onClick={() => onChange(key)}
-          style={{ flex: 1, height: 36, borderRadius: 18, border: on ? '2px solid #011627' : 'none', background: on ? '#fdfffc' : 'transparent', color: disabled ? 'rgba(1,22,39,0.6)' : '#011627', fontSize: 16, fontWeight: on ? 700 : 400, fontFamily: 'inherit' }}>{labels[key] || (typeof o === 'object' ? o.label : key)}</button>;
+        return <button type="button" className="v-tap" key={key} role="radio" aria-checked={on} aria-pressed={on} disabled={disabled} onClick={() => onChange(key)}
+          style={{ flex: 1, height: 36, borderRadius: 18, border: on ? '2px solid #011627' : 'none', background: on ? '#fdfffc' : 'transparent', color: on ? '#011627' : disabled ? 'var(--v-muted, rgba(1,22,39,0.6))' : 'var(--v-text, #011627)', fontSize: 16, fontWeight: on ? 700 : 400, fontFamily: 'inherit' }}>{labels[key] || (typeof o === 'object' ? o.label : key)}</button>;
       })}
     </div>
   );
@@ -91,7 +91,7 @@ export default function DirectionSettingsScreen() {
   const toggleTransition = (k) => (v) => change((d) => { d.transitions = v ? [...d.transitions, k] : d.transitions.filter((x) => x !== k); return d; });
 
   return (
-    <div className="v-screen v-light" data-testid="direction-settings">
+    <div className="v-screen" data-testid="direction-settings">
       <div className="v-row" style={{ gap: 12 }}>
         <a href="/settings" aria-label="Back" className="v-btn v-btn-ghost-light" style={{ width: 44, height: 44, borderRadius: 22, padding: 0, justifyContent: 'center' }}><Back /></a>
         <h1 className="v-h1" style={{ fontSize: 30, margin: 0, flex: 1 }}>Direction</h1>
@@ -101,11 +101,11 @@ export default function DirectionSettingsScreen() {
 
       <section className="v-card-light v-col" style={{ gap: 0 }}>
         <Row title="Auto director" hint="Cuts between your cameras for you" minHeight={64}><Switch on={s.autoDirector} label="Auto director" onChange={(v) => change((d) => { d.autoDirector = v; return d; })} /></Row>
-        <div className="v-col" style={{ gap: 8, padding: '12px 16px', borderTop: '1px solid rgba(1,22,39,0.08)' }}>
+        <div className="v-col" style={{ gap: 8, padding: '12px 16px', borderTop: '1px solid var(--v-line, rgba(1,22,39,0.08))' }}>
           <span style={{ fontSize: 18, fontWeight: 700 }}>Pace of cuts</span>
           <Segmented options={PACES} labels={PACE_LABEL} value={s.pace} onChange={(v) => change((d) => { d.pace = v; return d; })} />
         </div>
-        <div style={{ borderTop: '1px solid rgba(1,22,39,0.08)' }}><Row title="Show manual cuts" hint="Open the cut panel when a show starts" minHeight={64}><Switch on={s.showManualCuts} label="Show manual cuts" onChange={(v) => change((d) => { d.showManualCuts = v; return d; })} /></Row></div>
+        <div style={{ borderTop: '1px solid var(--v-line, rgba(1,22,39,0.08))' }}><Row title="Show manual cuts" hint="Open the cut panel when a show starts" minHeight={64}><Switch on={s.showManualCuts} label="Show manual cuts" onChange={(v) => change((d) => { d.showManualCuts = v; return d; })} /></Row></div>
       </section>
 
       <section className="v-card-light v-col" style={{ gap: 0 }}>

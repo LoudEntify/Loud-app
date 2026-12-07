@@ -58,7 +58,7 @@ export default function PasswordField({
           style={{
             position: 'absolute', right: 2, top: '50%', transform: 'translateY(-50%)',
             width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: 'none', background: 'transparent', color: 'var(--ink)', cursor: 'pointer', borderRadius: 12, padding: 0,
+            border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', borderRadius: 12, padding: 0,
           }}
         >
           {shown ? <EyeOff size={20} /> : <Eye size={20} />}

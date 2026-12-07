@@ -36,16 +36,15 @@ export default function OnboardingScreen({ next = '/discover' }) {
     router.replace(next);
   }
   const toggle = (g) => setGenres((list) => list.includes(g) ? list.filter((x) => x !== g) : [...list, g]);
-  const palette = ['linear-gradient(135deg, rgba(46,196,182,.45), rgba(255,255,255,.8))', 'linear-gradient(135deg, rgba(255,159,28,.4), rgba(255,255,255,.8))', 'linear-gradient(135deg, rgba(231,29,54,.26), rgba(255,255,255,.8))'];
   return (
     <div className="v-screen" style={{ paddingBottom: 36 }} data-testid="onboarding">
-      <div className="v-row" style={{ justifyContent: 'space-between' }}><img src="/logo/loudentify-on-light.png" alt="Loudentify" style={{ height: 24 }} /><button className="v-link" onClick={finish}>Skip</button></div>
-      <div role="progressbar" aria-label={`Step ${step} of 2`} aria-valuemin={1} aria-valuemax={2} aria-valuenow={step} style={{ height: 6, borderRadius: 3, background: 'rgba(1,22,39,0.07)', overflow: 'hidden' }}><div style={{ width: `${step * 50}%`, height: '100%', background: 'var(--silk-teal)' }} /></div>
+      <div className="v-row" style={{ justifyContent: 'space-between' }}><img src="/logo/loudentify-on-dark.png" alt="Loudentify" style={{ height: 24 }} /><button className="v-link" onClick={finish}>Skip</button></div>
+      <div role="progressbar" aria-label={`Step ${step} of 2`} aria-valuemin={1} aria-valuemax={2} aria-valuenow={step} style={{ height: 6, borderRadius: 3, background: 'var(--v-tint, rgba(1,22,39,0.07))', overflow: 'hidden' }}><div style={{ width: `${step * 50}%`, height: '100%', background: 'var(--silk-teal)' }} /></div>
       {step === 1 ? (
         <>
           <div className="v-col" style={{ gap: 4 }}><h1 style={{ fontSize: 34, lineHeight: 1.05 }}>What do you love to hear?</h1><p className="v-muted" style={{ fontSize: 18 }}>Pick three or more. You can change this later.</p></div>
           <div role="group" aria-label="Genres" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-            {GENRES.map((g, i) => <button key={g} className="v-genre-tile" aria-pressed={genres.includes(g)} onClick={() => toggle(g)} style={genres.includes(g) ? { background: palette[i % 3] } : undefined}>{g}{genres.includes(g) && <span style={{ position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: 11, background: 'var(--ink)', color: 'var(--porcelain)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={14} /></span>}</button>)}
+            {GENRES.map((g) => <button key={g} className="v-genre-tile" aria-pressed={genres.includes(g)} onClick={() => toggle(g)}>{g}{genres.includes(g) && <span style={{ position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: 11, background: 'var(--v-teal, var(--ink))', color: 'var(--v-on-teal, var(--porcelain))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={14} /></span>}</button>)}
           </div>
           <div style={{ flex: 1 }} />
           <button className="v-btn v-btn-lg v-btn-teal" disabled={genres.length < 3 || busy} onClick={saveGenres} data-testid="genres-continue">{genres.length < 3 ? `Pick ${3 - genres.length} more` : `Continue with ${genres.length} picked`}</button>

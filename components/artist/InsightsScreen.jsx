@@ -22,7 +22,7 @@ export default function InsightsScreen() {
       <div className="v-row" style={{ gap: 12 }}><a href="/profile" aria-label="Back" className="v-icon-btn v-btn-ghost-light"><Back /></a><h1 className="v-h1" style={{ fontSize: 30 }}>Insights</h1></div>
       {!shows.length ? <Empty title="No shows yet" body="Insights appear after your first show ends." action="Schedule a show" actionHref="/artist/schedule" /> : (
         <>
-          <select className="v-field" value={pick} onChange={(e) => setPick(Number(e.target.value))} style={{ height: 48, borderRadius: 12, border: 'none', background: 'rgba(255,255,255,0.72)', padding: '0 14px', fontSize: 17 }}>{shows.map((x, i) => <option key={x.show_id} value={i}>{x.title || 'Show'} · {new Date(x.slated_at).toLocaleDateString('en-GB')}</option>)}</select>
+          <select className="v-field" value={pick} onChange={(e) => setPick(Number(e.target.value))} style={{ height: 48, borderRadius: 7, border: '1px solid var(--v-line-strong, transparent)', background: 'var(--v-panel, rgba(255,255,255,0.72))', color: 'inherit', padding: '0 14px', fontSize: 16 }}>{shows.map((x, i) => <option key={x.show_id} value={i}>{x.title || 'Show'} · {new Date(x.slated_at).toLocaleDateString('en-GB')}</option>)}</select>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
             {stat('Peak viewers', s.peak_viewers)}{stat('Watch time', formatDuration(s.watch_time_ms))}{stat('Average stay', formatDuration(s.average_stay_ms))}{stat('New followers', s.followers_gained)}{stat('Votes cast', s.votes_cast)}{stat('Tokens received', s.tokens_received)}
           </div>
@@ -41,5 +41,5 @@ function Series({ series }) {
   if (!series.length) return <div className="v-card-light v-muted" style={{ padding: 16 }}>No viewer data was recorded for this show.</div>;
   const w = 320, h = 120, max = Math.max(1, ...series.map((p) => p.viewers)), last = Math.max(1, series[series.length - 1].t);
   const pts = series.map((p) => `${(p.t / last) * (w - 20) + 10},${h - 10 - (p.viewers / max) * (h - 20)}`).join(' ');
-  return <svg viewBox={`0 0 ${w} ${h}`} width="100%" role="img" aria-label={`Viewers per minute, peak ${max}`} style={{ background: 'rgba(255,255,255,0.72)', borderRadius: 16 }}><polyline fill="none" stroke="#2ec4b6" strokeWidth="3" points={pts} /><text x="10" y="14" fontSize="11" fill="#011627">{max}</text><text x="10" y={h - 2} fontSize="11" fill="#011627">0</text></svg>;
+  return <svg viewBox={`0 0 ${w} ${h}`} width="100%" role="img" aria-label={`Viewers per minute, peak ${max}`} style={{ background: 'var(--v-panel, rgba(255,255,255,0.72))', border: '1px solid var(--v-line, transparent)', borderRadius: 14 }}><polyline fill="none" stroke="#2ec4b6" strokeWidth="3" points={pts} /><text x="10" y="14" fontSize="11" fill="currentColor">{max}</text><text x="10" y={h - 2} fontSize="11" fill="currentColor">0</text></svg>;
 }

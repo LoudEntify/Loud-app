@@ -45,8 +45,8 @@ export default function SearchScreen({ initialQuery = '' }) {
     <div className="v-screen" data-testid="search-screen">
       <form className="v-row" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); commit(q); }}>
         <a href="/discover" aria-label="Back" className="v-icon-btn v-btn-ghost-light"><Back /></a>
-        <label className="v-row" style={{ flex: 1, height: 48, padding: '0 14px', borderRadius: 24, background: 'rgba(255,255,255,0.72)', gap: 8 }}>
-          <SearchIcon size={20} /><input aria-label="Search" placeholder="Artists, shows, genres" value={q} onChange={(e) => setQ(e.target.value)} autoFocus style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', fontSize: 17, outline: 'none', color: 'var(--ink)' }} />
+        <label className="v-row v-search" style={{ flex: 1 }}>
+          <SearchIcon size={20} /><input aria-label="Search" placeholder="Artists, shows, genres" value={q} onChange={(e) => setQ(e.target.value)} autoFocus style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', fontSize: 16, outline: 'none', color: 'var(--v-text, var(--ink))' }} />
           {q && <button type="button" aria-label="Clear" onClick={() => setQ('')} className="v-icon-btn" style={{ width: 36, height: 36 }}><Close size={18} /></button>}
         </label>
       </form>
@@ -60,7 +60,7 @@ export default function SearchScreen({ initialQuery = '' }) {
         <>
           <section className="v-col" style={{ gap: 10 }}>
             <h2 className="v-h2" style={{ fontSize: 20 }}>Browse genres</h2>
-            <div className="v-row" style={{ flexWrap: 'wrap', gap: 8 }}>{(results?.genres || []).map((g, i) => <button key={g} className="v-chip" style={{ height: 40, fontSize: 17, fontWeight: 700, background: ['linear-gradient(135deg, rgba(46,196,182,.32), rgba(255,255,255,.7))', 'linear-gradient(135deg, rgba(255,159,28,.3), rgba(255,255,255,.7))', 'linear-gradient(135deg, rgba(231,29,54,.2), rgba(255,255,255,.7))'][i % 3], color: 'var(--ink)' }} onClick={() => setQ(g)}>{g}</button>)}</div>
+            <div className="v-row" style={{ flexWrap: 'wrap', gap: 8 }}>{(results?.genres || []).map((g) => <button key={g} className="v-chip v-chip-light" onClick={() => setQ(g)}>{g}</button>)}</div>
           </section>
           <section className="v-col" style={{ gap: 10 }}>
             <h2 className="v-h2" style={{ fontSize: 20 }}><span style={{ width: 10, height: 10, borderRadius: 5, background: 'var(--red)' }} />Live now</h2>

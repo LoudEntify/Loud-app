@@ -39,7 +39,7 @@ export function Empty({ title, body, action, onAction, actionHref, icon }) {
   const Icon = icon || Music;
   return (
     <div className="v-empty" role="status">
-      <span className="v-icon-btn" style={{ background: 'rgba(1,22,39,0.08)' }}><Icon /></span>
+      <span className="v-icon-btn" style={{ background: 'var(--v-tint, rgba(1,22,39,0.08))' }}><Icon /></span>
       <span className="v-empty-title">{title}</span>
       {body && <span className="v-muted" style={{ fontSize: 15 }}>{body}</span>}
       {action && (actionHref ? <a className="v-btn v-btn-teal" href={actionHref} style={{ marginTop: 6 }}>{action}</a> : <button className="v-btn v-btn-teal" onClick={onAction} style={{ marginTop: 6 }}>{action}</button>)}

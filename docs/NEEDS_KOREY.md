@@ -738,7 +738,26 @@ What's on, For artists, For fans, Pricing, About, Help, Contact, Get the app, th
 
 Differences you may notice, all meant: the text on these pages is a little larger than on the front page (the front page's small print is 9 to 11px, which is the live site's; ours stays readable), the old "Log in" pill and account menu at the top right are replaced by the live site's Sign In and Open Studio, and "For Artists" in the footer opens the full For artists page.
 
-Not done yet: the pages inside the app (Discover, a show, Search, Profile, Wallet, booking, earnings, settings) still have their own look. That is the second half of piece 3.
+
+**Piece 3, second half: the pages inside the app.**
+
+Discover, Live, Search, Profile, Wallet, Schedule a show, Earnings, Insights, New clip and Direction now look like the dashboard behind Open Studio: the same top bar, the same sidebar down the left, the same dark page and teal buttons. The row of tabs these pages had (Discover, Live, Create, Profile) is gone from the website. The phone app is not changed and needs no new install.
+
+- [ ] On a laptop, sign in as an artist and click each sidebar item: Dashboard, Discover, Live, Schedule, Profile, Notifications, Wallet. The item you are on is lit in teal.
+- [ ] Open Schedule and book a show 31 minutes ahead. The chips, date and time boxes and the Book button should all be easy to read on the dark page.
+- [ ] Open Profile, then Insights, then the three-dot menu and Direction. Flip a switch and change Pace of cuts.
+- [ ] Open Wallet. The test packs still add tokens.
+- [ ] Open Discover. The show fills the middle and "Join the show" opens it.
+- [ ] Sign in as a fan and do the same round.
+- [ ] On your phone's browser, open the staging site signed in. The sidebar is a narrow strip of icons down the left, as on the dashboard.
+- [ ] Create a new artist account. The six-step welcome has no bar or sidebar on purpose, and the logo at the top should be visible (it was the dark logo on a dark page until I changed it).
+
+Four things are not in the new look yet, and I know it:
+
+1. **A fan's Profile page** is a white panel on the dark page. It is loudentify.app's own fan profile, unchanged. Notifications and Messages are the same. I will redraw these three next.
+2. **The show screen, the artist's console, the controller and Kit Check** keep their own look. They are rebuilt for the browser in pieces 4 to 6 and change then.
+3. **Competitions, Shows and the other older pages** from the pilot are light, as they are on loudentify.app.
+4. **"Create"** was a tab. An artist now reaches booking from Schedule in the sidebar and from the dashboard.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
