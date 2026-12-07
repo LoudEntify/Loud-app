@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { PRESET } from '../lib/audio/chain';
+import { PRESET, isPreset } from '../lib/audio/chain';
+import { knobValues } from '../lib/audio/savedChain.js';
 import Knob from './Knob';
 import LevelMeterFader from './LevelMeterFader';
 import BackingTrackPanel from './BackingTrackPanel';
@@ -12,7 +13,7 @@ import {
   tuneInputGainDb, tuneOutputGainDb, tuneMonitorEnabled, tuneEffectsBypass,
 } from '../lib/audioProcessing';
 import { logHealthEvent } from '../lib/healthLog';
-import { getAudioHost, subscribeAudioHost } from '../lib/audioHost';
+import { getAudioHost, subscribeAudioHost, setHostChain } from '../lib/audioHost';
 
 const AUTO_DISABLED_NOTICE_MS = 4_000; // how long "Monitoring off -- you're live" stays visible
 
@@ -58,14 +59,35 @@ export default function AudioDeckPanel({
   // panel (the web Kit Check's "In sync, 86 ms" line). Optional.
   onSyncDelayChange = null,
 }) {
-  const [manualMix, setManualMix] = useState(false);
-  const [values, setValues] = useState(PRESET);
+  // The settings already in force on this chain, if anything has set
+  // them: the artist's saved settings (lib/audio/savedChain.js), or
+  // another view of this desk (Kit Check's, before the console's). With
+  // none, the desk starts where the chain does: the preset, effects off.
+  const inForce = getAudioHost().chain;
+  const [manualMix, setManualMix] = useState(() => Boolean(inForce) && !isPreset(inForce));
+  const [values, setValues] = useState(() => (inForce ? knobValues(inForce) : PRESET));
   // Matches createPilotAudioTrack's own default (bypassGain 1 / processedGain
   // 0) -- a pilot-only safety valve since the preset can't be tuned before
   // pilot, not a verdict that processing is wrong in concept. Available in
   // both soundcheck and live -- see toggleEffects.
-  const [effectsOn, setEffectsOn] = useState(false);
+  const [effectsOn, setEffectsOn] = useState(() => Boolean(inForce?.effectsOn));
   const [monitorOn, setMonitorOn] = useState(false);
+  // Saved settings can arrive after the desk has opened (they are read
+  // from the server while the chain is already running). When the host
+  // says the chain has been tuned by something other than this desk, the
+  // knobs follow it.
+  const lastChainRef = useRef(inForce);
+  useEffect(() => subscribeAudioHost(() => {
+    const c = getAudioHost().chain;
+    if (!c || c === lastChainRef.current) return;
+    lastChainRef.current = c;
+    setValues(knobValues(c));
+    setManualMix(!isPreset(c));
+    setEffectsOn(Boolean(c.effectsOn));
+  }), []);
+  // Every change this desk makes is recorded on the host, so the next
+  // view of the same chain starts from it.
+  const record = (nextValues, nextEffects) => { setHostChain({ ...nextValues, effectsOn: nextEffects }); lastChainRef.current = getAudioHost().chain; };
   const [autoDisabledNotice, setAutoDisabledNotice] = useState(false);
   const noticeTimerRef = useRef(null);
   // Session-scoped only -- resets on remount, never persisted, never
@@ -220,6 +242,7 @@ export default function AudioDeckPanel({
     const next = !effectsOn;
     setEffectsOn(next);
     tuneEffectsBypass(nodes, next);
+    record(values, next);
   }
 
   function applyPreset() {
@@ -230,6 +253,7 @@ export default function AudioDeckPanel({
     tuneMakeupGainDb(nodes, PRESET.gainDb);
     tuneReverbMix(nodes, PRESET.reverbMix);
     tuneOutputGainDb(nodes, PRESET.outputDb);
+    record(PRESET, effectsOn);
   }
 
   function toggleManualMix() {
@@ -242,6 +266,7 @@ export default function AudioDeckPanel({
     return (v) => {
       setValues((prev) => ({ ...prev, [key]: v }));
       tuneFn(v);
+      record({ ...values, [key]: v }, effectsOn);
     };
   }
 

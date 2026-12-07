@@ -789,7 +789,20 @@ Settings is now in the sidebar on every signed-in page, and it opens a page like
 - [ ] Sign in as a fan and open Settings. There is no Your stage group.
 - [ ] Open Settings on your phone's browser. One column, nothing sideways.
 
-Not in this piece: the vocal settings (the seven knobs under Audio on the phone) are not on the website's Settings yet, and a level you save on the phone is not yet read by the website. That is the next piece. The Account page is still the older light page.
+The Account page is still the older light page.
+
+**Piece 4, third part: Audio in Settings, in step with the phone.**
+
+The website now reads the vocal settings your phone saves, and has its own Audio screen under Settings to change them. Before this the website always used the preset, whatever you had set on the phone. The phone app is not changed and needs no new install.
+
+- [ ] On your phone open Settings, Audio. Turn Effects on and move Input up to 2.0 dB.
+- [ ] On a laptop open Settings. The Audio row says "Your settings, effects on". Open it: Input reads 2.0 dB and Effects is on.
+- [ ] Change Space to 20% on the laptop. "Saved" appears at the top right. Open Settings, Audio on the phone again (leave the screen and come back): Space reads 20%.
+- [ ] On the laptop press Listen, put earphones in, turn on Hear yourself, and move a control. You hear it change.
+- [ ] Open Kit Check on the laptop and go to step 4. The sound desk shows Effects on and your numbers, not the preset.
+- [ ] Press Back to the preset on the laptop. The phone shows the preset next time you open Audio.
+
+One thing to know: a knob you move on the sound desk during Kit Check or a show changes that show only. It is not saved as your setting. To change what every show starts with, use Settings, Audio.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

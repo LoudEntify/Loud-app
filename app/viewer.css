@@ -257,3 +257,8 @@
 .v-live .v-settings-tag[data-state="connected"] { background: var(--v-teal); color: var(--v-on-teal); }
 .v-live .v-settings-tag[data-state="away"] { background: var(--orange); color: var(--ink); }
 .v-kit-link { color: var(--v-teal-soft); text-decoration: underline; text-underline-offset: 3px; }
+.v-live .v-audio-control { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; padding: 6px 0; }
+.v-live .v-audio-control + .v-audio-control { border-top: 1px solid var(--v-line); padding-top: 14px; }
+.v-live .v-audio-control input[type="range"] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--v-teal); background: transparent; cursor: pointer; }
+.v-live .v-audio-control .v-icon-btn { font-size: 22px; font-weight: 700; line-height: 1; }
+.v-live .v-audio-control .v-icon-btn:disabled { opacity: .4; }

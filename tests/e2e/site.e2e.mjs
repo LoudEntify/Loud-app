@@ -582,7 +582,7 @@ async function a11y(page, label) {
 
   await step('Inside the app: every screen sits under the live site\'s bar with its sidebar, on its dark ground; text can be read; nothing scrolls sideways; a finger can hit every control', async () => {
     // lit: which sidebar item is lit on each screen (lib/appFrame.js)
-    const FRAMED = [['/discover', 'DISCOVER'], ['/live', 'LIVE'], ['/search', 'DISCOVER'], ['/profile', 'PROFILE'], ['/wallet', 'WALLET'], ['/artist/create', 'SCHEDULE'], ['/artist/schedule', 'SCHEDULE'], ['/artist/earnings', 'WALLET'], ['/artist/insights', 'PROFILE'], ['/settings', 'SETTINGS'], ['/settings/devices', 'SETTINGS'], ['/settings/direction', 'SETTINGS'], ['/artist/clips/new', 'SCHEDULE'], ['/u/synth_ama', 'DISCOVER']];
+    const FRAMED = [['/discover', 'DISCOVER'], ['/live', 'LIVE'], ['/search', 'DISCOVER'], ['/profile', 'PROFILE'], ['/wallet', 'WALLET'], ['/artist/create', 'SCHEDULE'], ['/artist/schedule', 'SCHEDULE'], ['/artist/earnings', 'WALLET'], ['/artist/insights', 'PROFILE'], ['/settings', 'SETTINGS'], ['/settings/devices', 'SETTINGS'], ['/settings/audio', 'SETTINGS'], ['/settings/direction', 'SETTINGS'], ['/artist/clips/new', 'SCHEDULE'], ['/u/synth_ama', 'DISCOVER']];
     const submit = 'form button[type="submit"]';
     const signInAs = async (ctxN, email) => {
       const p = await ctxN.newPage();

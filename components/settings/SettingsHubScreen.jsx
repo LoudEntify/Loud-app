@@ -7,7 +7,7 @@
 //
 // The same three groups as the phone's Settings (lib/settingsMenu.js).
 // The values on the right are read, not guessed: paired devices from the
-// pairing route, Direction from the artist's saved settings. If a read
+// pairing route, Direction and Audio from the artist's saved settings. If a read
 // fails the row still opens; it just does not say what is set.
 //
 // States: loading (grey rows), signed out (sent to log in), error (a
@@ -20,6 +20,7 @@ import { getSupabase } from '../../lib/supabaseClient';
 import { api } from '../../lib/viewerApi';
 import { settingsSections, rowValue } from '../../lib/settingsMenu.js';
 import { deviceRows, devicesSummary } from '../../lib/pairedDevices.js';
+import { readSavedChain, chainLine } from '../../lib/audio/savedChain.js';
 import { Skeleton } from '../viewer/States';
 import { Chevron } from '../viewer/Icons';
 
@@ -27,18 +28,20 @@ export default function SettingsHubScreen() {
   const router = useRouter();
   const { session, profile, loading, accessToken } = useSession();
   const artist = profile?.role === 'artist';
-  const [read, setRead] = useState({ state: 'idle', devices: null, autoDirector: null });
+  const [read, setRead] = useState({ state: 'idle', devices: null, autoDirector: null, audio: null });
   useEffect(() => { if (!loading && !session) router.replace('/login'); }, [loading, session, router]);
 
   const load = useCallback(async () => {
     if (!artist || !accessToken) return;
     setRead((r) => ({ ...r, state: 'loading' }));
-    const [direction, cameras] = await Promise.all([
+    const [direction, cameras, audio] = await Promise.all([
       api('/api/artist/direction', { accessToken }).catch(() => ({ ok: false })),
       api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'list' } }).catch(() => ({ ok: false })),
+      readSavedChain({ accessToken }),
     ]);
     setRead({
-      state: !direction.ok && !cameras.ok ? 'error' : 'ready',
+      state: !direction.ok && !cameras.ok && !audio ? 'error' : 'ready',
+      audio: chainLine(audio),
       autoDirector: direction.ok ? direction.data?.settings?.autoDirector ?? null : null,
       devices: cameras.ok && !cameras.data?.degraded ? devicesSummary(deviceRows(cameras.data?.pairings)) : null,
     });
@@ -71,7 +74,7 @@ export default function SettingsHubScreen() {
                     <span style={{ fontSize: 17, fontWeight: 700 }}>{row.title}</span>
                     {row.hint ? <span className="v-muted" style={{ fontSize: 14 }}>{row.hint}</span> : null}
                   </span>
-                  {section.key === 'stage' && read.state === 'loading' && (row.key === 'devices' || row.key === 'direction') ? <Skeleton w={72} h={16} /> : value ? <span className="v-muted" style={{ fontSize: 15, textAlign: 'right' }} data-testid={`settings-value-${row.key}`}>{value}</span> : null}
+                  {section.key === 'stage' && read.state === 'loading' && (row.key === 'devices' || row.key === 'direction' || row.key === 'audio') ? <Skeleton w={72} h={16} /> : value ? <span className="v-muted" style={{ fontSize: 15, textAlign: 'right' }} data-testid={`settings-value-${row.key}`}>{value}</span> : null}
                   <Chevron />
                 </a>
               );

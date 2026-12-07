@@ -64,8 +64,9 @@ import {
   readChoice, writeChoice, groupDevices, deviceLabel, pickDevice, deviceConstraint, canChooseOutput,
   WEB_SETUPS_KEY, normaliseWebSetups, addWebSetup, removeWebSetup, webSetupName, describeWebSetup,
 } from '../../lib/deviceChoice.js';
-import { createPilotAudioTrack, tuneMonitorEnabled } from '../../lib/audioProcessing';
-import { ensureAudioGraph, releaseAudioHost, audioHostActive, getAudioHost, getAudioHostVersion, subscribeAudioHost } from '../../lib/audioHost';
+import { createPilotAudioTrack, tuneMonitorEnabled, applyChainSettings } from '../../lib/audioProcessing';
+import { ensureAudioGraph, releaseAudioHost, audioHostActive, getAudioHost, getAudioHostVersion, subscribeAudioHost, setHostChain } from '../../lib/audioHost';
+import { tuneNewChain } from '../../lib/audio/savedChain.js';
 import AudioDeckPanel from '../AudioDeckPanel';
 import AddCamera from './AddCamera';
 
@@ -209,6 +210,7 @@ export default function KitCheckScreen({ showId = null }) {
   const [micTry, setMicTry] = useState(0);
   const [level, setLevel] = useState(0);
   const builtWith = useRef(undefined);
+  const tokenRef = useRef(accessToken); tokenRef.current = accessToken;
   const watchRef = useRef(newMicWatch());
   useEffect(() => {
     let gone = false;
@@ -218,9 +220,17 @@ export default function KitCheckScreen({ showId = null }) {
         // A different microphone is a different chain. The old one is
         // closed first: two open microphones is the fault lib/audioHost.js
         // was written to prevent.
-        if (audioHostActive() && builtWith.current !== undefined && builtWith.current !== choice.micId) releaseAudioHost('a different microphone was chosen');
+        // The settings on the old chain come across to the new one, so a
+        // knob the artist has just moved is not put back by a change of
+        // microphone.
+        let carry = null;
+        if (audioHostActive() && builtWith.current !== undefined && builtWith.current !== choice.micId) { carry = getAudioHost().chain; releaseAudioHost('a different microphone was chosen'); }
         const host = await ensureAudioGraph(() => createPilotAudioTrack({ deviceId: choice.micId }));
         builtWith.current = choice.micId;
+        // Tuned to what the artist saved in Settings, Audio, on the phone
+        // or here (lib/audio/savedChain.js). Not waited for: the level
+        // bar and the desk work at the preset until it arrives.
+        tuneNewChain({ accessToken: tokenRef.current, carry, getHost: getAudioHost, setHostChain, apply: applyChainSettings });
         if (gone) return;
         if (host.audioContext?.state === 'suspended') host.audioContext.resume().catch(() => {});
         setGraph({ nodes: host.nodes, audioContext: host.audioContext });
