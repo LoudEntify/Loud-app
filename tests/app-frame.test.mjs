@@ -108,7 +108,7 @@ test('the live look reaches nothing outside a live screen', () => {
   // show screen, the console, the controller, Kit Check, the cookie banner
   // and the phone screens drawn on the public pages are as they were
   const live = viewer.slice(viewer.indexOf('.v-live {'));
-  const loose = [...live.matchAll(/(?:^|\})\s*([^{}@]+)\{/g)].map((m) => m[1].trim()).filter((sel) => sel && !sel.split(/,(?![^()]*\))/).every((s) => /^\.(v-live|v-shell|v-tap|v-search|v-pilot-panel)\b/.test(s.trim())));
+  const loose = [...live.matchAll(/(?:^|\})\s*([^{}@]+)\{/g)].map((m) => m[1].trim()).filter((sel) => sel && !sel.split(/,(?![^()]*\))/).every((s) => /^\.(v-live|v-shell|v-tap|v-search)\b/.test(s.trim())));
   assert.deepEqual(loose, [], `rules that are not scoped: ${loose.join(' | ')}`);
   assert.doesNotMatch(live, /\.v-cookie/);
 });
@@ -133,7 +133,23 @@ test('no screen that takes the live look still paints a light surface of its own
   }
 });
 
-test('the fan profile is still the live site\'s own file, wrapped, not edited', () => {
-  assert.match(read('components/viewer/ProfileHome.jsx'), /<div className="v-screen v-pilot-panel"><FanProfile \/><\/div>/);
-  assert.match(viewer, /\.v-pilot-panel :where\(a, button\)::after \{ content: "";/);
+test('a fan\'s profile is drawn in the app\'s look, from what is real', () => {
+  // components/FanProfile.jsx is the live site's light panel from the pilot.
+  // /profile no longer uses it.
+  const home = read('components/viewer/ProfileHome.jsx');
+  assert.match(home, /import FanProfileScreen from '\.\/FanProfileScreen';/);
+  assert.match(home, /return <FanProfileScreen \/>;/);
+  assert.doesNotMatch(home, /from '\.\.\/FanProfile'/);
+  const src = read('components/viewer/FanProfileScreen.jsx');
+  // the same doors the artist's profile has, less the artist's own
+  assert.match(src, /FAN_MENU = Object\.freeze\(\[\['\/wallet', 'Wallet'\], \['\/notifications', 'Notifications'\], \['\/settings', 'Settings'\], \['\/help', 'Help and legal'\]\]\)/);
+  assert.match(src, /auth\.signOut\(\)/);
+  // real or absent: the follow count from the fan's own follows, the shows from the server, no invented numbers
+  assert.match(src, /fetchFollowedArtistIds\(session\.user\.id\)/);
+  assert.match(src, /api\('\/api\/viewer\/live\?filter=following', \{ accessToken: session\.access_token \}\)/);
+  assert.doesNotMatch(src, />\s*(Shows watched|Reactions sent)/);
+  // no colours of its own: it is styled by the classes the look restyles
+  assert.doesNotMatch(src, /#[0-9a-fA-F]{6}|rgba\(/);
+  for (const f of readdirSync(new URL('../components/viewer/', import.meta.url))) assert.doesNotMatch(read(`components/viewer/${f}`), /v-pilot-panel/, f);
+  assert.doesNotMatch(viewer, /v-pilot-panel/);
 });

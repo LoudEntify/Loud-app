@@ -609,8 +609,7 @@ async function a11y(page, label) {
       }; });
       assert.deepEqual(look, { bar: true, sidebar: true, tabBar: 0, ground: 'rgb(8, 13, 19)', face: 'Arial, Helvetica, sans-serif', lit, sideways: false, banner: false }, p);
       // Discover is a player from edge to edge: its words sit on pictures.
-      // The fan's profile panel is the live site's own file (see below).
-      if (p !== '/discover') { const low = await lowContrast(ap, { root: '.v-root.v-live', skip: '.v-poster, .v-sr-only, .v-pilot-panel, [aria-hidden="true"]' }); assert.deepEqual(low, [], `${p}: text under 4.5 to 1: ${low.join(' | ')}`); }
+      if (p !== '/discover') { const low = await lowContrast(ap, { root: '.v-root.v-live', skip: '.v-poster, .v-sr-only, [aria-hidden="true"]' }); assert.deepEqual(low, [], `${p}: text under 4.5 to 1: ${low.join(' | ')}`); }
     }
     // a flow that is finished before anything else: no bar, no sidebar, the same ground
     await ap.goto(`${BASE}/artist/onboarding`);
@@ -638,7 +637,19 @@ async function a11y(page, label) {
       assert.equal(await fp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${p} scrolls sideways for a fan`);
       const small = await smallTaps(fp);
       assert.deepEqual(small, [], `${p} for a fan on a phone: ${small.join(' | ')}`);
+      const low = await lowContrast(fp, { root: '.v-root.v-live', skip: '.v-poster, .v-sr-only, [aria-hidden="true"]' });
+      assert.deepEqual(low, [], `${p} for a fan: text under 4.5 to 1: ${low.join(' | ')}`);
     }
+    // the fan's own profile: who they are, how many artists they follow, the way out
+    await fp.goto(`${BASE}/profile`);
+    await fp.waitForSelector('[data-testid="fan-profile"]');
+    assert.match(await fp.locator('[data-testid="fan-following"]').textContent(), /^\d+ artists? followed$/);
+    assert.equal(await fp.locator('[data-testid="fan-profile"] >> text=@synth_fan').count(), 1);
+    await fp.click('[data-testid="fan-profile"] button[aria-label="Menu"]');
+    assert.deepEqual(await fp.locator('[data-testid="fan-profile"] [role="menu"] [role="menuitem"]').allTextContents(), ['Wallet', 'Notifications', 'Settings', 'Help and legal', 'Log out']);
+    for (const href of ['/wallet', '/notifications', '/settings', '/help']) { const r = await fp.request.get(`${BASE}${href}`); assert.equal(r.status(), 200, `${href} answers`); }
+    const menuSmall = await smallTaps(fp);
+    assert.deepEqual(menuSmall, [], `the fan's menu on a phone: ${menuSmall.join(' | ')}`);
     await fanPhone.close();
   });
 
