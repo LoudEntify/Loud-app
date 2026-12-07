@@ -670,7 +670,7 @@ You asked for the look and function of loudentify.app on staging, then everythin
 - [ ] Book a show for half an hour from now, wait for it, and reload the front page. The show should lead the Discover section and open when tapped.
 - [ ] Sign in, then go back to the front page. The navigation should say Open Studio.
 
-Not done yet, so do not test it: Open Studio opens staging's old dashboard (piece 2, second half). About, pricing, what's on and help still have their old header.
+Not done yet: About, pricing, what's on and help still have their old header (piece 3).
 
 **Piece 2, first half: signing in and creating an account.**
 
@@ -682,6 +682,18 @@ Not done yet, so do not test it: Open Studio opens staging's old dashboard (piec
 - [ ] Try a date of birth that makes you 15. It should say you need to be 18 and should not make an account. "I entered the wrong date" takes you back with the date cleared.
 - [ ] Forgot password: ask for a link, open it from the email, choose a new password, sign in with it.
 - [ ] On the phone app, anything that used to open the website's log in page still opens a working sign-in page.
+
+**Piece 2, second half: the dashboards.**
+
+- [ ] Sign in as an artist. You should land on the artist dashboard, the same page as on loudentify.app, with your name in the headline.
+- [ ] "Your next performance" lists your shows that are on or still to come. Tap one: it opens that show. With nothing booked, "Schedule a performance" opens booking.
+- [ ] "Open kit check" and "Run kit check" open the six-step kit check, not the old pilot one.
+- [ ] The sidebar has Dashboard, Discover, Live, Schedule, Profile, Notifications, Wallet. Tap each.
+- [ ] Sign in as a fan. You should land on the fan dashboard. Follow an artist who has a show booked and reload: the show appears under "Your front row" and opens when tapped.
+- [ ] As a fan, type the artist dashboard's address. You should be sent back to your own.
+- [ ] Signed out, open the dashboard address. You should be sent to sign in, and back to the dashboard afterwards.
+
+Differences from the live site that are meant: no "Connect YouTube" card (YouTube is switched off), a show on your calendar opens that show (on the live site every show led to the kit check), and the logo appears in both the top bar and the sidebar, as it does on the live site.
 
 Two differences from the live site that are meant: the Terms line and the training-data line on sign-up (the live site's form records neither), and "New to Loudentify?" goes to sign-up, not to the waitlist.
 

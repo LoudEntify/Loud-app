@@ -2452,3 +2452,29 @@ button {
   padding: 2px 9px;
   white-space: nowrap;
 }
+
+/* The dashboards: the live site's navigation sits over the shell
+   (components/PageShell.jsx showNavbar). From the live site's stylesheet. */
+.page-shell--with-navbar {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding-top: 76px;
+}
+
+.page-shell--with-navbar .sidebar {
+  top: 76px;
+  height: calc(100vh - 76px);
+  height: calc(100dvh - 76px);
+}
+
+@media (max-width: 600px) {
+  .page-shell--with-navbar {
+    padding-top: 66px;
+  }
+
+  .page-shell--with-navbar .sidebar {
+    top: 66px;
+    height: calc(100vh - 66px);
+    height: calc(100dvh - 66px);
+  }
+}
