@@ -82,31 +82,73 @@ await step('Schedule: 29 minutes ahead is refused, 31 is booked, the broadcast e
   assert.deepEqual(rem.map((r) => r.dedupe_key.split(':').pop()).sort(), ['30']);
 });
 
-await step('Kit Check: own camera in the three crops, checks run, results saved per item', async () => {
+await step('Kit Check: the six steps in order (camera, more cameras, microphone, backing track and earphones, this computer, summary), results saved per item', async () => {
+  const at = async (name) => { await A.page.waitForSelector(`[data-testid="kit-check"][data-step="${name}"]`, { timeout: 15000 }); await A.page.waitForSelector(`[data-testid="kit-step-${name}"]`); };
+  const next = () => A.page.click('[data-testid="kit-next"]');
   await A.page.goto(`${BASE}/artist/kit-check?show=${showId}`);
   await A.page.waitForSelector('[data-testid="kit-check"]', { timeout: 20000 });
-  await A.page.waitForSelector('[data-testid="check-mic_signal"]');
+  // The walk wears the live site's look, like every other screen in the app.
+  assert.equal(await A.page.evaluate(() => !!document.querySelector('.v-root.v-live [data-testid="kit-check"]')), true, 'Kit Check sits in the live look');
+  assert.equal(await A.page.locator('[data-testid="kit-settings"]').getAttribute('href'), '/settings', 'a Settings button on the walk');
+
+  // 1. This computer's camera: the picture, the three crops, a camera to choose.
+  await at('camera');
   for (const crop of ['Conversation', 'Performing', 'Corner']) await A.page.click(`button:has-text("${crop}")`);
-  await A.page.waitForSelector('[data-testid="check-connection"][data-status="ready"]', { timeout: 15000 }).catch(async (e) => { throw new Error(`connection check: ${await A.page.locator('[data-testid="check-connection"]').innerText().catch(() => '?')} — ${e.message}`); });
   await A.page.waitForSelector('[data-testid="check-camera_frames"][data-status="ready"]', { timeout: 20000 });
-  await A.page.click('button:has-text("Turn on")');
-  // Add camera opens a panel on this page. It was a link to /camera, a
-  // page the website has never had (Korey, 7 Dec: "showing the 404").
-  // This server has no camera service, so the panel says it could not
-  // make a code; with one it shows the code. Either way it is the panel.
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="kit-camera-select"]')?.options.length >= 1);
+  assert.equal(await A.page.locator('[data-testid="kit-previous"]').isDisabled().catch(() => true), true, 'nothing before the first step');
+
+  // 2. More cameras. Add camera opens a panel on this page. It was a link
+  // to /camera, a page the website has never had (Korey, 7 Dec: "showing
+  // the 404"). This server has no camera service, so the panel says it
+  // could not make a code; with one it shows the code.
+  await next(); await at('cameras');
   await A.page.click('[data-testid="kit-add-camera"]');
   await A.page.waitForSelector('[data-testid="kit-add-panel"]');
   await A.page.waitForFunction(() => document.querySelector('[data-testid="kit-add-panel-code"]') || document.querySelector('[data-testid="kit-add-panel-error"]'));
   assert.match(new URL(A.page.url()).pathname, /^\/artist\/kit-check$/, 'Add camera stays on Kit Check');
   assert.equal(await A.page.locator('text=This page could not be found').count(), 0);
   await A.page.click('[data-testid="kit-add-panel-done"]');
+
+  // 3. Microphone: a sound card to choose, a level, Hear yourself.
+  await next(); await at('mic');
+  await A.page.waitForSelector('[data-testid="check-mic_signal"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="kit-mic-select"]')?.options.length >= 1);
+  await A.page.waitForSelector('[data-testid="kit-mic-meter"]');
+  await A.page.waitForSelector('[data-testid="kit-hear-yourself"]');
+
+  // 4. Backing track and earphones: the answer, and the sound desk with the
+  // backing track, the delay calibration and the vocal chain (Korey, 7 Dec:
+  // "does not include the backing track, earphone calibration").
+  await next(); await at('track');
+  await A.page.click('[data-testid="kit-earphones-wired"]');
+  await A.page.waitForSelector('[data-testid="kit-sound-desk"]');
+  const desk = (await A.page.locator('[data-testid="kit-sound-desk"]').innerText()).toLowerCase();
+  for (const word of ['backing', 'calibrat']) assert.ok(desk.includes(word), `the sound desk has "${word}" on it`);
+
+  // 5. This computer: connection measured, power read, Do Not Disturb on your word.
+  await next(); await at('phone');
+  await A.page.waitForSelector('[data-testid="check-connection"][data-status="ready"]', { timeout: 15000 }).catch(async (e) => { throw new Error(`connection check: ${await A.page.locator('[data-testid="check-connection"]').innerText().catch(() => '?')} — ${e.message}`); });
+  await A.page.click('button:has-text("Turn on")');
+  await A.page.waitForSelector('[data-testid="check-dnd"][data-status="ready"]');
+
+  // 6. Summary: one row per step, a verdict, saved per item.
+  await next(); await at('ready');
+  for (const k of ['camera', 'cameras', 'mic', 'track', 'phone']) await A.page.waitForSelector(`[data-testid="kit-summary-${k}"]`);
+  await A.page.waitForSelector('[data-testid="kit-verdict"]');
+  assert.equal(await A.page.locator('[data-testid="kit-next"]').count(), 0, 'nothing after the last step');
   await A.page.click('[data-testid="kit-save"]');
-  await A.page.waitForSelector('text=Saved');
+  await A.page.waitForSelector('[data-testid="kit-save"]:has-text("Saved")');
   const items = await q(`select item, status from kit_check_results where show_id = $1 order by item`, [showId]);
   assert.ok(items.length >= 6, `results saved (${items.length})`);
   assert.ok(items.find((i) => i.item === 'camera_frames')?.status === 'ready');
   const journey = await q(`select count(*)::int as n from journey_events where event = 'kitcheck.item' and show_id = $1`, [showId]);
   assert.ok(journey[0].n >= 6);
+
+  // A setup saved on this browser is listed, and kept for the next visit.
+  await A.page.click('[data-testid="kit-save-setup"]');
+  await A.page.waitForSelector('[data-testid="kit-setups"]');
+  assert.ok(await A.page.evaluate(() => JSON.parse(localStorage.getItem('loud.webKitSetups.v1') || '[]').length >= 1), 'the setup is kept on this browser');
 });
 
 await step('Console: the show goes live, the fake egress records to files, delivery is reported, the viewer page sees it live', async () => {

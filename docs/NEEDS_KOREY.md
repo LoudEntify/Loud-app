@@ -755,9 +755,25 @@ Discover, Live, Search, Profile, Wallet, Schedule a show, Earnings, Insights, Ne
 Four things are not in the new look yet, and I know it:
 
 1. **Notifications and Settings** are still the older light pages, as they are on loudentify.app. A fan's Profile page was a white panel too; it is redrawn in the dark look now (sign in as a fan, open Profile: your name, the artists you follow and their shows, and a three-dot menu with Wallet, Notifications, Settings, Help and Log out).
-2. **The show screen, the artist's console, the controller and Kit Check** keep their own look. They are rebuilt for the browser in pieces 4 to 6 and change then.
+2. **The show screen, the artist's console and the controller** keep their own look. They are rebuilt for the browser in pieces 5 and 6 and change then. Kit Check is done (below).
 3. **Competitions, Shows and the other older pages** from the pilot are light, as they are on loudentify.app.
 4. **"Create"** was a tab. An artist now reaches booking from Schedule in the sidebar and from the dashboard.
+
+**Piece 4: Kit Check on the website (your message of 7 Dec, 19:28).**
+
+Add camera no longer opens a page that does not exist. Kit Check on the website is now the same six steps as the phone, with the backing track, the earphones and the delay calibration in step 4, and you choose the camera and the sound card on the screen. The phone app is not changed and needs no new install.
+
+- [ ] On a laptop in Chrome, sign in as an artist, book a show, and open Kit Check from the show. Allow the camera and microphone when the browser asks.
+- [ ] Step 1, camera. You see yourself. Press Conversation, Performing and Corner under the picture. If the laptop has more than one camera, pick the other one from the list and the picture changes.
+- [ ] Step 2, more cameras. Press Add camera. A panel opens on the same page with a code and a square to scan. Scan it with your phone, or type the code in the app under Join as a camera. The phone appears in the list within a few seconds, with Remove beside it. Press Remove and it goes.
+- [ ] Step 3, microphone. Speak and the bar moves. Plug in a USB microphone or sound card and it appears in the list without reloading; pick it and the bar follows that one. Put earphones in and turn on Hear yourself.
+- [ ] Step 4, backing track and earphones. Say Wired or Bluetooth. Below that is the sound desk: load a backing track, play it, sing over it, and run the delay calibration if you are on Bluetooth. The vocal settings, cues and set list are here too.
+- [ ] Step 5, this computer. Connection is measured. Power reads the battery where the browser allows it. Do Not Disturb is your word: turn it on and press Turn on.
+- [ ] Step 6, summary. One line per step, and whether you are ready. Press Looks good, then Save this setup. Reload the page: the setup is listed and one press brings the same camera and microphone back.
+- [ ] Press Open the console and go live. What you hear in the show should be the level and delay you set in Kit Check. This is the one part I could not run here (it needs the real camera service), so tell me if the sound drops or doubles when the show starts.
+- [ ] Do the walk once on your phone's browser. Everything is in one column and nothing needs sideways scrolling.
+
+Known limits: choosing the speakers works in Chrome and Edge. In Safari and Firefox the sound follows the computer's own output and the screen says so. The Settings button at the top of Kit Check opens the older Settings page until the new Settings is in (next piece).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

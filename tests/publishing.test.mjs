@@ -96,27 +96,41 @@ test('the web console now publishes, and publishes the PROCESSED microphone', ()
 
   // The published microphone is the chain's output, not the raw stream:
   // what viewers hear is what the artist tuned.
-  assert.match(pub, /createPilotAudioTrack\(\)/);
+  assert.match(pub, /createPilotAudioTrack\(\{ deviceId: choice\.micId \|\| null \}\)/, 'with the microphone chosen on this browser, or the first');
   assert.match(pub, /publishTrack\(handle\.processedTrack/);
   assert.ok(!/publishTrack\(handle\.rawStream/.test(pub), 'never the raw stream');
 
   // The graph is handed to the host rather than held in the hook, so the
   // capability panels outlive a remount — the lesson audioHost.js
   // records and that the phone had to relearn this morning.
-  assert.match(pub, /adoptAudioGraph\(handle\)/);
+  //
+  // 7 Dec: it reaches the host through ensureAudioGraph(), which adopts a
+  // new chain and REUSES a live one. Kit Check builds the chain first; a
+  // second one built here replaced it, and the track the artist had cued
+  // stopped at the moment they went live.
+  assert.match(pub, /const host = await ensureAudioGraph\(async \(\) => \{ made = true; return createPilotAudioTrack\(/);
+  assert.doesNotMatch(pub, /adoptAudioGraph\(/, 'nothing here adopts a chain behind ensureAudioGraph\'s back');
   assert.match(pub, /releaseAudioHost\(/);
+  // a chain carried in from Kit Check is not closed by a failed attempt, and Hear yourself does not follow it on air
+  assert.match(pub, /if \(handle\?\.made\) releaseAudioHost\('publishing failed'\);/);
+  assert.match(pub, /if \(!made\) \{ try \{ tuneMonitorEnabled\(handle\.nodes, false\); \}/);
+  // the camera chosen on this browser, when one was
+  assert.match(pub, /choice\.cameraId \? \{ videoCaptureDefaults: \{ deviceId: choice\.cameraId \} \} : \{\}/);
 
   // Camera before chain: a performer with sound and no picture is worse
   // than one with a picture and no sound.
   const camera = pub.indexOf('setCameraEnabled(true)');
-  const chain = pub.indexOf('createPilotAudioTrack()');
+  const chain = pub.indexOf('createPilotAudioTrack({');
   assert.ok(camera > 0 && camera < chain, 'the camera goes out first');
 
   // A failed start closes everything it opened. A half-joined room
   // leaves a participant in the show with nothing to publish, and the
   // egress would compose a slot for it.
-  assert.match(pub, /rawStream\?\.getTracks\?\.\(\)\.forEach/);
-  assert.match(pub, /audioContext\?\.close\?\.\(\)/);
+  // (7 Dec: the microphone and the context are closed by releaseAudioHost,
+  // the one thing allowed to, and only when this attempt made the chain.)
+  const host = read('lib/audioHost.js');
+  assert.match(host, /host\.rawStream\?\.getTracks\?\.\(\)\.forEach\(\(t\) => t\.stop\(\)\)/);
+  assert.match(host, /host\.audioContext\?\.close\?\.\(\)/);
   assert.match(pub, /room\.disconnect\(\)/);
 
   // And the phases come from the shared module rather than a second set.
