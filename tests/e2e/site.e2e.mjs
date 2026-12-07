@@ -28,6 +28,35 @@ assert.ok(soloId && versusId && soonId, 'seed the database first');
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
 const PAGES = ['/', '/early-access', '/auth', '/signup', '/whats-on', '/artists', '/fans', '/pricing', '/about', '/contact', '/help', '/get-app', '/legal/terms', '/legal/community-guidelines', '/legal/cookies', '/legal/artist-agreement', `/s/${soonId}`];
 
+// Text contrast, docs/CLAUDE.md section 6: at least 4.5 to 1. Worked out in
+// the page for every piece of text that sits on a flat colour. Text over a
+// picture or a gradient is skipped (there is no one colour to compare), and
+// so is a control that is switched off.
+async function lowContrast(page, { root = 'main', skip = '.w-demo-screen, .w-thumb, .w-cover, [aria-hidden="true"]' } = {}) {
+  return page.evaluate(({ root, skipSel }) => {
+    const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+    const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+    const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const out = [];
+    const walker = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement; if (!n.textContent.trim() || seen.has(el)) continue; seen.add(el);
+      const cs = getComputedStyle(el); const box = el.getBoundingClientRect();
+      if (!box.width || cs.visibility === 'hidden' || el.closest(skipSel) || el.closest(':disabled')) continue;
+      // the background: every layer from the page up to this element
+      const layers = []; let skip = false; let opacity = 1;
+      for (let a = el; a && a !== document.documentElement; a = a.parentElement) { const s = getComputedStyle(a); if (s.backgroundImage !== 'none') { skip = true; break; } const c = parse(s.backgroundColor); if (c && c.a > 0) layers.unshift(c); opacity *= Number(s.opacity); }
+      if (skip) continue;
+      let bg = { r: 8, g: 13, b: 19, a: 1 }; for (const l of layers) bg = over(l, bg);
+      const fg0 = parse(cs.color); const fg = over({ ...fg0, a: fg0.a * opacity }, bg);
+      const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x); const ratio = (hi + 0.05) / (lo + 0.05);
+      if (ratio < 4.5) out.push(`"${n.textContent.trim().slice(0, 28)}" ${ratio.toFixed(2)}`);
+    }
+    return out;
+  }, { root, skipSel: skip });
+}
+
 // The area a finger can actually hit, for every control on the page that
 // is under 44px in either direction. It probes outward from the centre of
 // each control with elementFromPoint, so an invisible box added behind a
@@ -542,37 +571,75 @@ async function a11y(page, label) {
   });
 
   await step('The website\'s own pages: every piece of text on a flat colour has a contrast of at least 4.5 to 1', async () => {
-    // Text contrast, docs/CLAUDE.md section 6: at least 4.5 to 1. Worked out
-    // for every piece of text that sits on a flat colour (text over a
-    // picture or a gradient is skipped: there is no one colour to compare).
     for (const p of [...PAGES.filter((x) => !['/', '/early-access', '/auth', '/signup'].includes(x)), '/privacy']) {
       const answer = await page.goto(`${BASE}${p}`); assert.equal(answer.status(), 200, `${p} answers`);
       await page.waitForSelector('main');
       if (p === '/privacy') continue;   // the live site's own page, not in this frame
-      const low = await page.evaluate(() => {
-        const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
-        const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
-        const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-        const out = [];
-        const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
-        const seen = new Set();
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          const el = n.parentElement; if (!n.textContent.trim() || seen.has(el)) continue; seen.add(el);
-          const cs = getComputedStyle(el); const box = el.getBoundingClientRect();
-          if (!box.width || cs.visibility === 'hidden' || el.closest('.w-demo-screen, .w-thumb, .w-cover, [aria-hidden="true"]')) continue;
-          // the background: every layer from the page up to this element
-          const layers = []; let skip = false; let opacity = 1;
-          for (let a = el; a && a !== document.documentElement; a = a.parentElement) { const s = getComputedStyle(a); if (s.backgroundImage !== 'none') { skip = true; break; } const c = parse(s.backgroundColor); if (c && c.a > 0) layers.unshift(c); opacity *= Number(s.opacity); }
-          if (skip) continue;
-          let bg = { r: 8, g: 13, b: 19, a: 1 }; for (const l of layers) bg = over(l, bg);
-          const fg0 = parse(cs.color); const fg = over({ ...fg0, a: fg0.a * opacity }, bg);
-          const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x); const ratio = (hi + 0.05) / (lo + 0.05);
-          if (ratio < 4.5) out.push(`"${n.textContent.trim().slice(0, 28)}" ${ratio.toFixed(2)}`);
-        }
-        return out;
-      });
+      const low = await lowContrast(page);
       assert.deepEqual(low, [], `${p}: text under 4.5 to 1: ${low.join(' | ')}`);
     }
+  });
+
+  await step('Inside the app: every screen sits under the live site\'s bar with its sidebar, on its dark ground; text can be read; nothing scrolls sideways; a finger can hit every control', async () => {
+    // lit: which sidebar item is lit on each screen (lib/appFrame.js)
+    const FRAMED = [['/discover', 'DISCOVER'], ['/live', 'LIVE'], ['/search', 'DISCOVER'], ['/profile', 'PROFILE'], ['/wallet', 'WALLET'], ['/artist/create', 'SCHEDULE'], ['/artist/schedule', 'SCHEDULE'], ['/artist/earnings', 'WALLET'], ['/artist/insights', 'PROFILE'], ['/settings/direction', 'PROFILE'], ['/artist/clips/new', 'SCHEDULE'], ['/u/synth_ama', 'DISCOVER']];
+    const submit = 'form button[type="submit"]';
+    const signInAs = async (ctxN, email) => {
+      const p = await ctxN.newPage();
+      await p.goto(`${BASE}/auth?next=%2Fdashboard`);
+      await p.waitForSelector('#auth-email');
+      await p.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);
+      await p.fill('#auth-email', email); await p.fill('#auth-password', 'synthetic-pass');
+      await p.click(submit);
+      await p.waitForURL(/\/dashboard\//);
+      return p;
+    };
+    const desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const ap = await signInAs(desk, 'synth-ama@synthetic.loudentify.invalid');
+    for (const [p, lit] of FRAMED) {
+      await ap.goto(`${BASE}${p}`);
+      await ap.waitForSelector('.v-root.v-live[data-frame="framed"]');
+      await ap.waitForLoadState('networkidle');
+      const look = await ap.evaluate(() => { const root = document.querySelector('.v-root.v-live'); return {
+        bar: !!document.querySelector('header[class*="Navbar"]'), sidebar: !!document.querySelector('nav.sidebar'), tabBar: document.querySelectorAll('.v-tabbar, nav[aria-label="Main"]').length,
+        ground: getComputedStyle(root).backgroundColor, face: getComputedStyle(root).fontFamily,
+        lit: [...document.querySelectorAll('.sidebar-item.active')].map((x) => x.textContent.trim()).join(','),
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+        banner: !!document.querySelector('.v-root.v-live .v-cookie'),
+      }; });
+      assert.deepEqual(look, { bar: true, sidebar: true, tabBar: 0, ground: 'rgb(8, 13, 19)', face: 'Arial, Helvetica, sans-serif', lit, sideways: false, banner: false }, p);
+      // Discover is a player from edge to edge: its words sit on pictures.
+      // The fan's profile panel is the live site's own file (see below).
+      if (p !== '/discover') { const low = await lowContrast(ap, { root: '.v-root.v-live', skip: '.v-poster, .v-sr-only, .v-pilot-panel, [aria-hidden="true"]' }); assert.deepEqual(low, [], `${p}: text under 4.5 to 1: ${low.join(' | ')}`); }
+    }
+    // a flow that is finished before anything else: no bar, no sidebar, the same ground
+    await ap.goto(`${BASE}/artist/onboarding`);
+    await ap.waitForSelector('.v-root.v-live[data-frame="bare"] img[alt="Loudentify"]');
+    assert.deepEqual(await ap.evaluate(() => ({ bar: !!document.querySelector('header[class*="Navbar"]'), sidebar: !!document.querySelector('nav.sidebar'), ground: getComputedStyle(document.querySelector('.v-root.v-live')).backgroundColor, logo: document.querySelector('.v-root.v-live img[alt="Loudentify"]')?.getAttribute('src') })), { bar: false, sidebar: false, ground: 'rgb(8, 13, 19)', logo: '/logo/loudentify-on-dark.png' });
+    await desk.close();
+    // on a phone, touched: artist, then fan (the fan's profile is a different screen)
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const pp = await signInAs(phone, 'synth-ama@synthetic.loudentify.invalid');
+    for (const [p] of FRAMED) {
+      await pp.goto(`${BASE}${p}`);
+      await pp.waitForSelector('.v-root.v-live[data-frame="framed"]');
+      await pp.waitForLoadState('networkidle');
+      assert.equal(await pp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${p} scrolls sideways on a phone`);
+      const small = await smallTaps(pp);
+      assert.deepEqual(small, [], `${p} on a phone: ${small.join(' | ')}`);
+    }
+    await phone.close();
+    const fanPhone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const fp = await signInAs(fanPhone, 'synth-fan@synthetic.loudentify.invalid');
+    for (const p of ['/profile', '/wallet', '/live']) {
+      await fp.goto(`${BASE}${p}`);
+      await fp.waitForSelector('.v-root.v-live[data-frame="framed"]');
+      await fp.waitForLoadState('networkidle');
+      assert.equal(await fp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${p} scrolls sideways for a fan`);
+      const small = await smallTaps(fp);
+      assert.deepEqual(small, [], `${p} for a fan on a phone: ${small.join(' | ')}`);
+    }
+    await fanPhone.close();
   });
 
   await step('App-link files are served as JSON', async () => {

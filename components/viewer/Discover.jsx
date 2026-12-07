@@ -68,13 +68,13 @@ export default function Discover() {
     <div className="v-feed" ref={feedRef} data-testid="discover-feed">
       {cards.map((c, i) => <FeedCard key={(c.show?.id || c.recording?.id) + i} card={c} active={i === active} onPlayerState={i === active ? setPlayerState : undefined} first={i === 0} />)}
       {chip && !session && !expired && (
-        <div role="status" className="v-row" style={{ position: 'fixed', left: 16, right: 16, top: 110, zIndex: 30, justifyContent: 'space-between', gap: 12, padding: '8px 8px 8px 18px', borderRadius: 999, background: 'var(--porcelain)', color: 'var(--ink)' }} data-testid="preview-chip">
+        <div role="status" className="v-row" style={{ position: 'absolute', left: 16, right: 16, top: 16, zIndex: 30, justifyContent: 'space-between', gap: 12, padding: '8px 8px 8px 18px', borderRadius: 10, background: 'var(--v-panel, var(--porcelain))', border: '1px solid var(--v-line-strong, transparent)', color: 'var(--v-text, var(--ink))' }} data-testid="preview-chip">
           <span className="v-col" style={{ gap: 0 }}><span style={{ fontSize: 17, fontWeight: 700 }}>Sign up free to keep watching</span><span className="v-muted" style={{ fontSize: 14 }}>Preview ends in {Math.ceil((previewRef.current?.remainingMs() || 0) / 1000)} seconds</span></span>
           <a href="/signup?trigger=timer" className="v-btn v-btn-ink">Sign up</a>
         </div>
       )}
       {expired && !session && (
-        <div role="dialog" aria-label="Sign up to keep watching" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, top: '40%', zIndex: 31 }}>
+        <div role="dialog" aria-label="Sign up to keep watching" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: '40%', zIndex: 31 }}>
           <div className="v-sheet" style={{ height: '100%', overflowY: 'auto' }}>
             <div className="v-sheet-handle" />
             <h1 style={{ fontSize: 30 }}>Keep watching, free</h1>
@@ -115,8 +115,8 @@ function FeedCard({ card, active, onPlayerState, first }) {
       )}
       <div className="v-feed-fade-top" /><div className="v-feed-fade-bottom" />
       {first && (
-        <div className="v-row" style={{ position: 'absolute', left: 0, right: 0, top: 0, padding: '52px 16px 0', justifyContent: 'space-between' }}>
-          <img src="/logo/loudentify-on-dark.png" alt="Loudentify" style={{ height: 30, width: 'auto' }} />
+        // The logo that sat here is in the navigation bar above the feed now.
+        <div className="v-row" style={{ position: 'absolute', left: 0, right: 0, top: 0, padding: '16px 16px 0', justifyContent: 'flex-end' }}>
           <div className="v-row" style={{ gap: 8 }}><a href="/search" aria-label="Search" className="v-icon-btn" style={{ background: 'rgba(1,22,39,0.5)' }}><Search /></a><a href="/notifications" aria-label="Inbox" className="v-icon-btn" style={{ background: 'rgba(1,22,39,0.5)' }}><Inbox /></a></div>
         </div>
       )}
@@ -134,7 +134,7 @@ function FeedCard({ card, active, onPlayerState, first }) {
           {isVersus && <span className="v-badge v-badge-versus" style={{ padding: '4px 10px', fontSize: 13 }}>VERSUS</span>}
           {live && <span className="v-row" style={{ gap: 6, padding: '4px 10px', borderRadius: 999, background: 'rgba(1,22,39,0.6)', fontSize: 14 }}><Eye size={16} />{show.viewers ?? ''} watching</span>}
         </div>
-        <a href={artist?.username ? `/@${artist.username}` : '#'} style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.05 }}>{isVersus ? `${name} vs ${show.artist_b?.display_name || 'Artist B'}` : name}</a>
+        <a className="v-tap" href={artist?.username ? `/@${artist.username}` : '#'} style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.05 }}>{isVersus ? `${name} vs ${show.artist_b?.display_name || 'Artist B'}` : name}</a>
         <div style={{ fontSize: 18, lineHeight: 1.25 }}>{title}{rec ? ` · from the show on ${new Date(rec.recorded_at).toLocaleDateString('en-GB')}` : ''}</div>
         <div className="v-row" style={{ gap: 8 }}>{(show?.genre || artist?.genres?.[0]) && <span className="v-chip v-chip-dark" style={{ height: 30, fontSize: 14 }}>{show?.genre || artist?.genres?.[0]}</span>}{show && <span className="v-chip v-chip-dark" style={{ height: 30, fontSize: 14 }}>{isVersus ? 'Versus' : 'Solo show'}</span>}</div>
         {live && <a href={`/show/${show.id}`} className="v-btn v-btn-lg v-btn-teal" style={{ marginTop: 6 }} data-testid="join-show">Join the show</a>}

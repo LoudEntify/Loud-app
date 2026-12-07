@@ -60,9 +60,9 @@ export default function ArtistOnboardingScreen({ next = '/profile', youtubeResul
   const openStep = open;
   return (
     <div className="v-screen" style={{ paddingBottom: 36 }} data-testid="artist-onboarding">
-      <div className="v-row" style={{ justifyContent: 'space-between' }}><img src="/logo/loudentify-on-light.png" alt="Loudentify" style={{ height: 24 }} /><a className="v-link" href={next}>Later</a></div>
+      <div className="v-row" style={{ justifyContent: 'space-between' }}><img src="/logo/loudentify-on-dark.png" alt="Loudentify" style={{ height: 24 }} /><a className="v-link" href={next}>Later</a></div>
       <div className="v-col" style={{ gap: 4 }}><h1 style={{ fontSize: 34, lineHeight: 1.05 }}>Welcome, {profile.display_name}</h1><p className="v-muted" style={{ fontSize: 18 }}>Six steps to your first show. Stop any time and pick it up from your profile.</p></div>
-      <div role="progressbar" aria-label={`${count} of 6 done`} aria-valuemin={0} aria-valuemax={6} aria-valuenow={count} style={{ height: 6, borderRadius: 3, background: 'rgba(1,22,39,0.07)', overflow: 'hidden' }}><div style={{ width: `${(count / 6) * 100}%`, height: '100%', background: 'var(--silk-teal)' }} /></div>
+      <div role="progressbar" aria-label={`${count} of 6 done`} aria-valuemin={0} aria-valuemax={6} aria-valuenow={count} style={{ height: 6, borderRadius: 3, background: 'var(--v-tint, rgba(1,22,39,0.07))', overflow: 'hidden' }}><div style={{ width: `${(count / 6) * 100}%`, height: '100%', background: 'var(--silk-teal)' }} /></div>
       <span className="v-kicker v-muted">{count} of 6</span>
       {youtubeResult === 'error' && <ErrorState title="YouTube did not connect" body="Google sent us back without a channel. Try again, or carry on and connect later from Settings." retry={false} backHref={null} />}
       {err && <ErrorState title="That didn't save" body={err} onRetry={() => setErr(null)} backHref={null} />}
@@ -70,7 +70,7 @@ export default function ArtistOnboardingScreen({ next = '/profile', youtubeResul
         {STEPS.map((s, i) => (
           <li key={s.key} className="v-card-light" style={{ padding: 0 }}>
             <button className="v-list-row" style={{ width: '100%', textAlign: 'left', minHeight: 64 }} onClick={() => setOpen(openStep === s.key ? null : s.key)} aria-expanded={openStep === s.key} data-testid={`step-${s.key}`}>
-              <span className="v-icon-btn" style={{ width: 36, height: 36, background: done[s.key] ? 'var(--silk-teal)' : 'rgba(1,22,39,0.07)', color: 'var(--ink)', fontWeight: 700 }} role="img" aria-label={done[s.key] ? 'Done' : `Step ${i + 1}`}>{done[s.key] ? <Check size={18} /> : i + 1}</span>
+              <span className="v-icon-btn" style={{ width: 36, height: 36, background: done[s.key] ? 'var(--silk-teal)' : 'var(--v-tint, rgba(1,22,39,0.07))', color: done[s.key] ? 'var(--ink)' : 'inherit', fontWeight: 700 }} role="img" aria-label={done[s.key] ? 'Done' : `Step ${i + 1}`}>{done[s.key] ? <Check size={18} /> : i + 1}</span>
               <span className="v-col" style={{ flex: 1, gap: 2 }}><span style={{ fontSize: 18, fontWeight: 700 }}>{s.title}</span><span className="v-muted" style={{ fontSize: 14 }}>{done[s.key] ? (s.key === 'agreement' ? 'Accepted' : s.key === 'youtube' ? `Connected: ${yt?.connection?.channel_title || 'your channel'}` : 'Done') : s.hint}</span></span>
               <Chevron />
             </button>
@@ -162,7 +162,7 @@ function MicStep({ places, userId, onSaved }) {
     <div className="v-col" style={{ gap: 10 }}>
       <label className="v-field">Place<input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Living room" /></label>
       <span className="v-kicker v-muted">Microphone</span>
-      {devices === null ? <Skeleton h={44} /> : devices.length ? devices.map((d, i) => <button key={d.deviceId || i} className="v-btn v-btn-ghost-light" aria-pressed={mic?.deviceId === d.deviceId} style={{ justifyContent: 'flex-start', border: mic?.deviceId === d.deviceId ? '2px solid var(--ink)' : '2px solid transparent' }} onClick={() => setMic(d)}>{d.label || `Microphone ${i + 1}`}</button>) : <span className="v-muted">No microphone found yet. Kit Check will ask for microphone access.</span>}
+      {devices === null ? <Skeleton h={44} /> : devices.length ? devices.map((d, i) => <button key={d.deviceId || i} className="v-btn v-btn-ghost-light" aria-pressed={mic?.deviceId === d.deviceId} style={{ justifyContent: 'flex-start', border: mic?.deviceId === d.deviceId ? '2px solid var(--v-teal-soft, var(--ink))' : undefined }} onClick={() => setMic(d)}>{d.label || `Microphone ${i + 1}`}</button>) : <span className="v-muted">No microphone found yet. Kit Check will ask for microphone access.</span>}
       <button className="v-btn v-btn-teal" disabled={busy || !name.trim()} onClick={async () => { setBusy(true); const sb = getSupabase(); const existing = places?.[0]; const row = { artist_id: userId, name: name.trim(), mic_label: mic?.label || 'Phone microphone', mic_device_id: mic?.deviceId || null }; if (existing) await sb.from('places').update(row).eq('id', existing.id); else await sb.from('places').insert(row); setBusy(false); onSaved(); }}>Save my first place</button>
     </div>
   );

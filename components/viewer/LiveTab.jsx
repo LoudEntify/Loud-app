@@ -105,7 +105,7 @@ function SoonRow({ s, name, onRemind, showTime }) {
         <span style={{ fontSize: 18, fontWeight: 700 }}>{name}</span><span className="v-muted" style={{ fontSize: 15 }}>{s.title}</span>
         <span className="v-row" style={{ gap: 6, fontSize: 15, fontWeight: 700 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: 'var(--orange)' }} />{when}</span>
       </a>
-      <button className="v-btn v-btn-ghost-light" style={{ height: 40, fontSize: 15, padding: '0 14px' }} onClick={onRemind} aria-pressed={Boolean(s.reminded)}><Bell size={18} />{s.reminded ? 'Reminded' : 'Remind me'}</button>
+      <button className="v-btn v-btn-ghost-light" style={{ padding: '0 14px' }} onClick={onRemind} aria-pressed={Boolean(s.reminded)}><Bell size={18} />{s.reminded ? 'Reminded' : 'Remind me'}</button>
     </div>
   );
 }
