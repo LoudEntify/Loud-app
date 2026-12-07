@@ -14,7 +14,7 @@ export const LEGAL_DOCS = [
 
 export default function LegalPage({ path, title, applies, updated = '2 October 2026', draft = true, summary, sections, children }) {
   return (
-    <SiteShell cta={null}>
+    <SiteShell>
       <div className="w-cols" style={{ paddingTop: 24 }}>
         <nav className="w-legal-nav" aria-label="Legal documents">
           {LEGAL_DOCS.map(([href, label]) => <a key={href} href={href} aria-current={href === path ? 'page' : undefined}>{label}</a>)}

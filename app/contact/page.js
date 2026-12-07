@@ -10,7 +10,7 @@ export default function Contact({ searchParams }) {
   const Row = ({ href, Icon, label }) => <a href={href} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: '1px solid rgba(253,255,252,.15)', fontSize: 18 }}><Icon size={22} /><span style={{ flex: 1 }}>{label}</span><Chevron size={20} /></a>;
   const Mail = ({ label, value }) => <span style={{ fontSize: 17 }}>{label}: {value ? <a href={`mailto:${value}`} className="w-link">{value}</a> : <span style={{ opacity: .6 }}>address to be confirmed</span>}</span>;
   return (
-    <SiteShell cta={null}>
+    <SiteShell>
       <div className="w-cols" style={{ paddingTop: 24 }}>
         <div className="w-main">
           <h1 className="w-h1" style={{ fontSize: 52 }}>Contact us</h1>

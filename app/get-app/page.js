@@ -16,7 +16,7 @@ const PLAY_STORE_URL = process.env.NEXT_PUBLIC_PLAY_STORE_URL || '';
 export default function GetApp() {
   const listed = Boolean(APP_STORE_URL && PLAY_STORE_URL);
   return (
-    <SiteShell cta={null}>
+    <SiteShell>
       <section className="w-hero" style={{ minHeight: 0 }}>
         <div className="w-hero-text">
           <h1 className="w-h1">Loudentify on your phone</h1>

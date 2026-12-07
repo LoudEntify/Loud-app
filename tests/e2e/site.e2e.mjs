@@ -177,11 +177,21 @@ async function a11y(page, label) {
     await ctxP.close();
   });
 
-  await step('Nav marks the current page; header CTA and Log in for a guest', async () => {
+  await step('The website\'s own pages: the live site\'s navigation and footer, its colours, every page reached from the footer, text that can be read', async () => {
     await page.goto(`${BASE}/artists`);
-    assert.equal(await page.locator('nav[aria-label="Main"] a[aria-current="page"]').textContent(), 'For artists');
-    await page.locator('header >> text=Log in').waitFor({ state: 'visible' });   // shown once the page knows nobody is signed in
-    assert.equal(await page.locator('[data-testid="header-cta"]').textContent(), 'Start performing');
+    await page.waitForSelector('header[class*="Navbar"]');
+    assert.equal(await page.locator('.w-header').count(), 0, 'the old light header is gone');
+    assert.deepEqual(await page.locator('header[class*="Navbar"] nav[aria-label="Main navigation"] a').allTextContents(), ['Discover', 'The Experience', 'For Artists']);
+    await page.locator('header[class*="Navbar"] >> text=Sign In').first().waitFor({ state: 'visible' });
+    assert.equal(await page.locator('header[class*="Navbar"] a:has-text("Join Early Access")').first().getAttribute('href'), '/early-access');
+    // the page is the live site's dark page, and its main action is the live site's teal
+    const look = await page.evaluate(() => ({ page: getComputedStyle(document.querySelector('.w-root')).backgroundColor, action: getComputedStyle(document.querySelector('main a.w-pill-teal, main a.w-pill-ink')).backgroundColor, font: getComputedStyle(document.querySelector('.w-root')).fontFamily }));
+    assert.deepEqual(look, { page: 'rgb(8, 13, 19)', action: 'rgb(46, 196, 182)', font: 'Arial, Helvetica, sans-serif' });
+    // the navigation bar is the live site's three links, so the footer is where these pages are found
+    const footer = await page.locator('footer a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+    for (const href of ['/whats-on', '/artists', '/fans', '/pricing', '/get-app', '/about', '/help', '/contact', '/legal/terms', '/legal/community-guidelines', '/privacy', '/legal/cookies', '/legal/artist-agreement']) {
+      assert.ok(footer.includes(href), `the footer links to ${href}`);   // each is opened, and must answer, in the contrast step further down
+    }
     await a11y(page, 'artists');
   });
 
@@ -528,6 +538,40 @@ async function a11y(page, label) {
     assert.equal(priv.status(), 200); assert.ok((await priv.text()).includes('Privacy'));
   });
 
+  await step('The website\'s own pages: every piece of text on a flat colour has a contrast of at least 4.5 to 1', async () => {
+    // Text contrast, docs/CLAUDE.md section 6: at least 4.5 to 1. Worked out
+    // for every piece of text that sits on a flat colour (text over a
+    // picture or a gradient is skipped: there is no one colour to compare).
+    for (const p of [...PAGES.filter((x) => !['/', '/early-access', '/auth', '/signup'].includes(x)), '/privacy']) {
+      const answer = await page.goto(`${BASE}${p}`); assert.equal(answer.status(), 200, `${p} answers`);
+      await page.waitForSelector('main');
+      if (p === '/privacy') continue;   // the live site's own page, not in this frame
+      const low = await page.evaluate(() => {
+        const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+        const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+        const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const out = [];
+        const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+        const seen = new Set();
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const el = n.parentElement; if (!n.textContent.trim() || seen.has(el)) continue; seen.add(el);
+          const cs = getComputedStyle(el); const box = el.getBoundingClientRect();
+          if (!box.width || cs.visibility === 'hidden' || el.closest('.w-demo-screen, .w-thumb, .w-cover, [aria-hidden="true"]')) continue;
+          // the background: every layer from the page up to this element
+          const layers = []; let skip = false; let opacity = 1;
+          for (let a = el; a && a !== document.documentElement; a = a.parentElement) { const s = getComputedStyle(a); if (s.backgroundImage !== 'none') { skip = true; break; } const c = parse(s.backgroundColor); if (c && c.a > 0) layers.unshift(c); opacity *= Number(s.opacity); }
+          if (skip) continue;
+          let bg = { r: 8, g: 13, b: 19, a: 1 }; for (const l of layers) bg = over(l, bg);
+          const fg0 = parse(cs.color); const fg = over({ ...fg0, a: fg0.a * opacity }, bg);
+          const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x); const ratio = (hi + 0.05) / (lo + 0.05);
+          if (ratio < 4.5) out.push(`"${n.textContent.trim().slice(0, 28)}" ${ratio.toFixed(2)}`);
+        }
+        return out;
+      });
+      assert.deepEqual(low, [], `${p}: text under 4.5 to 1: ${low.join(' | ')}`);
+    }
+  });
+
   await step('App-link files are served as JSON', async () => {
     for (const p of ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json']) {
       const r = await page.request.get(`${BASE}${p}`);
@@ -549,18 +593,13 @@ async function a11y(page, label) {
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(over <= 0, `${p} scrolls sideways by ${over}px`);
     }
-    const smallTargets = () => page.evaluate(() => [...document.querySelectorAll('header a, header button, header summary')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height < 44; }).map((el) => el.textContent.trim() || el.tagName));
-    // the site pages share one header with a details/summary menu
-    await page.goto(`${BASE}/artists`);
-    await page.click('.w-menu summary');
-    assert.ok(await page.locator('.w-menu-list >> text=For fans').isVisible());
-    let small = await smallTargets();
-    assert.deepEqual(small, [], `targets under 44px on /artists: ${small.join(', ')}`);
+    let small;
     // The pages copied from the live site. Their controls are drawn at the
     // live site's sizes, many under 44px, and styles/tap-targets.css puts a
     // finger-sized area behind each. This measures the area a finger can
     // hit, on a touch screen, for every control on every one of them.
-    for (const p of ['/', '/early-access', '/auth', '/auth/artist', '/signup', '/signup/artist', '/forgot-password']) {
+    // ... and the website's own pages, which are ours to size.
+    for (const p of ['/', '/early-access', '/auth', '/auth/artist', '/signup', '/signup/artist', '/forgot-password', ...PAGES.filter((x) => !['/', '/early-access', '/auth', '/signup'].includes(x))]) {
       await page.goto(`${BASE}${p}`);
       await page.waitForSelector('main');
       await page.waitForLoadState('networkidle');
@@ -571,7 +610,10 @@ async function a11y(page, label) {
     await page.waitForSelector('header button[aria-controls="mobile-navigation"]');
     const names = await page.evaluate(() => [...document.querySelectorAll('header[class*="Navbar"] > div:first-child a, header[class*="Navbar"] > div:first-child button')].filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.getAttribute('aria-label') || el.textContent.trim()));
     assert.deepEqual(names, ['Loudentify home', 'Open navigation menu'], 'on a phone the header is the logo and the menu button');
-    // the menu, open: its links and its two actions
+    // the menu, open: its links and its two actions. Every page has this
+    // menu now; it is opened from one of the website's own pages.
+    await page.goto(`${BASE}/artists`);
+    await page.waitForSelector('header button[aria-controls="mobile-navigation"]');
     await page.click('header button[aria-controls="mobile-navigation"]');
     await page.locator('#mobile-navigation >> text=Join Early Access').waitFor({ state: 'visible' });
     await page.waitForTimeout(500);   // it slides in

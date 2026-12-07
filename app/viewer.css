@@ -105,6 +105,7 @@
 }
 /* cookie banner */
 .v-cookie { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 12px); z-index: 70; padding: 16px; border-radius: 20px; background: var(--porcelain); color: var(--ink); box-shadow: 0 12px 40px rgba(1,22,39,.35); display: flex; flex-direction: column; gap: 10px; max-width: 560px; margin: 0 auto; }
+.v-cookie-edge { bottom: 12px; } /* pages with no tab bar under the banner */
 /* discover feed */
 .v-feed { height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; }
 .v-feed::-webkit-scrollbar { display: none; }

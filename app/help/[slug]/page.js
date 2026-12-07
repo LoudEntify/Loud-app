@@ -10,7 +10,7 @@ export default function HelpArticle({ params }) {
   if (!a) notFound();
   const cat = CATEGORIES.find((c) => c.key === a.category);
   return (
-    <SiteShell cta={null}>
+    <SiteShell>
       <div className="w-section" style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="help-article">
         <a href="/help" className="w-link" style={{ alignSelf: 'flex-start' }}>&larr; Help centre{cat ? ` · ${cat.title}` : ''}</a>
         <h1 className="w-h1" style={{ fontSize: 44, maxWidth: 800 }}>{a.title}</h1>
