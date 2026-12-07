@@ -9,7 +9,8 @@
 
    Two kinds of rule, and only two:
 
-   1. GROW. An invisible box, centred on the control and at least 44 by 44,
+   1. GROW. An invisible box, centred on the control and at least 46 by 46
+      (44 plus a pixel each side for rounding),
       added as a pseudo-element. A tap on it is a tap on the control.
       Nothing that is seen changes, at any width, with any pointer.
 
@@ -102,8 +103,10 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(100%, 44px);
-  height: max(100%, 44px);
+  /* 46, not 44: a box that is exactly 44px wide and starts part-way
+     through a pixel covers only 43 whole ones. */
+  width: max(100%, 46px);
+  height: max(100%, 46px);
   transform: translate(-50%, -50%);
 }
 
@@ -126,25 +129,31 @@
   /* `:root` in front of each: these have to beat the copied stylesheet's
      own rule for the same class, which loads after this file. */
 
-  /* footer link columns: each link is a 44px row */
+  /* footer link columns: each link is a row of its own (46px: 44 and a
+     pixel to spare each side, as above) */
   :root [class*="Footer_linkGroup"] { gap: 0; }
-  :root [class*="Footer_linkGroup"] a { display: flex; align-items: center; min-height: 44px; }
+  :root [class*="Footer_linkGroup"] a { display: flex; align-items: center; min-height: 46px; }
   :root [class*="Footer_linkGroup"] a::before { height: 100%; }
   :root [class*="Footer_groupLabel"] { margin-bottom: 0; }
 
   /* hero progress marks: 32px wide and 8px apart on the live site */
-  :root [class*="PerformanceHero_indicators"] { gap: 12px; }
+  :root [class*="PerformanceHero_indicators"] { gap: 14px; }
 
   /* carousel arrows: 35px with a 6px gap at phone width on the live site */
-  :root [class*="ExperienceCarousel_controls"] { gap: 10px; }
+  :root [class*="ExperienceCarousel_controls"] { gap: 11px; }
 
-  /* waitlist consent rows: each row is at least 44px */
+  /* the footer's legal row: short words (Privacy, Cookies) 16px apart.
+     How wide a word is depends on the typeface the device has, so each
+     link is given a 46px box of its own and no box can reach a neighbour. */
+  :root [class*="Footer_legal"] a { display: inline-flex; align-items: center; justify-content: center; min-width: 46px; min-height: 46px; }
+
+  /* waitlist consent rows: each row is a full finger tall */
   :root [class*="Waitlist_consentGroup"] { gap: 0; }
-  :root [class*="Waitlist_consentRow"] { min-height: 44px; padding-block: 6px; }
+  :root [class*="Waitlist_consentRow"] { min-height: 46px; padding-block: 6px; }
 
   /* the sign-up form's two tick-box rows: the same */
-  :root label[class*="Auth_privacy"] { min-height: 44px; }
+  :root label[class*="Auth_privacy"] { min-height: 46px; }
 
   /* the app sidebar (components/reactions.css): 41px rows, 2px apart */
-  :root .sidebar-item { min-height: 44px; }
+  :root .sidebar-item { min-height: 46px; }
 }

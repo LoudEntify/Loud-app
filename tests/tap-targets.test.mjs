@@ -41,8 +41,10 @@ test('with a mouse, nothing in the file can change what is seen', () => {
   assert.doesNotMatch(always, /background|border|color|opacity|margin|padding|gap|font|display/);
 });
 
-test('the invisible box is at least 44 by 44 and centred on its control', () => {
-  assert.match(always, /width: max\(100%, 44px\);\s*height: max\(100%, 44px\);\s*transform: translate\(-50%, -50%\);/);
+test('the invisible box is at least 44 by 44, with a pixel to spare each side, and centred on its control', () => {
+  // found in CI: a 44px box that starts part-way through a pixel covers 43
+  // whole ones, and how wide a word is depends on the machine's typeface
+  assert.match(always, /width: max\(100%, 46px\);\s*height: max\(100%, 46px\);\s*transform: translate\(-50%, -50%\);/);
   assert.match(always, /left: 50%;\s*top: 50%;/);
 });
 
@@ -69,12 +71,13 @@ test('the touch-only rules outweigh the copied stylesheets, which load after thi
 });
 
 test('the touch-only rules give 44px to the controls the live site sets too close', () => {
-  assert.match(touchOnly, /\[class\*="Footer_linkGroup"\] a \{[^}]*min-height: 44px;/);
-  assert.match(touchOnly, /\[class\*="Waitlist_consentRow"\] \{[^}]*min-height: 44px;/);
-  assert.match(touchOnly, /label\[class\*="Auth_privacy"\] \{ min-height: 44px; \}/);
-  assert.match(touchOnly, /\.sidebar-item \{ min-height: 44px; \}/);
-  assert.match(touchOnly, /\[class\*="PerformanceHero_indicators"\] \{ gap: 12px; \}/);   // 32 wide + 12 = 44 apart
-  assert.match(touchOnly, /\[class\*="ExperienceCarousel_controls"\] \{ gap: 10px; \}/);  // 35 wide + 10 = 45 apart
+  assert.match(touchOnly, /\[class\*="Footer_linkGroup"\] a \{[^}]*min-height: 46px;/);
+  assert.match(touchOnly, /\[class\*="Waitlist_consentRow"\] \{[^}]*min-height: 46px;/);
+  assert.match(touchOnly, /label\[class\*="Auth_privacy"\] \{ min-height: 46px; \}/);
+  assert.match(touchOnly, /\.sidebar-item \{ min-height: 46px; \}/);
+  assert.match(touchOnly, /\[class\*="PerformanceHero_indicators"\] \{ gap: 14px; \}/);   // 32 wide + 14 = 46 apart
+  assert.match(touchOnly, /\[class\*="ExperienceCarousel_controls"\] \{ gap: 11px; \}/);  // 35 wide + 11 = 46 apart
+  assert.match(touchOnly, /\[class\*="Footer_legal"\] a \{[^}]*min-width: 46px; min-height: 46px;/);
 });
 
 test('it is loaded once, for every page, by the root layout', () => {
