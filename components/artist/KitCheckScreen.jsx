@@ -20,6 +20,7 @@ import { describeRig, rigSummary } from '../../lib/rig.js';
 import { isLivePairing } from '../../lib/pairingLiveness.js';
 import { cameraTiles, tileDetail, readyState } from '../../lib/kitCheck.js';
 import { describeLevel, micWatchStep, newMicWatch } from '../../lib/audio/meter.js';
+import AddCamera from './AddCamera';
 
 const HOLD_MS = Number(process.env.NEXT_PUBLIC_KITCHECK_HOLD_MS || 120000); // two minutes; tests shorten it
 const CROPS = [['conversation', 'Conversation'], ['performing', 'Performing'], ['corner', 'Corner']];
@@ -149,13 +150,20 @@ export default function KitCheckScreen({ showId = null }) {
   // this screen. What it shows is which cameras EXIST and what each one
   // is doing, which is the part the two screens must agree about.
   const [pairings, setPairings] = useState([]);
+  // Add camera opens a panel here. It was a link to /camera, which is the
+  // phone app's route and a 404 on the website (Korey, 7 Dec).
+  const [adding, setAdding] = useState(false);
   useEffect(() => {
-    if (!accessToken) return;
+    if (!accessToken) return undefined;
     let alive = true;
-    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'list' } })
+    const read = () => api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'list' } })
       .then((r) => { if (alive) setPairings(r.ok ? (r.data?.pairings || []) : []); });
-    return () => { alive = false; };
-  }, [accessToken]);
+    read();
+    // While a code is on screen the list is read again every few seconds,
+    // so the new camera turns up without the page being reloaded.
+    const t = adding ? setInterval(read, 4000) : null;
+    return () => { alive = false; if (t) clearInterval(t); };
+  }, [accessToken, adding]);
   const devices = describeRig({ pairings, ownLive: !camErr, isLive: isLivePairing });
   const tiles = cameraTiles({ devices, cameras: [] });
 
@@ -199,8 +207,9 @@ export default function KitCheckScreen({ showId = null }) {
           {tiles.map((t) => (
             <span key={t.key} className="v-chip v-chip-dark" data-status={t.status} title={tileDetail(t)}>{t.chip}</span>
           ))}
-          <a className="v-btn v-btn-ghost-dark" style={{ height: 40 }} href="/camera" data-testid="kit-add-camera">Add camera</a>
+          <button type="button" className="v-btn v-btn-ghost-dark" aria-expanded={adding} onClick={() => setAdding(true)} data-testid="kit-add-camera">Add camera</button>
         </div>
+        {adding ? <AddCamera accessToken={accessToken} sendingRoles={pairings.filter((p) => isLivePairing(p)).map((p) => p.role).filter((r) => r && r !== 'main' && r !== 'wide')} onClose={() => setAdding(false)} testid="kit-add-panel" /> : null}
       </div>
       <ul aria-label="Checks" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {list.map(([k, label]) => { const c = checks[k]; return (
