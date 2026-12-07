@@ -1,7 +1,7 @@
-import { Suspense } from 'react';
-import ViewerShell from '../../components/viewer/ViewerShell';
-import AuthPage from '../../components/viewer/AuthPage';
-export const metadata = { title: 'Log in · Loudentify' };
-export default function LoginPage({ searchParams }) {
-  return <ViewerShell tabs={false}><Suspense><AuthPage mode="login" next={searchParams?.next || ''} /></Suspense></ViewerShell>;
-}
+// /login — the address staging used for signing in, and the one the app,
+// emails and older links still point at. It is the same page as /auth
+// now: the live site's sign-in (components/AccountSignInPage.jsx).
+import AccountSignInPage from '../../components/AccountSignInPage';
+
+export const metadata = { title: 'Sign In | Loudentify', description: 'Sign in to your existing artist or fan account.' };
+export default function LoginPage() { return <AccountSignInPage />; }

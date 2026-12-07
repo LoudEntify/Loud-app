@@ -26,7 +26,7 @@ const soonId = (await q(`select id from shows where room_name = 'synth-soon-2'`)
 assert.ok(soloId && versusId && soonId, 'seed the database first');
 
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
-const PAGES = ['/', '/early-access', '/whats-on', '/artists', '/fans', '/pricing', '/about', '/contact', '/help', '/get-app', '/legal/terms', '/legal/community-guidelines', '/legal/cookies', '/legal/artist-agreement', `/s/${soonId}`];
+const PAGES = ['/', '/early-access', '/auth', '/signup', '/whats-on', '/artists', '/fans', '/pricing', '/about', '/contact', '/help', '/get-app', '/legal/terms', '/legal/community-guidelines', '/legal/cookies', '/legal/artist-agreement', `/s/${soonId}`];
 
 async function a11y(page, label) {
   const problems = await page.evaluate(() => {
@@ -231,6 +231,118 @@ async function a11y(page, label) {
     const direct = await page.request.get(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/waitlist_signups?select=email`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '', authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''}` } });
     assert.ok(direct.status() >= 400 || (await direct.json()).length === 0, `the anon key reads no waitlist rows (status ${direct.status()})`);
     await a11y(page, 'early access');
+  });
+
+  // The live site's sign-in pages, with staging's account rules under them
+  // (components/Auth.jsx says which is which).
+  await step('Sign in and sign up: the live site\'s pages; an account is made by the server, with the Terms agreed and nobody under 18', async () => {
+    const guest = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await guest.newPage();
+    const submit = 'form button[type="submit"]';
+    // Sign in: the three doors, and one answer for a wrong address or a wrong password.
+    await p.goto(`${BASE}/auth`);
+    await p.waitForSelector('#auth-email');
+    assert.ok((await p.textContent('h1')).includes('Back to'));
+    assert.deepEqual(await p.locator('nav[aria-label="Choose sign-in page"] a').allTextContents(), ['Fan sign in', 'Artist sign in']);
+    await a11y(p, 'sign in');
+    await p.goto(`${BASE}/auth/artist`);
+    await p.waitForSelector('#auth-email');
+    assert.ok((await p.textContent('h1')).includes('Your music.'));
+    assert.equal(await p.locator('nav[aria-label="Choose sign-in page"] a[aria-current="page"]').textContent(), 'Artist sign in');
+    await p.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);     // it checks for a session first
+    await p.fill('#auth-email', 'synth-fan@synthetic.loudentify.invalid'); await p.fill('#auth-password', 'not-the-password');
+    await p.click(submit);
+    await p.waitForSelector('[role="alert"]');
+    assert.ok((await p.textContent('form [role="alert"]')).includes('don’t match'));
+    assert.equal(await p.locator('text=New to Loudentify?').locator('a').getAttribute('href'), '/signup/artist', 'sign-up is open on staging');
+    // The old address is the same page.
+    await p.goto(`${BASE}/login?next=%2Fwhats-on`);
+    await p.waitForSelector('#auth-email');
+    await p.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);
+    await p.fill('#auth-email', 'synth-fan@synthetic.loudentify.invalid'); await p.fill('#auth-password', 'synthetic-pass');
+    await Promise.all([p.waitForURL(/\/whats-on$/), p.click(submit)]);
+    // Signed in, the sign-in page sends them on instead of asking again.
+    await p.goto(`${BASE}/auth`);
+    await p.waitForURL((u) => !/\/auth$/.test(new URL(u).pathname));
+    await guest.close();
+
+    // Sign up as a fan.
+    const fresh = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const f = await fresh.newPage();
+    const fill = async (o) => {
+      if (o.name !== undefined) await f.fill('#auth-full-name', o.name);
+      if (o.stage !== undefined) await f.fill('#auth-stage-name', o.stage);
+      if (o.username !== undefined) await f.fill('#auth-username', o.username);
+      if (o.dob !== undefined) await f.fill('#auth-dob', o.dob);
+      if (o.country !== undefined) await f.selectOption('#auth-country', o.country);
+      if (o.email !== undefined) await f.fill('#auth-email', o.email);
+      if (o.password !== undefined) await f.fill('#auth-password', o.password);
+    };
+    await f.goto(`${BASE}/signup`);
+    await f.waitForSelector('#auth-full-name');
+    await f.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);
+    assert.ok((await f.textContent('h1')).includes('Find your sound.'));
+    assert.equal(await f.locator('[data-testid="training-ok"]').count(), 0, 'a fan is not asked about training data');
+    await fill({ name: 'Edie Two Names', username: 'e2e_newfan', dob: '1990-05-01', country: 'GB', email: 'e2e-newfan@example.com', password: 'a-long-password' });
+    await f.click(submit);
+    await f.waitForSelector('form [role="alert"]');
+    assert.ok((await f.textContent('form [role="alert"]')).includes('Terms'), 'no account without agreeing to the Terms');
+    assert.equal((await q(`select 1 from auth.users where email = 'e2e-newfan@example.com'`)).length, 0);
+    await f.check('[data-testid="accept-terms"]');
+    await Promise.all([f.waitForURL(/\/onboarding\?next=%2Fdashboard$/), f.click(submit)]);
+    const fan = (await q(`select p.id, p.role, p.username, p.full_name, p.country from profiles p join auth.users u on u.id = p.id where u.email = 'e2e-newfan@example.com'`))[0];
+    assert.deepEqual([fan.role, fan.username, fan.full_name, fan.country], ['viewer', 'e2e_newfan', 'Edie Two Names', 'GB']);
+    const fanConsents = await q(`select consent_type, granted from consent_records where user_id = $1 order by consent_type`, [fan.id]);
+    assert.deepEqual(fanConsents.map((c) => [c.consent_type, c.granted]), [['terms', true]], 'the Terms they agreed to are on record, and nothing about training data for a fan');
+    await fresh.close();
+
+    // Under 18: told so, nothing sent, nothing kept.
+    const young = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    f.close?.();
+    const y = await young.newPage();
+    let posted = 0; y.on('request', (r) => { if (r.url().includes('/api/viewer/signup')) posted += 1; });
+    await y.goto(`${BASE}/signup/fan`);
+    await y.waitForSelector('#auth-full-name');
+    await y.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);
+    const year = new Date().getFullYear() - 15;
+    await y.fill('#auth-full-name', 'Too Young'); await y.fill('#auth-username', 'e2e_young'); await y.fill('#auth-dob', `${year}-01-01`); await y.selectOption('#auth-country', 'GB');
+    await y.fill('#auth-email', 'e2e-young@example.com'); await y.fill('#auth-password', 'a-long-password'); await y.check('[data-testid="accept-terms"]');
+    await y.click(submit);
+    await y.waitForSelector('[data-testid="under-age"]');
+    assert.equal(posted, 0, 'the date is not sent anywhere');
+    assert.equal((await q(`select 1 from auth.users where email = 'e2e-young@example.com'`)).length, 0);
+    assert.equal((await q(`select 1 from profiles where username = 'e2e_young'`)).length, 0);
+    await y.click('text=I entered the wrong date');
+    await y.waitForSelector('#auth-dob');
+    assert.equal(await y.inputValue('#auth-dob'), '', 'and the date is cleared, not kept on the form');
+    await young.close();
+
+    // An artist: a stage name, and their own say about training data.
+    const art = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const a = await art.newPage();
+    await a.goto(`${BASE}/signup/artist`);
+    await a.waitForSelector('#auth-stage-name');
+    await a.waitForFunction((sel) => !document.querySelector(sel).disabled, submit);
+    assert.equal(await a.isChecked('[data-testid="training-ok"]'), true, 'on by default');
+    await a.fill('#auth-full-name', 'Kwame'); await a.fill('#auth-stage-name', 'K Sound'); await a.fill('#auth-username', 'e2e_ksound'); await a.fill('#auth-dob', '1988-11-20'); await a.selectOption('#auth-country', 'GH');
+    await a.fill('#auth-email', 'e2e-ksound@example.com'); await a.fill('#auth-password', 'a-long-password'); await a.check('[data-testid="accept-terms"]'); await a.uncheck('[data-testid="training-ok"]');
+    await Promise.all([a.waitForURL(/\/artist\/onboarding\?next=%2Fdashboard$/), a.click(submit)]);
+    const artist = (await q(`select p.id, p.role, p.display_name, p.full_name from profiles p join auth.users u on u.id = p.id where u.email = 'e2e-ksound@example.com'`))[0];
+    assert.deepEqual([artist.role, artist.display_name, artist.full_name], ['artist', 'K Sound', 'Kwame'], 'one word is a first name with no last name');
+    const consents = await q(`select consent_type, granted from consent_records where user_id = $1 order by consent_type`, [artist.id]);
+    assert.deepEqual(consents.map((c) => [c.consent_type, c.granted]), [['terms', true], ['training_data', false]], 'their choice about training data is on record as they made it');
+    assert.equal(await a.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'no sideways scroll on a phone');
+    await art.close();
+
+    // Forgot password: asks for an address, and says the same thing whether or not it has an account.
+    const fp = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const r = await fp.newPage();
+    await r.goto(`${BASE}/forgot-password`);
+    await r.waitForSelector('#recovery-email');
+    assert.ok((await r.textContent('h2')).includes('Forgot your'));
+    await r.goto(`${BASE}/reset-password`);
+    await r.waitForSelector('text=invalid or has expired');
+    await fp.close();
   });
 
   await step('Contact: validation, a sent message lands in site_messages, the honeypot does not', async () => {
