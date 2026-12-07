@@ -1,5 +1,8 @@
 import { PT_Sans_Narrow } from 'next/font/google';
 import AudioHostProvider from '../components/AudioHostProvider';
+// A finger-sized area behind the small controls on the pages copied from
+// the live site (the file says how, and why it is not in their stylesheets).
+import '../styles/tap-targets.css';
 
 // Matches the Claude Design source files' Google Fonts request exactly
 // (PT+Sans+Narrow:wght@400;700) -- see VISUAL_SYSTEM_HANDOFF.md.

@@ -28,6 +28,50 @@ assert.ok(soloId && versusId && soonId, 'seed the database first');
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
 const PAGES = ['/', '/early-access', '/auth', '/signup', '/whats-on', '/artists', '/fans', '/pricing', '/about', '/contact', '/help', '/get-app', '/legal/terms', '/legal/community-guidelines', '/legal/cookies', '/legal/artist-agreement', `/s/${soonId}`];
 
+// The area a finger can actually hit, for every control on the page that
+// is under 44px in either direction. It probes outward from the centre of
+// each control with elementFromPoint, so an invisible box added behind a
+// control (styles/tap-targets.css) counts and a neighbour lying over it
+// does not. A link inside a sentence is left out: it sits in running text
+// and cannot be 44px tall without moving the lines apart.
+async function smallTaps(page) {
+  return page.evaluate(() => {
+    document.querySelector('.v-cookie')?.remove();
+    const out = [];
+    for (const el of document.querySelectorAll('a, button, summary, input:not([type=hidden]), select, textarea, [role=button], [role=tab]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || el.closest('[aria-hidden="true"]') || el.closest('[inert]')) continue;
+      // A tick box inside its <label> is hit anywhere on the label's row, so
+      // the row is what is measured, from the row's own centre.
+      const row = el.labels && el.labels[0] && el.labels[0].contains(el) ? el.labels[0] : el;
+      row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const q = row.getBoundingClientRect();   // read after scrolling: a fixed bar does not move with the page
+      const cx = q.left + q.width / 2, cy = q.top + q.height / 2;
+      if (cy < 0 || cy > window.innerHeight) continue;
+      const owns = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === row || row.contains(t)); };
+      if (!owns(cx, cy)) {
+        // Covered at its centre. By a panel or a fixed bar, it is not a
+        // control anyone can reach just now. By ANOTHER control (or the
+        // invisible box behind one), a tap meant for this goes to that.
+        const t = document.elementFromPoint(cx, cy);
+        const thief = t && t.closest('a, button, summary, input, select, textarea, label, [role=button], [role=tab]');
+        if (thief && cx >= 0 && cx <= window.innerWidth && !thief.contains(el)) out.push(`${(el.getAttribute('aria-label') || el.textContent.trim() || el.type || el.tagName).slice(0, 30)} is covered by ${(thief.getAttribute('aria-label') || thief.textContent.trim() || thief.tagName).slice(0, 30)}`);
+        continue;
+      }
+      const reach = (dx, dy) => { let n = 0; while (n < 30 && owns(cx + dx * (n + 1), cy + dy * (n + 1))) n++; return n; };
+      const w = reach(-1, 0) + reach(1, 0) + 1, h = reach(0, -1) + reach(0, 1) + 1;
+      if (w >= 44 && h >= 44) continue;
+      const inSentence = cs.display === 'inline' && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 12);
+      if (inSentence) continue;
+      out.push(`${(el.getAttribute('aria-label') || el.textContent.trim() || el.type || el.tagName).slice(0, 30)} ${w}x${h}`);
+    }
+    window.scrollTo(0, 0);
+    return out;
+  });
+}
+
 async function a11y(page, label) {
   const problems = await page.evaluate(() => {
     const out = [];
@@ -395,6 +439,13 @@ async function a11y(page, label) {
     assert.ok(await fp.locator('.sidebar >> text=DASHBOARD').isVisible());
     await linksOk(fp, 'fan dashboard');
     await a11y(fp, 'fan dashboard');
+    // and on a phone, where it is touched
+    const fanPhone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const fpp = await signIn(fanPhone, 'synth-fan@synthetic.loudentify.invalid');
+    await fpp.waitForURL(/\/dashboard\/fan$/); await fpp.waitForSelector('text=FAN DASHBOARD'); await fpp.waitForLoadState('networkidle');
+    const fanSmall = await smallTaps(fpp);
+    assert.deepEqual(fanSmall, [], `fan dashboard on a phone: ${fanSmall.join(' | ')}`);
+    await fanPhone.close();
     // The artist's dashboard is not theirs to open.
     await fp.goto(`${BASE}/dashboard/artist`);
     await fp.waitForURL(/\/dashboard\/fan$/);
@@ -416,6 +467,12 @@ async function a11y(page, label) {
     assert.equal(await ap.locator('main.page-shell-main >> text=/YouTube/i').count(), 0, 'no YouTube card while YouTube is switched off');
     await linksOk(ap, 'artist dashboard');
     await a11y(ap, 'artist dashboard');
+    const artistPhone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const app = await signIn(artistPhone, 'synth-ama@synthetic.loudentify.invalid');
+    await app.waitForURL(/\/dashboard\/artist$/); await app.waitForSelector('text=ARTIST DASHBOARD'); await app.waitForLoadState('networkidle');
+    const artistSmall = await smallTaps(app);
+    assert.deepEqual(artistSmall, [], `artist dashboard on a phone: ${artistSmall.join(' | ')}`);
+    await artistPhone.close();
     // On a phone it fits.
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await artCtx.storageState() });
     const pp = await phone.newPage();
@@ -485,7 +542,7 @@ async function a11y(page, label) {
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
-  await step('Phone (390): every page fits without horizontal scroll, the menu opens, header targets are 44px', async () => {
+  await step('Phone (390): every page fits without horizontal scroll, the menu opens, and a finger can hit every control in 44px', async () => {
     for (const p of PAGES) {
       await page.goto(`${BASE}${p}`);
       await page.waitForSelector('main');
@@ -499,17 +556,27 @@ async function a11y(page, label) {
     assert.ok(await page.locator('.w-menu-list >> text=For fans').isVisible());
     let small = await smallTargets();
     assert.deepEqual(small, [], `targets under 44px on /artists: ${small.join(', ')}`);
-    // The homepage has the live site's header (its menu is opened and
-    // closed in the menu step above). Its targets are the live site's
-    // sizes, which are under this project's own 44px rule: the logo is
-    // 32px tall and the menu button 42px (docs/DECISIONS.md, 7 Dec, says
-    // why they are kept for now and when they are put right). This holds
-    // them to what they are, so they cannot get smaller unnoticed.
+    // The pages copied from the live site. Their controls are drawn at the
+    // live site's sizes, many under 44px, and styles/tap-targets.css puts a
+    // finger-sized area behind each. This measures the area a finger can
+    // hit, on a touch screen, for every control on every one of them.
+    for (const p of ['/', '/early-access', '/auth', '/auth/artist', '/signup', '/signup/artist', '/forgot-password']) {
+      await page.goto(`${BASE}${p}`);
+      await page.waitForSelector('main');
+      await page.waitForLoadState('networkidle');
+      small = await smallTaps(page);
+      assert.deepEqual(small, [], `${p}: a finger cannot hit these in 44px: ${small.join(' | ')}`);
+    }
     await page.goto(`${BASE}/`);
     await page.waitForSelector('header button[aria-controls="mobile-navigation"]');
-    const sizes = await page.evaluate(() => [...document.querySelectorAll('header[class*="Navbar"] > div:first-child a, header[class*="Navbar"] > div:first-child button')].map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label') || el.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.w > 0));
-    assert.deepEqual(sizes.map((x) => x.name), ['Loudentify home', 'Open navigation menu'], `on a phone the header is the logo and the menu button, got ${JSON.stringify(sizes)}`);
-    assert.ok(sizes[0].h >= 32 && sizes[1].w >= 42 && sizes[1].h >= 42, `header targets are no smaller than the live site's, got ${JSON.stringify(sizes)}`);
+    const names = await page.evaluate(() => [...document.querySelectorAll('header[class*="Navbar"] > div:first-child a, header[class*="Navbar"] > div:first-child button')].filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.getAttribute('aria-label') || el.textContent.trim()));
+    assert.deepEqual(names, ['Loudentify home', 'Open navigation menu'], 'on a phone the header is the logo and the menu button');
+    // the menu, open: its links and its two actions
+    await page.click('header button[aria-controls="mobile-navigation"]');
+    await page.locator('#mobile-navigation >> text=Join Early Access').waitFor({ state: 'visible' });
+    await page.waitForTimeout(500);   // it slides in
+    small = await smallTaps(page);
+    assert.deepEqual(small, [], `the open menu: ${small.join(' | ')}`);
   });
   await ctx.close();
 }
