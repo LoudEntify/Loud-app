@@ -707,6 +707,16 @@ One thing I have left as the live site has it, against our own rule: several thi
 
 Reviews needed before promotion: `supabase/migrations/20261207100000_waitlist_signups.sql` (a new table holding names and email addresses; closed to every key a browser holds), `app/api/waitlist/route.js` (public sign-up, guarded in layers).
 
+**Before piece 3: the website's buttons (a fault I found, now fixed).**
+
+On the website, not the phone app, most buttons were being drawn as plain words with no background or shape. The genre chips on Search were squares, "Send message" on the contact page looked like a label, and the two choices on the cookie banner were two bits of text. It has been like that since at least 6 November. The phone app was never affected. It is fixed; nothing was redesigned, the buttons now look the way they were written to look.
+
+- [ ] Open the staging site signed out, in a private window so the cookie banner shows. "Allow the player and analytics" should be a dark button and "Necessary only" a grey one.
+- [ ] Open Search. The genres are rounded chips.
+- [ ] Open a live show on the website. Follow is a teal button, Support is orange, and the send button beside "Say something" is a teal circle.
+- [ ] Open Schedule a show. Portrait and Landscape, and Solo and Versus, are chips, and the chosen one has a dark outline.
+- [ ] If any button anywhere on the website now looks wrong to you (too big, wrong colour, pushed out of place), tell me the page. Every one of them changed at once, and I have looked at the main screens, not every state of every screen.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

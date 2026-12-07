@@ -72,6 +72,13 @@ async function a11y(page, label) {
     for (const id of ['discover', 'experience', 'artists']) assert.equal(await page.locator(`#${id}`).count(), 1, `the #${id} the navigation points at exists`);
     for (const t of ['Terms and Conditions', 'Community Guidelines', 'Privacy', 'Cookies']) assert.ok(await page.locator(`footer >> text=${t}`).first().isVisible(), t);
     await page.waitForSelector('[data-testid="cookie-banner"]');
+    // The banner's two choices are drawn as buttons, not bare words. Until
+    // 7 Dec a reset outweighed every button class on the website
+    // (tests/web-button-styles.test.mjs), and this is the place it showed
+    // on every page.
+    const drawn = await page.evaluate(() => [...document.querySelectorAll('[data-testid="cookie-banner"] button')].map((b) => { const cs = getComputedStyle(b); return { filled: cs.backgroundImage !== 'none' || cs.backgroundColor !== 'rgba(0, 0, 0, 0)', padded: parseFloat(cs.paddingLeft) >= 12, round: parseFloat(cs.borderRadius) >= 12 }; }));
+    assert.equal(drawn.length, 2);
+    for (const d of drawn) assert.deepEqual(d, { filled: true, padded: true, round: true }, 'a cookie choice is drawn as a button');
     await page.click('[data-testid="cookie-banner"] >> text=Necessary only');
     await page.waitForSelector('[data-testid="cookie-banner"]', { state: 'detached' });
     await page.reload();
@@ -424,6 +431,8 @@ async function a11y(page, label) {
     await page.waitForSelector('[data-testid="contact-form"]');
     assert.equal(await page.getAttribute('button:has-text("Press")', 'aria-pressed'), 'true');
     await page.fill('input[name="name"]', 'E2E Reporter'); await page.fill('input[name="email"]', 'e2e-press@example.com'); await page.fill('textarea[name="message"]', 'Hello from the site suite');
+    const send = await page.evaluate(() => { const cs = getComputedStyle([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Send message'))); return { filled: cs.backgroundImage !== 'none' || cs.backgroundColor !== 'rgba(0, 0, 0, 0)', padded: parseFloat(cs.paddingLeft) >= 12 }; });
+    assert.deepEqual(send, { filled: true, padded: true }, 'Send message is drawn as a button');
     await page.click('button:has-text("Send message")');
     await page.waitForSelector('[data-testid="contact-sent"]');
     const rows = await q(`select topic, name, correlation_id from site_messages where email = 'e2e-press@example.com'`);
