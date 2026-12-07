@@ -670,7 +670,22 @@ You asked for the look and function of loudentify.app on staging, then everythin
 - [ ] Book a show for half an hour from now, wait for it, and reload the front page. The show should lead the Discover section and open when tapped.
 - [ ] Sign in, then go back to the front page. The navigation should say Open Studio.
 
-Not done yet, so do not test them: Sign In still opens staging's old sign-in page, and Open Studio opens staging's old dashboard. Those are piece 2. About, pricing, what's on and help still have their old header.
+Not done yet, so do not test it: Open Studio opens staging's old dashboard (piece 2, second half). About, pricing, what's on and help still have their old header.
+
+**Piece 2, first half: signing in and creating an account.**
+
+- [ ] On the staging site tap Sign In. The page should be the same as loudentify.app's sign-in page. Try Fan sign in and Artist sign in.
+- [ ] Sign in with your own account. You should land on your dashboard (the old one, for now).
+- [ ] Sign in with a wrong password. It should say the email and password don't match, and nothing more.
+- [ ] From the sign-in page tap "Create an account". Make a new fan account with a real address. You must tick the Terms line. You should land on the short welcome.
+- [ ] Make a new artist account. There is a second line, about the AI director learning from your shows. It is ticked. Untick it if you want and check in Settings afterwards that it is off.
+- [ ] Try a date of birth that makes you 15. It should say you need to be 18 and should not make an account. "I entered the wrong date" takes you back with the date cleared.
+- [ ] Forgot password: ask for a link, open it from the email, choose a new password, sign in with it.
+- [ ] On the phone app, anything that used to open the website's log in page still opens a working sign-in page.
+
+Two differences from the live site that are meant: the Terms line and the training-data line on sign-up (the live site's form records neither), and "New to Loudentify?" goes to sign-up, not to the waitlist.
+
+Reviews needed before promotion: `components/Auth.jsx` (identity: the sign-in and sign-up form). The server route it calls, `app/api/viewer/signup/route.js`, is unchanged.
 
 One thing to decide before launch, not now: the homepage photographs load from Unsplash, as they do on the live site. I would replace them with our own copies.
 
@@ -680,7 +695,7 @@ One thing I have left as the live site has it, against our own rule: several thi
 
 Reviews needed before promotion: `supabase/migrations/20261207100000_waitlist_signups.sql` (a new table holding names and email addresses; closed to every key a browser holds), `app/api/waitlist/route.js` (public sign-up, guarded in layers).
 
-**The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Two answers needed before I design it: are the ten in one place or each at home, and are all ten on screen at once or a line-up with one or two on stage at a time.
+**The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)
 

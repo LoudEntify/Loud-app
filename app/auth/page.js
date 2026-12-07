@@ -1,20 +1,4 @@
-import { Suspense } from 'react';
-import Auth from '../../components/Auth';
+import AccountSignInPage from '../../components/AccountSignInPage';
 
-export const metadata = {
-  title: 'Log in · Loudentify',
-  description: 'Log in or create your Loudentify account',
-};
-
-export default function AuthPage() {
-  return (
-    <main>
-      {/* Auth reads ?next= via useSearchParams(), which the app router
-          requires a Suspense boundary for -- same convention as /live
-          and /egress. */}
-      <Suspense fallback={null}>
-        <Auth />
-      </Suspense>
-    </main>
-  );
-}
+export const metadata = { title: 'Sign In | Loudentify', description: 'Sign in to your existing artist or fan account.' };
+export default function AuthPage() { return <AccountSignInPage />; }

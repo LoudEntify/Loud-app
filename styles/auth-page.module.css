@@ -1,0 +1,45 @@
+.page { min-height: 100svh; background: #0b1119; color: #fdfffc; font-family: Arial, Helvetica, sans-serif; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(450px, .9fr); }
+.page * { box-sizing: border-box; }
+.page a { text-decoration: none; color: inherit; }
+.story { isolation: isolate; position: relative; display: flex; flex-direction: column; padding: 38px clamp(28px, 4.5vw, 75px); overflow: hidden; min-height: 820px; }
+.backdrop { position: absolute; inset: 0; z-index: -2; background: linear-gradient(0deg, #06101df5, #06101d30 60%, #06101d80), linear-gradient(90deg, #06101dbb, #06101d40), url('https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=1500&q=85') center / cover; animation: reveal 1s ease-out; }
+.story::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: -1; background: repeating-linear-gradient(0deg, transparent, transparent 3px, #00000009 4px); }
+.header { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.back { font-size: 10px; color: #b6c9d2 !important; }
+.storyContent { padding: 100px 0 80px; margin: auto 0; max-width: 650px; }
+.eyebrow { display: flex; gap: 10px; align-items: center; color: #94dfd2; font-weight: 700; font-size: 8px; letter-spacing: .16em; }
+.eyebrow i { width: 5px; height: 5px; background: #7ee4d4; border-radius: 50%; box-shadow: 0 0 12px #2ec4b6; }
+.story h1 { font-size: clamp(64px, 6.7vw, 108px); letter-spacing: -.065em; font-weight: 700; line-height: .98; margin: 30px 0; }
+.story h1 em, .cardHeader h2 em { color: #9ce9d9; font-family: Georgia, 'Times New Roman', serif; font-weight: 400; }
+.storyContent > p { max-width: 355px; color: #bfd0db; font-size: 14px; line-height: 1.9; }
+.storyFooter { display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; border-top: 1px solid #ffffff30; padding-top: 24px; font-size: 7px; letter-spacing: .13em; color: #a3b9c4; }
+.authArea { display: flex; justify-content: center; align-items: center; padding: 60px clamp(25px, 4vw, 70px); background: radial-gradient(ellipse at 100% 0, #193e3b30, transparent 50%); border-left: 1px solid #ffffff0d; }
+.authCard { width: 100%; max-width: 480px; }
+.cardHeader { margin-bottom: 30px; }
+.cardHeader h2 { font-size: clamp(42px, 4vw, 58px); letter-spacing: -.06em; font-weight: 600; line-height: 1.08; margin: 20px 0 15px; }
+.cardHeader p { font-size: 13px; color: #a5b6c4; line-height: 1.8; max-width: 360px; }
+.audienceNav { display: flex; gap: 25px; border-bottom: 1px solid #ffffff18; margin-bottom: 26px; }
+.audienceNav a { font-size: 11px; color: #a8bac7; padding: 0 0 13px; border-bottom: 1px solid transparent; }
+.audienceNav a[aria-current='page'] { color: #9ce9d9; border-bottom-color: #7ee4d4; }
+.waitlistNote { border-top: 1px solid #ffffff15; border-bottom: 1px solid #ffffff15; padding: 20px 0; margin-top: 27px; }
+.waitlistNote > span { font-size: 7px; letter-spacing: .13em; color: #b4c7d2; }
+.waitlistNote p { color: #8fa5b4; font-size: 11px; line-height: 1.8; margin: 9px 0 0; }
+.waitlistNote a { color: #9ce9d9; }
+.footer { display: flex; flex-wrap: wrap; gap: 18px; padding-top: 22px; font-size: 9px; color: #8fa5b4; }
+.footer > span { margin-right: auto; font-size: 7px; letter-spacing: .1em; }
+.loading { font-size: 12px; color: #bfd0db; padding: 30px 0; }
+.page a:focus-visible { outline: 2px solid #7ee4d4; outline-offset: 5px; }
+@keyframes reveal { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: scale(1); } }
+@media (min-width: 1100px) { .story { position: sticky; top: 0; height: 100svh; } }
+@media (max-width: 1000px) { .page { grid-template-columns: 1fr 1fr; } .story { padding: 30px; } .story h1 { font-size: 68px; } .authArea { padding: 45px 28px; } .header { flex-wrap: wrap; } .back { font-size: 9px; } }
+@media (max-width: 760px) { .page { grid-template-columns: 1fr; } .story { min-height: 420px; padding: 28px 24px; } .storyContent { padding: 55px 0 30px; } .story h1 { font-size: clamp(48px, 11vw, 72px); } .storyContent > p { font-size: 12px; max-width: 380px; } .storyFooter { display: none; } .authArea { padding: 45px 24px; } .cardHeader h2 { font-size: 48px; } }
+@media (prefers-reduced-motion: reduce) { .backdrop { animation: none; } }
+
+.recoveryCard { padding: 36px; border: 1px solid #ffffff18; border-radius: 18px; background: linear-gradient(145deg, #15232dcc, #0e1822ed); box-shadow: 0 24px 70px #00000025; }
+.recoveryIcon { display: grid; place-items: center; width: 54px; height: 54px; margin-bottom: 28px; border: 1px solid #7ee4d430; border-radius: 15px; background: #2ec4b60c; color: #9ce9d9; }
+.recoveryIcon svg { width: 25px; height: 25px; }
+.recoveryCard .cardHeader h2 { font-size: clamp(32px, 3vw, 42px); line-height: 1.14; margin-top: 17px; }
+.recoveryCard .cardHeader p { font-size: 12px; }
+.recoveryCard .footer { margin-top: 28px; border-top: 1px solid #ffffff12; }
+@media (max-width: 1000px) { .recoveryCard { padding: 26px; } }
+@media (max-width: 400px) { .recoveryCard { padding: 24px 20px; border-radius: 14px; } }

@@ -1,4 +1,3 @@
-import ViewerShell from '../../components/viewer/ViewerShell';
-import { ResetPasswordScreen } from '../../components/viewer/ForgotPasswordScreen';
-export const metadata = { title: 'Choose a new password · Loudentify' };
-export default function Page() { return <ViewerShell tabs={false}><ResetPasswordScreen /></ViewerShell>; }
+import AccountSignInPage from '../../components/AccountSignInPage';
+export const metadata = { title: 'Reset Password | Loudentify', robots: { index: false, follow: false } };
+export default function ResetPasswordPage() { return <AccountSignInPage mode="reset" />; }

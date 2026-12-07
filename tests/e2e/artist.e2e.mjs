@@ -23,8 +23,9 @@ async function artistContext(email) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['camera', 'microphone'] });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/login`); await consent(page); await page.goto(`${BASE}/login`);
-  await page.fill('input[type="email"]', email); await page.fill('input[type="password"]', 'synthetic-pass'); await page.click('button:has-text("Log in")');
-  await page.waitForURL('**/discover', { timeout: 20000 });
+  // /login is the live site's sign-in page since 7 December (components/Auth.jsx).
+  await page.fill('#auth-email', email); await page.fill('#auth-password', 'synthetic-pass'); await page.click('button[type="submit"]:has-text("Step inside")');
+  await page.waitForURL((u) => !/\/(login|auth)(\/|\?|$)/.test(new URL(u).pathname), { timeout: 20000 });
   return { ctx, page };
 }
 

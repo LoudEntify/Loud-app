@@ -1,387 +1,193 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+// components/Auth.jsx — signing in and creating an account, in the live
+// site's look.
+//
+// Korey, 7 Dec: "copy the current look on loudentify.app to the staging
+// web app. Every look and functionality."
+//
+// The form below is the live site's (components/Auth.jsx on `main` at
+// 67c0893): the same fields in the same order, the same class names from
+// styles/Auth.module.css, the same words. What is under it is staging's,
+// because staging's rules for an account are stricter than the live
+// site's and are the ones that stand:
+//
+//   1. An account is made by the server (POST /api/viewer/signup), not by
+//      the browser talking to Supabase. The server decides the age from
+//      the date of birth, refuses anyone under 18 WITHOUT storing the
+//      date, records which Terms were agreed to, records an artist's
+//      choice about training data, and writes the audit entry
+//      (lib/signupRules.js; docs/CLAUDE.md section 4).
+//   2. So two lines are here that the live site's form does not have:
+//      the Terms line every account agrees to, and for artists the
+//      training-data line, on by default and theirs to switch off.
+//   3. Sign-up is open. The live site sends "New to Loudentify?" to the
+//      waitlist; here it goes to the sign-up form (DECISIONS, 7 Dec).
+//
+// The live site's one FULL NAME box is kept. The server wants a first
+// name and a last name: the first word is the first name, the rest the
+// last.
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { signUp, signIn, getSession, getProfile, validateUsername, isUsernameAvailable, normaliseUsername } from '../lib/supabaseAuth';
+import { getSession, ensureProfile } from '../lib/supabaseAuth';
+import { getSupabase } from '../lib/supabaseClient';
+import { refreshProfile } from '../lib/useSession';
+import { api } from '../lib/viewerApi';
+import { track } from '../lib/telemetry';
+import { validateSignup, validateUsername, normaliseUsername, TERMS_VERSION, MIN_AGE } from '../lib/signupRules';
+import { splitFullName, firstSignupError, safeNext, afterSignIn, afterSignUp } from '../lib/accountForm';
 import { countryOptions } from '../lib/countries';
-import GenreSelect from './GenreSelect';
-import { setAccountType } from '../lib/mockAccount';
-import './reactions.css';
-import Logo from './Logo';
+import styles from '../styles/Auth.module.css';
 
-const INK = '#011627';
-const PORCELAIN = '#fdfffc';
-const TEAL = '#2ec4b6';
+export { MIN_AGE };
 
-// Age is derived from DOB at validation time and never persisted --
-// storing an integer age means storing a number that is wrong tomorrow.
-function ageFrom(dob) {
-  const d = new Date(dob);
-  if (Number.isNaN(d.getTime())) return null;
-  const now = new Date();
-  let age = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age -= 1;
-  return age;
+function message(error, fallback) {
+  return typeof error?.message === 'string' && error.message.trim() ? error.message : fallback;
 }
 
-// Platform minimum age. Single source for the client-side check and
-// the copy beneath the date field; the server enforces it independently
-// (see the DB constraint in docs/age_policy_migration.sql).
-export const MIN_AGE = 18;
-
-/**
- * A human-readable message out of ANY error shape.
- *
- * Found while building the authenticated smoke check: a 500 from
- * Supabase signup ("Error sending confirmation email", i.e. the project's
- * SMTP is not configured) rendered on screen as the literal string
- * `{}`. Someone creating an account sees two braces and no idea what to
- * do. Error objects arrive here from three different libraries with
- * three different shapes, so this stops guessing that any one of them
- * has `.message`.
- */
-function errorMessage(err, fallback) {
-  if (!err) return fallback;
-  if (typeof err === 'string') return err.trim() || fallback;
-  const msg = err.message || err.error_description || err.error || err.msg;
-  if (typeof msg === 'string' && msg.trim() && msg.trim() !== '{}') return msg.trim();
-  return fallback;
-}
-
-const labelStyle = { fontSize: 10, letterSpacing: '0.08em', color: 'rgba(1,22,39,0.45)', fontWeight: 700, marginBottom: 4 };
-
-const inputStyle = { border: '1px solid rgba(1,22,39,0.15)', background: 'transparent', padding: '13px 14px', fontSize: 13, color: INK, outline: 'none', clipPath: 'polygon(8px 0,100% 0,100% 100%,0 100%,0 8px)', fontFamily: 'inherit' };
-
-// Real Supabase Auth (email+password), Accounts & Identity Day 1 --
-// replaces the old mock continueAction that never read the email/
-// password fields at all. `role` here is the UI's existing 'fan'/
-// 'artist' toggle (unchanged copy/branding); it's mapped to the
-// profiles table's stored 'viewer'/'artist' values at the signUp() call
-// site below, since those are two independent vocabularies (product
-// copy vs. the DB CHECK constraint) that happen to mean the same thing.
-//
-// setAccountType() (lib/mockAccount.js) is still called on success as a
-// bridging step -- Sidebar.jsx's PROFILE link destination and
-// AccountSettings.jsx still read that localStorage flag, and replacing
-// those is out of scope for this round. Real auth is now the source of
-// truth for identity; the mock flag just keeps existing nav behavior
-// working until that's migrated too.
-//
-// No genre field here (Day 2 product decision) -- genres are now a fixed-
-// list multi-select (lib/genres.js, components/GenreSelect.jsx), and this
-// compact signup form never had room for that picker. Every account
-// starts with genres: [] and picks them later via Settings.
-export default function Auth() {
+export default function Auth({ accountRole = null, initialMode = 'login' }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  // Where to land after a successful auth. Defaults per role, but a
-  // ?next= (set by RequireAuth) wins so a shared show link survives the
-  // detour through this page.
-  const nextParam = searchParams?.get('next') || '';
-  // ── PILOT 2: NO SELF-SIGNUP ───────────────────────────────────
-  // Artist accounts are created by hand in the Supabase dashboard for
-  // both pilots, and the audience never reaches this screen at all --
-  // they come through the viewer door with a name and an email, and
-  // never hold an account.
-  //
-  // HIDDEN, NOT DELETED, and behind a single flag. Everything the signup
-  // path does -- role selection, username validation, the profile row
-  // built from user_metadata by ensureProfile -- is left intact and
-  // untouched, so restoring it after the 27th is flipping this constant
-  // back rather than rebuilding a flow and re-testing it.
-  const SELF_SIGNUP_ENABLED = false;
-  const [mode, setMode] = useState('login');
-  const [role, setRole] = useState('fan');
+  const next = safeNext(searchParams?.get('next') || '');
+  const signup = initialMode === 'signup';
+  const [role, setRole] = useState(accountRole || 'fan');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [stageName, setStageName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [country, setCountry] = useState('');
-  const [genres, setGenres] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [trainingOk, setTrainingOk] = useState(true);
+  const [underage, setUnderage] = useState(false);
+  // Country names come from the device's own language data, and the
+  // server's list is not word for word the browser's ("Falkland Islands"
+  // against "Falkland Islands (Islas Malvinas)"). So the list is filled
+  // in once the page is in the browser, and the two never disagree.
+  const [countries, setCountries] = useState([]);
+  useEffect(() => { setCountries(countryOptions()); }, []);
+  const trigger = searchParams?.get('trigger') || 'direct';
 
-  // Gated as well as hidden. The tab is the only way to reach signup
-  // today, but a flag that only hides a button leaves the form one stray
-  // setMode away from rendering.
-  const isSignup = SELF_SIGNUP_ENABLED && mode === 'signup';
+  const target = () => afterSignIn(next);
+  const withNext = path => next ? `${path}?next=${encodeURIComponent(next)}` : path;
 
-  function destinationFor(dbRole) {
-    if (nextParam && nextParam.startsWith('/')) return nextParam;
-    return dbRole === 'artist' ? '/dashboard' : '/discover';
-  }
+  useEffect(() => { if (signup) track('signup.started', { trigger }); }, [signup, trigger]);
 
-  // A brand-new account goes to the walkthrough; everyone else goes where
-  // they were headed.
-  //
-  // Only on SIGN-UP, deliberately. Routing every login through onboarding
-  // until it is "complete" would turn a skippable helper into a gate that
-  // reappears every session — and someone who skipped the photo step has
-  // already told us their answer. Returning accounts get the dismissible
-  // bar (components/OnboardingNudge.jsx) instead, which they can act on
-  // or ignore.
-  //
-  // A ?next= still wins: someone who followed a show link and signed up to
-  // watch it should land on the show, not on a setup screen. The nudge
-  // catches them afterwards.
-  function signupDestinationFor(dbRole) {
-    if (nextParam && nextParam.startsWith('/')) return nextParam;
-    return '/welcome';
-  }
-
-  // Already signed in? Don't show a login form. Runs once on mount; the
-  // redirect is `replace` so Back doesn't bounce them straight here again.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const session = await getSession();
-      if (cancelled || !session?.user) return;
-      const { profile } = await getProfile(session.user.id);
-      if (cancelled) return;
-      router.replace(destinationFor(profile?.role));
+      try {
+        const session = await getSession();
+        if (cancelled || !session?.user) return;
+        const result = await ensureProfile(session.user);
+        if (cancelled) return;
+        if (result.error || !['artist', 'viewer'].includes(result.profile?.role)) {
+          setError('We couldn’t load your account profile. Please contact build@loudentify.app.');
+          return;
+        }
+        router.replace(target());
+      } catch {
+        if (!cancelled) setError('We couldn’t connect to your account. Please try again.');
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
     })();
     return () => { cancelled = true; };
+    // Each route mounts its own form. Preserve the requested destination on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function continueAction() {
+  async function submit(event) {
+    event.preventDefault();
+    if (submitting || checking) return;
     setError('');
-    setNotice('');
-    if (!email.trim() || !password) {
-      setError('Email and password are required.');
+    const dbRole = role === 'artist' ? 'artist' : 'viewer';
+    if (signup) {
+      const form = {
+        ...splitFullName(fullName), username, dateOfBirth, country, city: '', email: email.trim(), password,
+        stageName: role === 'artist' ? stageName.trim() : '', acceptTerms, trainingDataOptOut: role === 'artist' ? !trainingOk : false,
+      };
+      // The same rules the server applies, so most mistakes are caught
+      // before anything is sent. A date under 18 is not sent at all.
+      const v = validateSignup({ ...form, role: dbRole });
+      if (v.underage) { setUnderage(true); track('signup.underage', { trigger }); return; }
+      if (role === 'artist' && !form.stageName) return setError('Please enter your stage name.');
+      if (!v.ok) return setError(firstSignupError(v.errors));
+      setSubmitting(true);
+      try {
+        const res = await api('/api/viewer/signup', { method: 'POST', body: { ...form, role: dbRole, trigger, termsVersion: TERMS_VERSION } });
+        if (res.data?.underage) { setUnderage(true); return; }
+        if (!res.ok) return setError(firstSignupError(res.data?.errors) || res.data?.error || 'Could not create your account. Please try again.');
+        const { error: signInError } = await getSupabase().auth.signInWithPassword({ email: v.values.email, password: v.values.password });
+        if (signInError) return setError('Your account was created, but signing in failed. Please sign in.');
+        await refreshProfile();
+        track('signup.completed', { trigger, role: dbRole });
+        router.push(afterSignUp(dbRole, next));
+      } catch (error) {
+        setError(message(error, 'We couldn’t connect. Please check your connection and try again.'));
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
-
-    if (isSignup) {
-      if (!fullName.trim()) {
-        setError('Full name is required.');
-        return;
-      }
-      const usernameProblem = validateUsername(username);
-      if (usernameProblem) {
-        setError(`${role === 'artist' ? 'Stage name' : 'Username'}: ${usernameProblem}`);
-        return;
-      }
-      if (!dateOfBirth) {
-        setError('Date of birth is required.');
-        return;
-      }
-      // Age is DERIVED here and never stored -- see DECISIONS.md.
-      //
-      // 18+, not 13+. This is standing launch policy, not a preference:
-      // paid voting mechanics, UK Online Safety Act exposure and
-      // safeguarding all land on the same floor. Self-declaration is
-      // sufficient at this stage; formal age assurance is a later phase.
-      const age = ageFrom(dateOfBirth);
-      if (age === null || age < MIN_AGE) {
-        setError(`You must be at least ${MIN_AGE} to create an account.`);
-        return;
-      }
-      if (age > 120) {
-        setError('Check the date of birth.');
-        return;
-      }
-      if (!country) {
-        setError('Select a country.');
-        return;
-      }
-      const free = await isUsernameAvailable(username);
-      if (!free) {
-        setError(`That ${role === 'artist' ? 'stage name' : 'username'} is taken.`);
-        return;
-      }
-    }
-
     setSubmitting(true);
     try {
-      if (isSignup) {
-        const dbRole = role === 'artist' ? 'artist' : 'viewer';
-        const result = await signUp({
-          email: email.trim(),
-          password,
-          role: dbRole,
-          // display_name is what renders on the stage; default it to the
-          // handle rather than the raw email, which nobody wants shown.
-          displayName: displayName.trim() || normaliseUsername(username),
-          fullName: fullName.trim(),
-          username,
-          dateOfBirth,
-          country,
-          genres,
-        });
-        if (result.error) {
-          setError(errorMessage(result.error, 'Sign up failed. If this keeps happening, the email service may be down — try again shortly.'));
-          return;
-        }
-        if (result.needsEmailConfirmation) {
-          setNotice('Check your email to confirm your account, then log in.');
-          setMode('login');
-          return;
-        }
-        setAccountType(dbRole === 'artist' ? 'artist' : 'fan');
-        router.push(signupDestinationFor(dbRole));
-      } else {
-        const result = await signIn({ email: email.trim(), password });
-        if (result.error) {
-          setError(errorMessage(result.error, 'Log in failed. Check the email and password.'));
-          return;
-        }
-        const dbRole = result.profile?.role;
-        setAccountType(dbRole === 'artist' ? 'artist' : 'fan');
-        router.push(destinationFor(dbRole));
-      }
+      const { error: signInError } = await getSupabase().auth.signInWithPassword({ email: email.trim(), password });
+      // One answer for a wrong address and a wrong password: which of the
+      // two it was is not something to tell a stranger.
+      if (signInError) return setError('That email and password don’t match.');
+      await refreshProfile();
+      router.push(target());
+    } catch (error) {
+      setError(message(error, 'We couldn’t connect. Please check your connection and try again.'));
     } finally {
       setSubmitting(false);
     }
   }
 
+  // Under 18: nothing was sent and nothing was kept (lib/signupRules.js).
+  if (underage) return <div className={styles.confirmation} data-testid="under-age"><h3>You need to be {MIN_AGE} to use Loudentify.</h3><p role="status">Thanks for your interest. Shows here are live and unedited, and fans can send money to artists, so we keep it to adults. We have not kept the date you entered. Come back when you turn {MIN_AGE} and the music will still be here.</p><button type="button" className={styles.submit} onClick={() => { setUnderage(false); setDateOfBirth(''); }}>I entered the wrong date →</button></div>;
+
   return (
-    <div style={{ minHeight: '100vh', width: '100%', background: PORCELAIN, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 24, boxSizing: 'border-box' }}>
-      <div style={{ width: '100%', maxWidth: 380 }}>
-
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ display: 'flex', justifyContent: 'center' }}><Logo surface="light" height={36} /></div>
-          <span style={{ fontSize: 10, letterSpacing: '0.14em', color: 'rgba(1,22,39,0.4)' }}>LIVE MUSIC PLATFORM</span>
-        </div>
-
-        {SELF_SIGNUP_ENABLED ? (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => setMode('login')}
-              style={{ flex: 1, textAlign: 'center', padding: '12px 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', background: mode === 'login' ? 'rgba(46,196,182,0.12)' : 'transparent', color: mode === 'login' ? TEAL : 'rgba(1,22,39,0.5)' }}
-            >
-              LOG IN
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('signup')}
-              style={{ flex: 1, textAlign: 'center', padding: '12px 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', background: mode === 'signup' ? 'rgba(46,196,182,0.12)' : 'transparent', color: mode === 'signup' ? TEAL : 'rgba(1,22,39,0.5)' }}
-            >
-              SIGN UP
-            </button>
+    <form className={styles.auth} onSubmit={submit}>
+      <fieldset disabled={submitting || checking} className={styles.fieldset}>
+        {signup ? <>
+          <div className={styles.roles} aria-label="Choose account type">
+            <button type="button" onClick={() => setRole('fan')} aria-pressed={role === 'fan'} className={`${styles.roleButton} ${role === 'fan' ? styles.roleActive : ''}`}><span aria-hidden="true">♡</span><strong>I’m a fan</strong><small>Find your front row</small></button>
+            <button type="button" onClick={() => setRole('artist')} aria-pressed={role === 'artist'} className={`${styles.roleButton} ${role === 'artist' ? styles.roleActive : ''}`}><span aria-hidden="true">♫</span><strong>I’m an artist</strong><small>Make the stage yours</small></button>
           </div>
-        ) : (
-          <div style={{ textAlign: 'center', padding: '12px 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: TEAL, background: 'rgba(46,196,182,0.12)' }}>
-            ARTIST LOG IN
+          <div className={styles.signupFields}>
+            <div className={styles.field}><label className={styles.label} htmlFor="auth-full-name">FULL NAME</label><input id="auth-full-name" className={styles.input} value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name" autoComplete="name" maxLength={120} required /></div>
+            {role === 'artist' && <div className={styles.field}><label className={styles.label} htmlFor="auth-stage-name">STAGE NAME</label><input id="auth-stage-name" className={styles.input} value={stageName} onChange={e => setStageName(e.target.value)} placeholder="e.g. DJ Nova" autoComplete="nickname" maxLength={80} aria-describedby="stage-name-help" required /><p id="stage-name-help" className={styles.helper}>Your public name. Spaces and capitals are welcome.</p></div>}
+            <div className={styles.field}><label className={styles.label} htmlFor="auth-username">{role === 'artist' ? 'UNIQUE HANDLE' : 'USERNAME'}</label><input id="auth-username" className={styles.input} value={username} onChange={e => { e.target.setCustomValidity(''); setUsername(normaliseUsername(e.target.value.replace(/^@/, ''))); }} onInvalid={e => e.target.setCustomValidity(validateUsername(e.target.value) || '')} placeholder={role === 'artist' ? 'e.g. dj_nova' : 'your_name'} autoComplete="username" autoCapitalize="none" autoCorrect="off" minLength={3} maxLength={20} pattern="[a-z0-9_]{3,20}" aria-describedby="username-help" required /><p id="username-help" className={styles.helper}>3–20 letters, numbers or underscores. No spaces. Capitals become lowercase.</p></div>
+            <div className={styles.field}><label className={styles.label} htmlFor="auth-dob">DATE OF BIRTH</label><input id="auth-dob" className={styles.input} type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} autoComplete="bday" aria-describedby="age-help" required /><p id="age-help" className={styles.helper}>You must be 18 or over.</p></div>
+            <div className={styles.field}><label className={styles.label} htmlFor="auth-country">COUNTRY</label><select id="auth-country" className={styles.select} value={country} onChange={e => setCountry(e.target.value)} autoComplete="country" required><option value="">Select country</option>{countries.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</select></div>
           </div>
-        )}
-
-        {isSignup && (
-          <>
-            <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-              <div
-                onClick={() => setRole('fan')}
-                style={{ flex: 1, textAlign: 'center', padding: '14px 0', cursor: 'pointer', border: role === 'fan' ? '1px solid rgba(46,196,182,0.6)' : 'none', borderRadius: 999 }}
-              >
-                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', color: role === 'fan' ? TEAL : 'rgba(1,22,39,0.6)' }}>I&apos;M A FAN</span>
-              </div>
-              <div
-                onClick={() => setRole('artist')}
-                style={{ flex: 1, textAlign: 'center', padding: '14px 0', cursor: 'pointer', border: role === 'artist' ? '1px solid rgba(46,196,182,0.6)' : 'none', borderRadius: 999 }}
-              >
-                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', color: role === 'artist' ? TEAL : 'rgba(1,22,39,0.6)' }}>I&apos;M AN ARTIST</span>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>
-              <div>
-                <div style={labelStyle}>FULL NAME</div>
-                <input
-                  placeholder="Your full name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              <div>
-                {/* One column, two labels. Artists think in stage names,
-                    fans think in usernames -- but a single namespace is
-                    what stops the two colliding once handles are public. */}
-                <div style={labelStyle}>{role === 'artist' ? 'STAGE NAME' : 'USERNAME'}</div>
-                <input
-                  placeholder={role === 'artist' ? 'How you appear on stage' : 'Pick a handle'}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
-                />
-                <div style={{ fontSize: 10, color: 'rgba(1,22,39,0.4)', marginTop: 4 }}>
-                  {username ? `loudentify.com/@${normaliseUsername(username)}` : 'Lowercase letters, numbers and underscores.'}
-                </div>
-              </div>
-
-              <div>
-                <div style={labelStyle}>DATE OF BIRTH</div>
-                <input
-                  type="date"
-                  value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
-                />
-                <div style={{ fontSize: 10, color: 'rgba(1,22,39,0.4)', marginTop: 4 }}>
-                  Loudentify is {MIN_AGE}+.
-                </div>
-              </div>
-
-              <div>
-                <div style={labelStyle}>COUNTRY</div>
-                <select
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
-                >
-                  <option value="">Select a country</option>
-                  {countryOptions().map((c) => (
-                    <option key={c.code} value={c.code}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <div style={labelStyle}>GENRES <span style={{ fontWeight: 400, letterSpacing: 0 }}>(optional)</span></div>
-                <GenreSelect value={genres} onChange={setGenres} />
-              </div>
-            </div>
-          </>
-        )}
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}>
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={inputStyle}
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={inputStyle}
-          />
+        </> : <div className={styles.loginContext}><span aria-hidden="true">●</span>{accountRole === 'artist' ? 'ARTIST' : accountRole === 'fan' ? 'FAN' : 'ACCOUNT'} SIGN IN</div>}
+        <div className={styles.credentials}>
+          <div className={styles.field}><label className={styles.label} htmlFor="auth-email">EMAIL ADDRESS</label><input id="auth-email" className={styles.input} type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" maxLength={254} required /></div>
+          <div className={styles.field}><label className={styles.label} htmlFor="auth-password">PASSWORD</label><div className={styles.passwordWrap}><input id="auth-password" className={styles.input} type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder={signup ? 'Create a strong password' : 'Your password'} autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} aria-describedby={signup ? 'password-help' : undefined} required /><button type="button" className={styles.showPassword} onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>{showPassword ? 'HIDE' : 'SHOW'}</button></div>{signup && <p id="password-help" className={styles.helper}>At least 8 characters. Choose a password unique to this account.</p>}</div>
         </div>
-
-        {error && <div style={{ marginTop: 10, fontSize: 12, color: '#e71d36' }}>{error}</div>}
-        {notice && <div style={{ marginTop: 10, fontSize: 12, color: TEAL }}>{notice}</div>}
-
-        <button
-          type="button"
-          onClick={continueAction}
-          disabled={submitting}
-          style={{ marginTop: 18, width: '100%', display: 'block', textAlign: 'center', padding: '14px 0', fontSize: 12, fontWeight: 700, letterSpacing: '0.1em', color: PORCELAIN, background: 'linear-gradient(90deg,#2ec4b6,#ff9f1c)', opacity: submitting ? 0.6 : 1, border: 'none', cursor: submitting ? 'default' : 'pointer' }}
-        >
-          {submitting ? 'PLEASE WAIT...' : isSignup ? 'CREATE ACCOUNT' : 'LOG IN'}
-        </button>
-
-      </div>
-    </div>
+        {!signup && <Link href="/forgot-password" className={styles.forgotLink}>Forgot password?</Link>}
+        {signup && <label className={styles.privacy} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1, flexShrink: 0, accentColor: '#2ec4b6' }} data-testid="accept-terms" />
+          <span>I am {MIN_AGE} or over and agree to the <Link href="/legal/terms">Terms and Conditions</Link> and <Link href="/legal/community-guidelines">Community Guidelines</Link>.</span>
+        </label>}
+        {signup && role === 'artist' && <label className={styles.privacy} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input type="checkbox" checked={trainingOk} onChange={e => setTrainingOk(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1, flexShrink: 0, accentColor: '#2ec4b6' }} data-testid="training-ok" />
+          <span><strong>Help the AI director learn from my shows.</strong> On by default, only your own performance, only inside Loudentify. Switch it off here or any time in Settings.</span>
+        </label>}
+        {signup && <p className={styles.privacy}>Read how we handle your details in our <Link href="/privacy">Privacy Notice</Link>. Creating an account does not subscribe you to the waitlist.</p>}
+        {error && <div className={styles.error} role="alert">{error}</div>}
+        <button type="submit" className={styles.submit} disabled={submitting || checking}>{checking ? 'CHECKING YOUR SESSION…' : submitting ? signup ? 'CREATING YOUR ACCOUNT…' : 'SIGNING YOU IN…' : signup ? 'Create your account →' : 'Step inside →'}</button>
+      </fieldset>
+      <p className={styles.switchMode}>{signup ? 'Already part of the show?' : 'New to Loudentify?'} <Link href={signup ? withNext(accountRole ? `/auth/${accountRole}` : '/auth') : withNext(accountRole ? `/signup/${accountRole}` : '/signup')}>{signup ? 'Sign in' : 'Create an account'} ↗</Link></p>
+    </form>
   );
 }
