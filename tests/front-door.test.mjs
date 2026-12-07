@@ -76,12 +76,18 @@ test('the navigation and the footer lead where the live site\'s do', () => {
   for (const href of ['"/#discover"', '"/#experience"', '"/#artists"', '"/early-access"']) assert.ok(nav.includes(`href=${href}`), `nav ${href}`);
   assert.match(nav, /href=\{signedIn \? "\/dashboard" : "\/auth"\}/, 'Sign In, or Open Studio for someone signed in');
   const footer = read('components/Footer.jsx');
-  for (const href of ['/#discover', '/#experience', '/#artists', '/early-access', '/auth/artist', '/auth/fan', '/privacy']) assert.ok(footer.includes(`href="${href}"`), `footer ${href}`);
+  for (const href of ['/#discover', '/#experience', '/early-access', '/auth/artist', '/auth/fan', '/privacy']) assert.ok(footer.includes(`href="${href}"`), `footer ${href}`);
+  // What staging adds: its own pages. The navigation bar is the live
+  // site's three links, so the footer is where each of these is found.
+  for (const href of ['/whats-on', '/artists', '/fans', '/pricing', '/get-app', '/about', '/help', '/contact', '/legal/artist-agreement']) {
+    assert.ok(footer.includes(`href="${href}"`), `footer ${href}`);
+    assert.ok(existsSync(new URL(`../app${href}/page.js`, import.meta.url)), `${href} exists, so the link is not dead`);
+  }
   // What staging adds: the terms a person agrees to are one click from every page.
   for (const href of ['/legal/terms', '/legal/community-guidelines', '/legal/cookies']) assert.ok(footer.includes(`href="${href}"`), `footer ${href}`);
   for (const page of ['app/legal/terms/page.js', 'app/legal/community-guidelines/page.js', 'app/legal/cookies/page.js', 'app/privacy/page.js', 'app/auth/page.js', 'app/dashboard/page.js', 'app/early-access/page.js']) assert.ok(existsSync(new URL(`../${page}`, import.meta.url)), `${page} exists, so the link is not dead`);
   const home = read('app/page.js');
-  assert.ok(home.indexOf('<CookieBanner />') > home.indexOf('</main>'), 'and the cookie choice is asked on the page everybody lands on, outside the page\'s own styles so its buttons look like buttons');
+  assert.ok(home.indexOf('<CookieBanner edge />') > home.indexOf('</main>'), 'and the cookie choice is asked on the page everybody lands on, outside the page\'s own styles so its buttons look like buttons');
 });
 
 // ── real shows on the homepage ────────────────────────────────

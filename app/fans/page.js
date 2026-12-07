@@ -22,7 +22,7 @@ const FIND = [
 
 export default function ForFans() {
   return (
-    <SiteShell cta={{ href: '/discover', label: 'Start watching' }}>
+    <SiteShell>
       <section className="w-hero" style={{ minHeight: 0 }}>
         <div className="w-hero-text">
           <h1 className="w-h1">Front row, wherever you are</h1>

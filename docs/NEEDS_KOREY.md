@@ -670,7 +670,6 @@ You asked for the look and function of loudentify.app on staging, then everythin
 - [ ] Book a show for half an hour from now, wait for it, and reload the front page. The show should lead the Discover section and open when tapped.
 - [ ] Sign in, then go back to the front page. The navigation should say Open Studio.
 
-Not done yet: About, pricing, what's on and help still have their old header (piece 3).
 
 **Piece 2, first half: signing in and creating an account.**
 
@@ -724,6 +723,22 @@ On the website, not the phone app, most buttons were being drawn as plain words 
 - [ ] On the sign-in page tap the eye in the password box, "Forgot password?", and Privacy and Need help at the foot.
 - [ ] On the waitlist and sign-up forms, tap the tick boxes and tap the words beside them. Both should tick the box.
 - [ ] On a laptop the pages should look exactly as they did. If anything has moved, tell me which page.
+
+**Piece 3, first half: every other public page.**
+
+What's on, For artists, For fans, Pricing, About, Help, Contact, Get the app, the legal pages and a show's share page now look like loudentify.app: the same dark page, the same top bar and footer, the same teal buttons. loudentify.app has none of these pages, so there was nothing to copy page for page. I took its top bar and footer as they are and restyled our pages in its colours, corners and type.
+
+- [ ] On a laptop open the staging front page, scroll to the footer, and open each link under Explore and Loudentify. Every page should feel like the same site as the front page.
+- [ ] The top bar is the same on all of them: Discover, The Experience, For Artists, Sign In, Join Early Access. Those three links go to the front page's sections, as on loudentify.app. The pages themselves are found in the footer. If you want any of them in the top bar, say which; it means changing the bar from loudentify.app's.
+- [ ] Open What's on. Live shows first, then the days. "Remind me" on a show sends you to sign up if you are signed out.
+- [ ] Open a show's share link (book a show, copy its link from the console). Countdown, "Watch free in your browser", "Add to calendar", and the share buttons.
+- [ ] Open Contact and send yourself a message. Open Help and search for "mic".
+- [ ] Open the Terms. The DRAFT notice is at the top in orange.
+- [ ] Do the same on your phone. Nothing should need sideways scrolling.
+
+Differences you may notice, all meant: the text on these pages is a little larger than on the front page (the front page's small print is 9 to 11px, which is the live site's; ours stays readable), the old "Log in" pill and account menu at the top right are replaced by the live site's Sign In and Open Studio, and "For Artists" in the footer opens the full For artists page.
+
+Not done yet: the pages inside the app (Discover, a show, Search, Profile, Wallet, booking, earnings, settings) still have their own look. That is the second half of piece 3.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

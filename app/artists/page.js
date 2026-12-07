@@ -19,7 +19,7 @@ const COSTS = [
 
 export default function ForArtists() {
   return (
-    <SiteShell cta={{ href: '/signup?trigger=perform&next=/artist/onboarding', label: 'Start performing' }}>
+    <SiteShell>
       <section className="w-hero" style={{ minHeight: 0 }}>
         <div className="w-hero-text">
           <h1 className="w-h1">Play to people who chose to be there</h1>
