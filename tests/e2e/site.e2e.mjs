@@ -57,7 +57,10 @@ async function smallTaps(page) {
         // invisible box behind one), a tap meant for this goes to that.
         const t = document.elementFromPoint(cx, cy);
         const thief = t && t.closest('a, button, summary, input, select, textarea, label, [role=button], [role=tab]');
-        if (thief && cx >= 0 && cx <= window.innerWidth && !thief.contains(el)) out.push(`${(el.getAttribute('aria-label') || el.textContent.trim() || el.type || el.tagName).slice(0, 30)} is covered by ${(thief.getAttribute('aria-label') || thief.textContent.trim() || thief.tagName).slice(0, 30)}`);
+        // ... unless that control is in a layer fixed over the page (the open
+        // phone menu): then the page under it is simply not on show.
+        let layer = thief; while (layer && getComputedStyle(layer).position !== 'fixed') layer = layer.parentElement;
+        if (thief && !(layer && !layer.contains(el)) && cx >= 0 && cx <= window.innerWidth && !thief.contains(el)) out.push(`${(el.getAttribute('aria-label') || el.textContent.trim() || el.type || el.tagName).slice(0, 30)} is covered by ${(thief.getAttribute('aria-label') || thief.textContent.trim() || thief.tagName).slice(0, 30)}`);
         continue;
       }
       const reach = (dx, dy) => { let n = 0; while (n < 30 && owns(cx + dx * (n + 1), cy + dy * (n + 1))) n++; return n; };
