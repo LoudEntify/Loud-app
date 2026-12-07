@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { Compass, Broadcast, UserCircle, Bell, Coins, CaretRight, CaretLeft, SquaresFour, CalendarBlank } from '@phosphor-icons/react';
+import { Compass, Broadcast, UserCircle, Bell, Coins, CaretRight, CaretLeft, SquaresFour, CalendarBlank, GearSix } from '@phosphor-icons/react';
 import { getSession, getProfile } from '../lib/supabaseAuth';
 import { fetchUnreadCount, NOTIFICATIONS_CHANGED_EVENT } from '../lib/unreadCount';
 import { SCHEDULE } from '../lib/dashboardLinks';
@@ -17,6 +17,9 @@ const BASE_ITEMS = [
   { key: 'live', label: 'LIVE', href: '/live', Icon: Broadcast },
   { key: 'notifications', label: 'NOTIFICATIONS', href: '/notifications', Icon: Bell },
   { key: 'wallet', label: 'WALLET', href: '/wallet', Icon: Coins },
+  // Not on the live site's sidebar. Korey, 7 Dec 2026: "There should also
+  // be a settings navigation and button just like we have on the app."
+  { key: 'settings', label: 'SETTINGS', href: '/settings', Icon: GearSix },
 ];
 
 const RED_BADGE = '#e71d36';

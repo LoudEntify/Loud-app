@@ -170,6 +170,18 @@ export default function AccountSettings({ youtubeResult = null }) {
     setPhotoUploading(false);
   }
 
+  // Settings links here with a part of the page named (#youtube,
+  // #your-data). Those parts are drawn after the account is read, which
+  // is after the browser has looked for them, so the page goes there
+  // itself once they exist.
+  useEffect(() => {
+    if (loading || !profile) return undefined;
+    const id = window.location.hash.slice(1);
+    if (!id) return undefined;
+    const t = setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 150);
+    return () => clearTimeout(t);
+  }, [loading, profile]);
+
   if (loading) {
     return <div style={{ minHeight: '100vh', width: '100%', boxSizing: 'border-box', background: PORCELAIN, color: INK, padding: '32px 40px' }}>Loading…</div>;
   }
@@ -191,7 +203,8 @@ export default function AccountSettings({ youtubeResult = null }) {
     <div style={{ minHeight: '100vh', width: '100%', boxSizing: 'border-box', background: PORCELAIN, color: INK, padding: '32px 40px 60px' }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
 
-        <div style={{ fontSize: 21, fontWeight: 700, color: INK }}>Settings</div>
+        <a href="/settings" data-testid="account-back" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 13, fontWeight: 700, color: INK }}>← All settings</a>
+        <h1 style={{ fontSize: 21, fontWeight: 700, color: INK, margin: 0 }}>Account</h1>
 
         <div style={{ marginTop: 24 }}>
           <span style={{ fontSize: 10.5, letterSpacing: '0.12em', color: 'rgba(1,22,39,0.55)' }}>PROFILE INFO</span>
@@ -366,13 +379,13 @@ export default function AccountSettings({ youtubeResult = null }) {
 
         {/* The YouTube connection (artist accounts): its own component,
             the privacy policy's "disconnect in Settings at any time". */}
-        {isArtist && <YouTubeSettings session={session} result={youtubeResult} />}
+        {isArtist && <div id="youtube"><YouTubeSettings session={session} result={youtubeResult} /></div>}
 
         {/* Data export, session revocation and account closure. Their own
             component because they are the highest-consequence controls in
             the product and should be read together in one file rather
             than found three screens apart in this form. */}
-        <AccountDataControls session={session} profile={profile} />
+        <div id="your-data"><AccountDataControls session={session} profile={profile} /></div>
 
       </div>
     </div>

@@ -15,7 +15,7 @@
 // phone without the app opens it in its browser, and the app's own
 // scanner reads the code out of it. Which job the camera gets is not
 // asked: lib/cameraLink.js gives Close, then Side.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api } from '../../lib/viewerApi';
 import { nextCameraRole, cameraTitle, spacedCode, CAMERAS_FULL_LINE } from '../../lib/cameraLink.js';
@@ -53,7 +53,11 @@ export default function AddCamera({ accessToken, sendingRoles = [], context = 'r
   // A code is made as the panel opens, as on the phone: the artist came
   // here to add a camera, and a second press to ask for a code is one
   // press too many.
-  useEffect(() => { mint(); /* once per opening */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Once, even where React runs an opening effect twice (it does in
+  // development): two requests at the same moment made two codes, and
+  // the one not on screen was left in the list as "waiting".
+  const opened = useRef(false);
+  useEffect(() => { if (opened.current) return; opened.current = true; mint(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -77,7 +81,7 @@ export default function AddCamera({ accessToken, sendingRoles = [], context = 'r
             <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: 3, fontVariantNumeric: 'tabular-nums' }} data-testid={`${testid}-code`} aria-label={`Code ${state.code.split('').join(' ')}`}>{spacedCode(state.code)}</span>
             <span className="v-muted" style={{ fontSize: 14 }}>The code works once and lasts ten minutes. The camera appears here when it connects.</span>
             <div className="v-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <a className="v-btn v-btn-ghost-dark" href={pairLink(state.code)} target="_blank" rel="noreferrer" data-testid={`${testid}-this-computer`}>Use another camera on this computer</a>
+              <a className="v-btn v-btn-ghost-dark" href={pairLink(state.code)} target="_blank" rel="noreferrer" data-testid={`${testid}-this-computer`} style={{ height: 'auto', minHeight: 44, padding: '8px 16px', whiteSpace: 'normal', textAlign: 'center' }}>Use another camera on this computer</a>
               <button type="button" className="v-btn v-btn-ghost-dark" onClick={mint} data-testid={`${testid}-new-code`}>New code</button>
             </div>
           </div>

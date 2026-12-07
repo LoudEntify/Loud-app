@@ -501,7 +501,7 @@ export default function KitCheckScreen({ showId = null }) {
             </div>
             {adding ? <AddCamera accessToken={accessToken} sendingRoles={sendingRoles} onClose={() => setAdding(false)} testid="kit-add-panel" /> : null}
             <MarkLine mark={states.cameras.mark} line={states.cameras.line} testid="kit-cameras-state" />
-            <span className="v-muted" style={{ fontSize: 14 }}>A phone added here becomes a camera only. Everything else stays on this computer.</span>
+            <span className="v-muted" style={{ fontSize: 14 }}>A phone added here becomes a camera only. Everything else stays on this computer. Every paired device, connected or not, is listed in <a href="/settings/devices" className="v-kit-link" data-testid="kit-to-devices">Settings, Devices</a>.</span>
           </div>
         )}
 

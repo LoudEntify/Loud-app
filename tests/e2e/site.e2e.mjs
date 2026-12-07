@@ -582,7 +582,7 @@ async function a11y(page, label) {
 
   await step('Inside the app: every screen sits under the live site\'s bar with its sidebar, on its dark ground; text can be read; nothing scrolls sideways; a finger can hit every control', async () => {
     // lit: which sidebar item is lit on each screen (lib/appFrame.js)
-    const FRAMED = [['/discover', 'DISCOVER'], ['/live', 'LIVE'], ['/search', 'DISCOVER'], ['/profile', 'PROFILE'], ['/wallet', 'WALLET'], ['/artist/create', 'SCHEDULE'], ['/artist/schedule', 'SCHEDULE'], ['/artist/earnings', 'WALLET'], ['/artist/insights', 'PROFILE'], ['/settings/direction', 'PROFILE'], ['/artist/clips/new', 'SCHEDULE'], ['/u/synth_ama', 'DISCOVER']];
+    const FRAMED = [['/discover', 'DISCOVER'], ['/live', 'LIVE'], ['/search', 'DISCOVER'], ['/profile', 'PROFILE'], ['/wallet', 'WALLET'], ['/artist/create', 'SCHEDULE'], ['/artist/schedule', 'SCHEDULE'], ['/artist/earnings', 'WALLET'], ['/artist/insights', 'PROFILE'], ['/settings', 'SETTINGS'], ['/settings/devices', 'SETTINGS'], ['/settings/direction', 'SETTINGS'], ['/artist/clips/new', 'SCHEDULE'], ['/u/synth_ama', 'DISCOVER']];
     const submit = 'form button[type="submit"]';
     const signInAs = async (ctxN, email) => {
       const p = await ctxN.newPage();
@@ -630,7 +630,7 @@ async function a11y(page, label) {
     await phone.close();
     const fanPhone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const fp = await signInAs(fanPhone, 'synth-fan@synthetic.loudentify.invalid');
-    for (const p of ['/profile', '/wallet', '/live']) {
+    for (const p of ['/profile', '/wallet', '/live', '/settings']) {
       await fp.goto(`${BASE}${p}`);
       await fp.waitForSelector('.v-root.v-live[data-frame="framed"]');
       await fp.waitForLoadState('networkidle');
