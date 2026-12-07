@@ -247,6 +247,53 @@ await step('Versus: Perform while the other is on stage asks; Hand over the stag
   await B.ctx.close(); await K.ctx.close();
 });
 
+await step('Settings: the hub with the phone\'s three groups, Devices (this computer\'s camera and sound card, paired devices, Add camera), and the account page', async () => {
+  // Korey, 7 Dec: "There should also be a settings navigation and button
+  // just like we have on the app, only that the web apps should be more
+  // robust and be able to manage connected device as well."
+  await A.page.goto(`${BASE}/settings`);
+  await A.page.waitForSelector('[data-testid="settings-hub"]', { timeout: 20000 });
+  for (const s of ['stage', 'account', 'help']) await A.page.waitForSelector(`[data-testid="settings-section-${s}"]`);
+  assert.deepEqual(await A.page.locator('[data-testid="settings-section-stage"] [data-testid^="settings-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('href'))), ['/settings/devices', '/settings/direction', '/artist/kit-check', '/settings/account#youtube']);
+  await A.page.waitForSelector('[data-testid="settings-value-direction"]');
+  assert.match(await A.page.locator('[data-testid="settings-value-direction"]').innerText(), /^(Auto|Manual cuts only)$/);
+  assert.equal((await A.page.locator('.sidebar-item.active').allTextContents()).join(',').trim(), 'SETTINGS', 'Settings is in the navigation and lit');
+
+  // Devices: nothing is on until Test is pressed; then the picture, the level, and names in the lists.
+  await A.page.click('[data-testid="settings-row-devices"]');
+  await A.page.waitForSelector('[data-testid="settings-devices"]', { timeout: 20000 });
+  assert.equal(await A.page.locator('[data-testid="devices-preview"]').evaluate((v) => !!v.srcObject), false, 'the camera is not turned on by opening the page');
+  await A.page.click('[data-testid="devices-test"]');
+  await A.page.waitForFunction(() => { const v = document.querySelector('[data-testid="devices-preview"]'); return v && v.srcObject && v.videoWidth > 0; }, null, { timeout: 15000 });
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="devices-mic"]')?.options.length >= 1 && document.querySelector('[data-testid="devices-camera"]')?.options.length >= 1);
+  await A.page.waitForFunction(() => Number(document.querySelector('[data-testid="devices-meter"]')?.getAttribute('aria-valuenow')) > 0, null, { timeout: 15000 });
+  // choosing a microphone is kept on this browser, where Kit Check and the show read it
+  const micIds = await A.page.locator('[data-testid="devices-mic"] option').evaluateAll((os) => os.map((o) => o.value));
+  const pick = micIds[micIds.length - 1];
+  await A.page.selectOption('[data-testid="devices-mic"]', pick);
+  assert.equal(await A.page.evaluate(() => JSON.parse(localStorage.getItem('loud.deviceChoice.v1') || '{}').micId), pick);
+  await A.page.click('[data-testid="devices-test"]');
+  await A.page.waitForFunction(() => !document.querySelector('[data-testid="devices-preview"]').srcObject);
+
+  // Paired devices. This server has no camera service, so the list says it
+  // could not be read; with one it is the list or "No devices are paired".
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="devices-list"], [data-testid="devices-empty"], [data-testid="devices-degraded"]') || /could not read your paired devices/i.test(document.querySelector('[data-testid="devices-paired"]')?.textContent || ''), null, { timeout: 15000 });
+  if (await A.page.locator('[data-testid="devices-add"]').count()) {
+    await A.page.click('[data-testid="devices-add"]');
+    await A.page.waitForFunction(() => document.querySelector('[data-testid="devices-add-panel-code"]') || document.querySelector('[data-testid="devices-add-panel-error"]'));
+    await A.page.click('[data-testid="devices-add-panel-done"]');
+  }
+  assert.match(new URL(A.page.url()).pathname, /^\/settings\/devices$/);
+
+  // Kit Check points here, and the account form has moved one level down.
+  await A.page.goto(`${BASE}/settings/account`);
+  await A.page.waitForSelector('[data-testid="account-back"]', { timeout: 20000 });
+  await A.page.waitForSelector('[data-testid="youtube-settings"]');
+  // where YouTube sends an artist back to after connecting a channel
+  await A.page.goto(`${BASE}/settings?youtube=connected`);
+  await A.page.waitForURL(/\/settings\/account\?youtube=connected$/);
+});
+
 await step('Earnings and insights screens load for the artist', async () => {
   await A.page.goto(`${BASE}/artist/earnings`);
   await A.page.waitForSelector('[data-testid="earnings"] >> text=72.5%', { timeout: 20000 });

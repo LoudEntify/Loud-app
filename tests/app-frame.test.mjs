@@ -28,7 +28,7 @@ test('three frames, decided by what the screen passes', () => {
 
 // every page that uses the shell, and the frame it must get
 const EXPECTED = {
-  framed: ['app/discover/page.js', 'app/live/page.js', 'app/search/page.js', 'app/profile/page.js', 'app/wallet/page.js', 'app/u/[username]/page.js', 'app/artist/create/page.js', 'app/artist/schedule/page.js', 'app/artist/earnings/page.js', 'app/artist/insights/page.js', 'app/artist/clips/new/page.js', 'app/artist/post-show/[id]/page.js', 'app/settings/direction/page.js'],
+  framed: ['app/discover/page.js', 'app/live/page.js', 'app/search/page.js', 'app/settings/page.js', 'app/settings/devices/page.js', 'app/profile/page.js', 'app/wallet/page.js', 'app/u/[username]/page.js', 'app/artist/create/page.js', 'app/artist/schedule/page.js', 'app/artist/earnings/page.js', 'app/artist/insights/page.js', 'app/artist/clips/new/page.js', 'app/artist/post-show/[id]/page.js', 'app/settings/direction/page.js'],
   bare: ['app/onboarding/page.js', 'app/artist/onboarding/page.js', 'app/artist/invite/[token]/page.js'],
   immersive: ['app/show/[id]/page.js', 'app/artist/console/[id]/page.js', 'app/artist/control/[id]/page.js', 'app/artist/kit-check/page.js', 'app/spike/controller/page.js'],
 };
@@ -55,12 +55,12 @@ test('every page that uses the shell gets the frame it is meant to', () => {
   }
 });
 
-test('the sidebar item lit for a path is one the live sidebar has', () => {
+test('the sidebar item lit for a path is one the sidebar has', () => {
   const sidebar = read('components/Sidebar.jsx');
-  const cases = { '/discover': 'discover', '/search': 'discover', '/search?q=jazz': 'discover', '/u/ama': 'discover', '/live': 'live', '/artist/create': 'schedule', '/artist/schedule': 'schedule', '/artist/post-show/abc': 'schedule', '/artist/clips/new': 'schedule', '/artist/earnings': 'wallet', '/wallet': 'wallet', '/profile': 'profile', '/settings/direction': 'profile', '/artist/insights': 'profile', '/notifications': 'notifications', '/dashboard/artist': 'dashboard' };
+  const cases = { '/discover': 'discover', '/search': 'discover', '/search?q=jazz': 'discover', '/u/ama': 'discover', '/live': 'live', '/artist/create': 'schedule', '/artist/schedule': 'schedule', '/artist/post-show/abc': 'schedule', '/artist/clips/new': 'schedule', '/artist/earnings': 'wallet', '/wallet': 'wallet', '/profile': 'profile', '/settings': 'settings', '/settings/direction': 'settings', '/settings/devices': 'settings', '/artist/insights': 'profile', '/notifications': 'notifications', '/dashboard/artist': 'dashboard' };
   for (const [path, key] of Object.entries(cases)) {
     assert.equal(sidebarKeyFor(path), key, path);
-    assert.ok(sidebar.includes(`key: '${key}'`), `the live sidebar has no "${key}" item`);
+    assert.ok(sidebar.includes(`key: '${key}'`), `the sidebar has no "${key}" item`);
   }
   assert.equal(sidebarKeyFor('/liveness'), '', 'a prefix is a whole path segment');
   assert.equal(sidebarKeyFor('/somewhere-else'), '');

@@ -39,6 +39,7 @@ A safety guard fails the build on purpose if any Preview build, or any `staging`
 - **20261023120000_direction_settings_show_look.sql** (PR: Direction settings). New table `direction_settings` with row-level security (an artist reads only their own row; writes go through the audited route) and a new `shows.look` column. Risk, in plain English: low. The policy is a single owner check; a mistake would show an artist their own settings only or nothing. Verification queries are in the migration file; run them on staging after the pipeline applies it and paste the results on the PR before promoting.
 Protected-path changes under `docs/CLAUDE.md` §2 (money, identity, permissions/RLS, the audit log) that `.github/workflows/promote.yml` refuses to promote to production until each is ticked here, with Ugo or Korey's name next to it.
 
+- [ ] `components/AccountSettings.jsx`, `app/settings/account/page.js` (PR #115, Settings on the website, 7 Dec). The account page, which holds data export, sign out everywhere and close my account, moved from `/settings` to `/settings/account`. None of those controls or their routes changed. The file gained two named parts (`#youtube`, `#your-data`), a jump to them once the page has loaded, and a link back to Settings. Risk, in plain English: very low; the thing to check is that the three controls still work at the new address. Reviewer: _____
 - [ ] `20261130120000_storage_buckets.sql` (PR: audio, 30 Nov). Creates the `recordings` bucket (private) and the `avatars` bucket (public) where they are missing. On production both already exist, so it changes nothing there. Risk, in plain English: low, with one thing to look at by hand. This file never makes `recordings` public, but it cannot see how that bucket was set in the production dashboard. Before promoting, open Supabase, Production, Storage, `recordings`, and confirm it does not say Public. If it does, the migration prints a warning in the promote log and every recording and unreleased track is readable by link until it is switched to private. Reviewer: _____
 - [ ] Organisation/role model, and the genesis migration that captures `shows`/`show_slots`/`participants` creation and RLS as versioned SQL for the first time — risk if wrong: a permission bug here is the classic breach between two users' data, and `participants` holds raw email PII. Reviewer: _____
 - [ ] The append-only, hash-chained audit log — risk if wrong: the one system meant to prove nothing was tampered with becomes the thing that's wrong. Reviewer: _____
@@ -754,7 +755,7 @@ Discover, Live, Search, Profile, Wallet, Schedule a show, Earnings, Insights, Ne
 
 Four things are not in the new look yet, and I know it:
 
-1. **Notifications and Settings** are still the older light pages, as they are on loudentify.app. A fan's Profile page was a white panel too; it is redrawn in the dark look now (sign in as a fan, open Profile: your name, the artists you follow and their shows, and a three-dot menu with Wallet, Notifications, Settings, Help and Log out).
+1. **Notifications and Account (under Settings)** are still the older light pages, as they are on loudentify.app. A fan's Profile page was a white panel too; it is redrawn in the dark look now (sign in as a fan, open Profile: your name, the artists you follow and their shows, and a three-dot menu with Wallet, Notifications, Settings, Help and Log out).
 2. **The show screen, the artist's console and the controller** keep their own look. They are rebuilt for the browser in pieces 5 and 6 and change then. Kit Check is done (below).
 3. **Competitions, Shows and the other older pages** from the pilot are light, as they are on loudentify.app.
 4. **"Create"** was a tab. An artist now reaches booking from Schedule in the sidebar and from the dashboard.
@@ -773,7 +774,22 @@ Add camera no longer opens a page that does not exist. Kit Check on the website 
 - [ ] Press Open the console and go live. What you hear in the show should be the level and delay you set in Kit Check. This is the one part I could not run here (it needs the real camera service), so tell me if the sound drops or doubles when the show starts.
 - [ ] Do the walk once on your phone's browser. Everything is in one column and nothing needs sideways scrolling.
 
-Known limits: choosing the speakers works in Chrome and Edge. In Safari and Firefox the sound follows the computer's own output and the screen says so. The Settings button at the top of Kit Check opens the older Settings page until the new Settings is in (next piece).
+Known limits: choosing the speakers works in Chrome and Edge. In Safari and Firefox the sound follows the computer's own output and the screen says so.
+
+**Piece 4, second part: Settings on the website (your message of 7 Dec, 19:28).**
+
+Settings is now in the sidebar on every signed-in page, and it opens a page like the phone's Settings: Your stage, Account money and safety, Help and legal. Devices is new and is where you manage this computer and every paired phone. The phone app is not changed and needs no new install.
+
+- [ ] Sign in as an artist on a laptop. Settings is the last item in the sidebar. Open it. Devices shows how many are connected and Direction shows Auto or Manual cuts only.
+- [ ] Open Devices. Nothing is on yet. Press Test camera and microphone: you see yourself and the bar moves when you speak. Pick another camera or microphone from the lists and the test follows it. Press Play a test sound. Press Stop the test and the camera light goes off.
+- [ ] Still on Devices, press Add camera and pair your phone with the code. Within a few seconds it is listed as Close camera, Connected. Close the app on the phone: after two minutes the row turns orange and says when it was last seen.
+- [ ] Press Remove on a row. It asks first. Yes, remove takes it away; Keep leaves it.
+- [ ] Open Kit Check from Settings. The camera and microphone you chose in Devices are the ones selected there.
+- [ ] Open Account from Settings. It is the page that used to be Settings: name, photo, account type, YouTube, your data. "All settings" at the top goes back.
+- [ ] Sign in as a fan and open Settings. There is no Your stage group.
+- [ ] Open Settings on your phone's browser. One column, nothing sideways.
+
+Not in this piece: the vocal settings (the seven knobs under Audio on the phone) are not on the website's Settings yet, and a level you save on the phone is not yet read by the website. That is the next piece. The Account page is still the older light page.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
