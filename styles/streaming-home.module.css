@@ -1,0 +1,52 @@
+.page { --bg: #080d13; --text: #fdfffc; --muted: #9eafbd; --teal: #2ec4b6; background: var(--bg); color: var(--text); min-height: 100vh; font-family: Arial, Helvetica, sans-serif; overflow: clip; }
+.page * { box-sizing: border-box; }
+.page a { text-decoration: none; color: inherit; }
+.page a, .page button { -webkit-tap-highlight-color: transparent; }
+.page a:focus-visible, .page button:focus-visible { outline: 2px solid #7ee4d4; outline-offset: 5px; }
+.page section[id], .discover { scroll-margin-top: 90px; }
+.manifesto { padding: 30px 6%; display: flex; justify-content: space-between; align-items: center; gap: 20px; border-block: 1px solid #ffffff13; color: #adc1c9; font-size: 9px; letter-spacing: .16em; }
+.manifesto i { color: #7ee4d4; font-style: normal; font-size: 15px; }
+.discover { padding: 95px 0 30px; background: radial-gradient(ellipse at 90% 30%, #123b3720, transparent 60%); }
+.overline { color: #7ee4d4; font-size: 9px; letter-spacing: .17em; font-weight: 700; }
+.experience { display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 8%; padding: 110px 6%; border-top: 1px solid #ffffff0d; background: radial-gradient(ellipse at 15% 50%, #183d3b30, transparent 60%), #0b121a; }
+.experienceVisual { border: 1px solid #ffffff20; border-radius: 10px; padding: 13px; background: #0a121a; box-shadow: 0 40px 80px #0005; transform: rotate(-2deg); }
+.playerTop { display: flex; justify-content: space-between; gap: 15px; font-size: 8px; color: #b8cbd2; letter-spacing: .09em; padding: 8px 5px 17px; }
+.playerTop > span:first-child { display: flex; align-items: center; gap: 8px; }
+.pulse { width: 5px; height: 5px; border-radius: 50%; background: #7ee4d4; display: inline-block; }
+.playerStage { height: 350px; position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: linear-gradient(0deg, #040e16cf, #040e1630), url('https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=1000&q=85') center / cover; }
+.playerGlow { position: absolute; inset: 0; background: linear-gradient(115deg, #133e3820, transparent); }
+.playerCenter { position: absolute; bottom: 24px; left: 25px; }
+.playerCenter > span { font-size: 7px; letter-spacing: .17em; color: #c5e9df; }
+.playerCenter h3 { font-size: clamp(28px, 3vw, 42px); line-height: 1.05; letter-spacing: -.05em; margin: 13px 0 0; }
+.playerCameras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 9px; }
+.playerCameras div { padding: 22px 9px 10px; border: 1px solid #ffffff20; border-radius: 4px; color: #b3c3cc; font-size: 8px; background: linear-gradient(0deg, #040e16dd, #040e1660), url('https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=250&q=70') center / cover; }
+.playerCameras div:nth-child(2) { background-position: 70% 30%; background-size: 160%; }
+.playerCameras div:nth-child(3) { background-position: 20% 60%; }
+.playerCameras div span { display: block; font-size: 6px; margin-top: 4px; color: #d9e5e5; }
+.playerCameras .selectedCamera { border-color: #7ee4d4; color: #7ee4d4; }
+.experienceText h2, .artistBanner h2, .bottomCTA h2 { font-size: clamp(44px, 5.3vw, 80px); letter-spacing: -.065em; line-height: .99; margin: 25px 0; }
+.experienceText h2 span, .artistBanner h2 span, .bottomCTA h2 span { color: #9ce9d9; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; }
+.experienceText > p, .artistContent > p { font-size: 14px; color: #a5b9c6; line-height: 1.8; max-width: 430px; }
+.experienceFeatures { margin: 30px 0; }
+.experienceFeatures div { border-top: 1px solid #ffffff15; padding: 18px 0; }
+.experienceFeatures strong { display: block; font-size: 9px; font-weight: 500; color: #8ce1ce; letter-spacing: .12em; margin-bottom: 9px; }
+.experienceFeatures span { color: #a5b9c6; font-size: 12px; line-height: 1.7; }
+.textLink { font-size: 11px; color: #7ee4d4 !important; display: inline-flex; gap: 25px; }
+.artistBanner { position: relative; isolation: isolate; min-height: 650px; padding: 100px 6%; overflow: hidden; background: #09151d; display: grid; grid-template-columns: 1fr 1fr; gap: 8%; align-items: center; }
+.artistBanner::before { content: ''; position: absolute; z-index: -2; inset: 0; background: url('https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1800&q=85') center / cover; opacity: .3; }
+.artistBannerGlow { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #07111bf2, #07111ba0 50%, #07111b30), linear-gradient(0deg, #080d13, transparent 50%); }
+.artistContent { position: relative; }
+.artistDecor { padding: 30px; }
+.artistRecord { border-top: 1px solid #ffffff40; border-bottom: 1px solid #ffffff40; padding: 30px 0; }
+.artistRecord > span { color: #b1c9cf; letter-spacing: .15em; font-size: 8px; display: block; }
+.artistRecord strong { display: block; font-size: clamp(28px, 3vw, 46px); line-height: 1.15; letter-spacing: -.04em; margin: 55px 0; font-weight: 400; }
+.artistRecord em { color: #9ce9d9; font-family: Georgia, 'Times New Roman', serif; }
+.primaryButton { display: inline-flex; align-items: center; justify-content: center; gap: 22px; background: #2ec4b6; color: #05171b !important; padding: 16px 23px; border-radius: 5px; font-size: 12px; font-weight: 700; margin-top: 20px; transition: background .2s, transform .2s; }
+.primaryButton:hover { background: #7ee4d4; transform: translateY(-2px); }
+.bottomCTA { position: relative; padding: 110px 24px 120px; text-align: center; background: radial-gradient(ellipse at 50% 100%, #164f4430, transparent 65%); border-top: 1px solid #ffffff0f; }
+.bottomCTA h2 { font-size: clamp(40px, 6.5vw, 96px); }
+.bottomCTA p { color: #a5b9c6; line-height: 1.8; font-size: 13px; max-width: 400px; margin: 25px auto 0; }
+.bottomCTA small { display: block; color: #8ca3b0; font-size: 8px; letter-spacing: .12em; margin-top: 22px; }
+@media (max-width: 1000px) { .manifesto { font-size: 7px; letter-spacing: .1em; gap: 14px; } .experience { gap: 5%; padding-block: 80px; } .playerStage { height: 290px; } .artistBanner { padding-block: 80px; } .artistDecor { padding: 0; } }
+@media (max-width: 760px) { .manifesto { flex-wrap: wrap; justify-content: center; padding: 25px; gap: 14px; font-size: 7px; } .manifesto i:last-of-type { display: none; } .manifesto > span:last-child { display: none; } .discover { padding-top: 65px; }     .overline { font-size: 8px; }    .experience { grid-template-columns: 1fr; gap: 50px; padding: 65px 24px; } .experienceVisual { max-width: 540px; transform: none; } .experienceText h2 { font-size: 54px; } .artistBanner { grid-template-columns: 1fr; padding: 75px 24px; min-height: 650px; gap: 50px; } .artistDecor { display: none; } .artistBanner h2 { font-size: 64px; } .bottomCTA { padding-block: 80px; } }
+@media (prefers-reduced-motion: reduce) { .page *, .page *::before, .page *::after { animation: none !important; transition: none !important; } }
