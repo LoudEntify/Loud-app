@@ -49,8 +49,28 @@ export default function Footer() {
                 The Experience
               </Link>
 
-              <Link href="/#artists">
+              {/* The live site's footer stops here. Staging has pages the
+                  live site does not, and its navigation bar is the live
+                  site's (three links), so the footer is where every one
+                  of them is found. */}
+              <Link href="/whats-on">
+                Live and Upcoming
+              </Link>
+
+              <Link href="/artists">
                 For Artists
+              </Link>
+
+              <Link href="/fans">
+                For Fans
+              </Link>
+
+              <Link href="/pricing">
+                Pricing
+              </Link>
+
+              <Link href="/get-app">
+                Get the App
               </Link>
             </div>
 
@@ -69,8 +89,16 @@ export default function Footer() {
 
               <Link href="/auth/fan">Fan Sign In</Link>
 
-              <Link href="/privacy">
-                Privacy
+              <Link href="/about">
+                About
+              </Link>
+
+              <Link href="/help">
+                Help
+              </Link>
+
+              <Link href="/contact">
+                Contact
               </Link>
             </div>
           </div>
@@ -142,9 +170,9 @@ export default function Footer() {
               Cookies
             </Link>
 
-            <a href="mailto:build@loudentify.app">
-              Contact
-            </a>
+            <Link href="/legal/artist-agreement">
+              Artist Agreement
+            </Link>
           </div>
         </div>
       </div>

@@ -16,7 +16,7 @@ const tbs = (n, unit) => (n == null ? `${unit} to be set` : `${n} ${unit}`);
 export default function Pricing() {
   const unset = FREE_TIER.viewerHours == null || PACKS.some((p) => p.priceMinor == null);
   return (
-    <SiteShell cta={{ href: '/signup?trigger=pricing', label: 'Sign up free' }}>
+    <SiteShell>
       <section className="w-section" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
         <h1 className="w-h1" style={{ fontSize: 56 }}>Watching is free. Always.</h1>
         <p className="w-lead" style={{ maxWidth: 760 }}>Fans never pay to watch. Artists start with free hours and buy a pack only when they need more.</p>

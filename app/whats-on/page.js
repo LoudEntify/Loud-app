@@ -18,7 +18,7 @@ export default async function WhatsOn({ searchParams }) {
   for (const s of upcoming) { const k = dayBucket(s.slated_at); if (!days.has(k)) days.set(k, []); days.get(k).push(s); }
   const chips = [['all', 'All shows'], ['solo', 'Solo'], ['versus', 'Versus']];
   return (
-    <SiteShell cta={{ href: '/signup?trigger=whats-on', label: 'Sign up free' }}>
+    <SiteShell>
       <section className="w-section" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h1 className="w-h1" style={{ fontSize: 52 }}>What&rsquo;s on</h1>

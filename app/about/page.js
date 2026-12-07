@@ -13,7 +13,7 @@ const VALUES = [
 
 export default function About() {
   return (
-    <SiteShell cta={null}>
+    <SiteShell>
       <section className="w-section" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
         <h1 className="w-h1" style={{ fontSize: 58, maxWidth: 900 }}>Talent should not depend on who can afford a film crew</h1>
         <p className="w-lead" style={{ maxWidth: 780 }}>Independent artists can play brilliantly and still look like a shaky phone propped against a mug. Loudentify gives them the production, so the performance is what people judge.</p>
@@ -36,7 +36,7 @@ export default function About() {
           {VALUES.map(([h, p, Icon, disc]) => <div key={h} className="w-card" style={{ padding: 24 }}><span className={`w-disc ${disc}`} style={{ width: 48, height: 48 }}><Icon size={22} /></span><h3 className="w-h3">{h}</h3><p style={{ fontSize: 16, lineHeight: 1.45 }}>{p}</p></div>)}
         </div>
       </section>
-      <section className="w-section" style={{ paddingTop: 0 }}><div className="w-banner" style={{ background: 'linear-gradient(135deg, rgba(46,196,182,.32), rgba(255,255,255,.9) 60%)' }}>
+      <section className="w-section" style={{ paddingTop: 0 }}><div className="w-banner w-banner-teal">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><h2 className="w-h2">Want to work with us, or write about us?</h2><p className="w-lead">We answer everything that is not spam.</p></div>
         <a href="/contact" className="w-pill w-pill-lg w-pill-ink">Get in touch</a>
       </div></section>

@@ -32,13 +32,13 @@ export async function generateMetadata({ params }) {
 
 export default async function SharePage({ params }) {
   const { show, more, error } = await publicShow(params.id);
-  if (error) return <SiteShell cta={null}><div className="w-section"><div className="w-error" role="alert" data-testid="share-error"><strong>We could not load this show.</strong><span>Try again in a moment.</span></div></div></SiteShell>;
-  if (!show) return <SiteShell cta={null}><div className="w-section"><div className="w-empty" data-testid="share-missing"><strong style={{ fontSize: 22 }}>We could not find that show.</strong><span>The link may be old, or the artist may have taken it down. <a href="/whats-on" className="w-link">See what&rsquo;s on</a>.</span></div></div></SiteShell>;
+  if (error) return <SiteShell><div className="w-section"><div className="w-error" role="alert" data-testid="share-error"><strong>We could not load this show.</strong><span>Try again in a moment.</span></div></div></SiteShell>;
+  if (!show) return <SiteShell><div className="w-section"><div className="w-empty" data-testid="share-missing"><strong style={{ fontSize: 22 }}>We could not find that show.</strong><span>The link may be old, or the artist may have taken it down. <a href="/whats-on" className="w-link">See what&rsquo;s on</a>.</span></div></div></SiteShell>;
   const who = whoLabel(show); const url = `${base()}/s/${show.id}`;
   const a = show.artist;
   const badge = show.derived_state === 'live' ? ['LIVE', 'w-badge-live'] : show.derived_state === 'ended' ? ['ENDED', 'w-badge-soon'] : show.derived_state === 'cancelled' ? ['CANCELLED', 'w-badge-soon'] : ['STARTS SOON', 'w-badge-live'];
   return (
-    <SiteShell cta={{ href: `/signup?trigger=share&next=/show/${show.id}`, label: 'Sign up free' }}>
+    <SiteShell>
       <div className="w-cols" style={{ paddingTop: 16 }} data-testid="share-page" data-state={show.derived_state}>
         <div className="w-main">
           <div className="w-cover">{show.cover_url ? <CoverMedia url={show.cover_url} /> : null}<span className={`w-badge ${badge[1]}`}>{badge[0]}</span></div>

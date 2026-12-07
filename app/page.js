@@ -275,7 +275,7 @@ export default async function HomePage() {
     </main>
     {/* Outside the page's own element: the live site's stylesheet resets
         every button inside it, and the banner's buttons are not its. */}
-    <CookieBanner />
+    <CookieBanner edge />
     </>
   );
 }

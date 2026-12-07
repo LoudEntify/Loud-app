@@ -10,7 +10,7 @@ const ICONS = { account: [Person, 'w-disc-teal'], show: [Camera, 'w-disc-orange'
 export default function Help() {
   const most = MOST_ASKED.map((s) => ARTICLES.find((a) => a.slug === s)).filter(Boolean);
   return (
-    <SiteShell cta={null}>
+    <SiteShell>
       <section className="w-section" style={{ display: 'flex', flexDirection: 'column', gap: 24, alignItems: 'center', textAlign: 'center' }}>
         <h1 className="w-h1">How can we help?</h1>
         <HelpSearch />

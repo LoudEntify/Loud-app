@@ -5,7 +5,9 @@
 import { useEffect, useState } from 'react';
 import { loadConsent, acceptAll, necessaryOnly, onConsentChange } from '../../lib/consent';
 
-export default function CookieBanner() {
+// `edge`: the page has no tab bar under it (the website's own pages), so
+// the banner sits at the bottom edge and not 88px above it.
+export default function CookieBanner({ edge = false }) {
   const [consent, setConsent] = useState(null);
   useEffect(() => {
     setConsent(loadConsent());
@@ -13,7 +15,7 @@ export default function CookieBanner() {
   }, []);
   if (!consent || consent.decided) return null;
   return (
-    <div className="v-cookie v-root" role="dialog" aria-labelledby="cookie-title" data-testid="cookie-banner">
+    <div className={`v-cookie v-root${edge ? ' v-cookie-edge' : ''}`} role="dialog" aria-labelledby="cookie-title" data-testid="cookie-banner">
       <span id="cookie-title" style={{ fontSize: 19, fontWeight: 700 }}>Cookies, plainly</span>
       <span style={{ fontSize: 15, lineHeight: 1.35, color: 'var(--muted-on-light)' }}>
         Watching uses a YouTube player, which sets YouTube's cookies. We also keep pseudonymous notes on how the app is used, never your name or messages.
