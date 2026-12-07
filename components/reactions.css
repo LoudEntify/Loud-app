@@ -35,7 +35,11 @@
    default borders anywhere, rounded/pill corners everywhere, bold labels.
    A border only ever appears via .btn-active, signaling a genuinely
    selected/current state, never as decoration. */
-button {
+/* Not inside the newer surfaces (.v-root, .w-root): those carry their own
+   button classes, and their resets weigh nothing (app/viewer.css), so
+   this rule would otherwise round and embolden their plain buttons on
+   any visit where this file happened to be loaded first. */
+button:not(:where(.v-root *, .w-root *)) {
   font-family: inherit;
   border: none;
   border-radius: 999px;

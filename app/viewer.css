@@ -16,11 +16,17 @@
 }
 .v-root { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .v-root *, .v-root *::before, .v-root *::after { box-sizing: border-box; }
-.v-root button, .v-root input, .v-root textarea, .v-root select { font-family: inherit; font-size: inherit; }
-.v-root a { color: inherit; text-decoration: none; }
-.v-root button { cursor: pointer; border: none; background: none; color: inherit; padding: 0; margin: 0; border-radius: 0; font-weight: inherit; }
-.v-root h1, .v-root h2, .v-root h3, .v-root p { margin: 0; }
-.v-root input::placeholder { color: #c9cfd1; opacity: 1; }
+/* The resets below are wrapped in :where() so they weigh nothing. Written
+   as `.v-root button { background: none }` they outweighed every class in
+   this file, and a <button class="v-btn v-btn-teal"> came out with no
+   background, padding or shape, a teal link-button took the page's text
+   colour, and .v-link lost its underline (found 7 Dec on running staging).
+   A class always beats a reset now, whatever order the files load in. */
+:where(.v-root) :where(button, input, textarea, select) { font-family: inherit; font-size: inherit; }
+:where(.v-root) :where(a) { color: inherit; text-decoration: none; }
+:where(.v-root) :where(button) { cursor: pointer; border: none; background: none; color: inherit; padding: 0; margin: 0; border-radius: 0; font-weight: inherit; }
+:where(.v-root) :where(h1, h2, h3, p) { margin: 0; }
+:where(.v-root) :where(input)::placeholder { color: #c9cfd1; opacity: 1; }
 .v-dark { background: var(--silk-dark); color: var(--porcelain); min-height: 100dvh; }
 .v-light { background: var(--silk-light); color: var(--ink); min-height: 100dvh; }
 .v-screen { position: relative; min-height: 100dvh; padding: 52px 16px calc(var(--tabbar-h) + 24px); display: flex; flex-direction: column; gap: 18px; }

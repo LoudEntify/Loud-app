@@ -7,10 +7,14 @@
 
 .w-root { background: #fdfffc; color: var(--ink); min-height: 100dvh; font-family: var(--font); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; }
 .w-root *, .w-root *::before, .w-root *::after { box-sizing: border-box; }
-:where(.w-root a) { color: inherit; text-decoration: none; } /* zero specificity, so .w-pill-ink and friends set their own text colour whatever loads after this */
-.w-root button, .w-root input, .w-root textarea, .w-root select { font-family: inherit; font-size: inherit; color: inherit; }
-.w-root button { cursor: pointer; border: 0; background: none; }
-.w-root h1, .w-root h2, .w-root h3, .w-root p { margin: 0; }
+/* Every reset here is zero specificity (:where), so .w-pill-ink and
+   friends set their own colour, size and background on a <button> as they
+   do on a link, whatever loads after this. Before 7 Dec only the link
+   reset was, and a <button class="w-pill w-pill-ink"> had no background. */
+:where(.w-root a) { color: inherit; text-decoration: none; }
+:where(.w-root) :where(button, input, textarea, select) { font-family: inherit; font-size: inherit; color: inherit; }
+:where(.w-root) :where(button) { cursor: pointer; border: 0; background: none; }
+:where(.w-root) :where(h1, h2, h3, p) { margin: 0; }
 .w-root :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 .w-skip { position: absolute; left: -9999px; top: 8px; z-index: 100; padding: 10px 16px; background: var(--ink); color: var(--porcelain); border-radius: 12px; }
 .w-skip:focus { left: 16px; }
