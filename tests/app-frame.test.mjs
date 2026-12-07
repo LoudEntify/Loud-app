@@ -85,6 +85,19 @@ test('the shell: the live bar and sidebar round a framed screen, nothing round a
   assert.doesNotMatch(shell.slice(shell.indexOf('const screen ='), shell.indexOf('return (', shell.indexOf('const screen ='))), /CookieBanner/);
 });
 
+test('an immersive screen rebuilt for the browser takes the live look and stays the whole window', () => {
+  // Kit Check, 7 Dec. The others keep their own look until they are rebuilt.
+  const shell = read('components/viewer/ViewerShell.jsx');
+  assert.match(shell, /live = false \}\) \{/);
+  const live = shell.slice(shell.indexOf("if (frame === 'immersive' && live)"), shell.indexOf("if (frame === 'immersive') {"));
+  assert.match(live, /className=\{`v-root v-live v-dark \$\{className\}`\} data-frame="immersive"/);
+  assert.doesNotMatch(live, /Navbar|Sidebar/);
+  assert.ok(live.indexOf('<CookieBanner edge />') > live.indexOf('</div>'), 'the banner is beside the screen, not in it');
+  const takes = (f) => /<ViewerShell[^>]* live[ >]/.test(read(f));
+  assert.ok(takes('app/artist/kit-check/page.js'));
+  for (const f of ['app/show/[id]/page.js', 'app/artist/console/[id]/page.js', 'app/artist/control/[id]/page.js']) assert.equal(takes(f), false, `${f} is not rebuilt yet`);
+});
+
 test('the tab bar is gone: no component, no styles, no space kept for it', () => {
   assert.equal(existsSync(new URL('../components/viewer/TabBar.jsx', import.meta.url)), false);
   assert.doesNotMatch(viewer, /\.v-tabbar|\.v-tab\b|\.v-tab-/);
@@ -108,7 +121,7 @@ test('the live look reaches nothing outside a live screen', () => {
   // show screen, the console, the controller, Kit Check, the cookie banner
   // and the phone screens drawn on the public pages are as they were
   const live = viewer.slice(viewer.indexOf('.v-live {'));
-  const loose = [...live.matchAll(/(?:^|\})\s*([^{}@]+)\{/g)].map((m) => m[1].trim()).filter((sel) => sel && !sel.split(/,(?![^()]*\))/).every((s) => /^\.(v-live|v-shell|v-tap|v-search)\b/.test(s.trim())));
+  const loose = [...live.matchAll(/(?:^|\})\s*([^{}@]+)\{/g)].map((m) => m[1].trim()).filter((sel) => sel && !sel.split(/,(?![^()]*\))/).every((s) => /^\.(v-live|v-shell|v-tap|v-search|v-kit|v-mark|v-meter|v-switch)\b/.test(s.trim())));
   assert.deepEqual(loose, [], `rules that are not scoped: ${loose.join(' | ')}`);
   assert.doesNotMatch(live, /\.v-cookie/);
 });

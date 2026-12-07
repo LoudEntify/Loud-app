@@ -54,6 +54,9 @@ export default function AudioDeckPanel({
   // consumed at this level.
   sessionTarget = null,
   canEditSetList = false,
+  // The delay the headphone check measured, told to whoever holds this
+  // panel (the web Kit Check's "In sync, 86 ms" line). Optional.
+  onSyncDelayChange = null,
 }) {
   const [manualMix, setManualMix] = useState(false);
   const [values, setValues] = useState(PRESET);
@@ -465,6 +468,7 @@ export default function AudioDeckPanel({
   function applySyncDelay(ms) {
     setSyncDelayMs(ms);
     backingPlayerRef.current?.setSyncDelayMs(ms);
+    onSyncDelayChange?.(ms);
   }
 
   return (

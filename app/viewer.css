@@ -178,3 +178,55 @@
 .v-shell .v-feed, .v-shell .v-feed-card { height: calc(100dvh - 76px); }
 @media (max-width: 600px) { .v-shell .v-feed, .v-shell .v-feed-card { height: calc(100dvh - 66px); } }
 
+
+/* ---------- Kit Check in the browser (components/artist/KitCheckScreen.jsx) ----------
+   The phone's six steps, laid out for a wide window: the picture on the
+   left, the step on the right, one under the other on a narrow one. The
+   screen is the whole window (no bar, no sidebar) and carries `v-live`,
+   so everything above applies to it. */
+.v-kit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 520px); grid-template-areas: "head head" "stage panel"; gap: 20px 28px; align-items: start; width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px 24px 48px; min-height: 100dvh; }
+.v-kit-head { grid-area: head; display: flex; align-items: center; gap: 12px; }
+.v-kit-stage { grid-area: stage; position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.v-kit-panel { grid-area: panel; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.v-kit-picture { position: relative; width: 100%; max-width: 380px; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; border: 1px solid var(--v-line-strong); background: var(--v-panel-2); }
+.v-kit-picture-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; font-size: 15px; background: rgba(8,13,19,.86); }
+.v-kit-picture-tag { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 4px; background: rgba(8,13,19,.8); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+@media (max-width: 900px) {
+  .v-kit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "stage" "panel"; padding: 16px 16px 40px; gap: 16px; }
+  .v-kit-stage { position: static; }
+  .v-kit-picture { max-width: 220px; }
+}
+.v-kit-progress { display: flex; gap: 6px; }
+.v-kit-progress i { flex: 1; height: 4px; border-radius: 2px; background: #ffffff1f; }
+.v-kit-progress i[data-at="done"] { background: var(--v-teal); }
+.v-kit-progress i[data-at="here"] { background: var(--v-teal-soft); }
+.v-kit-card { padding: 16px; gap: 12px; }
+.v-kit-row { gap: 12px; min-height: 64px; padding: 10px 0; }
+.v-kit-nav { justify-content: space-between; gap: 12px; padding-top: 4px; }
+.v-kit-nav .v-btn { min-width: 120px; height: 48px; }
+.v-kit-nav .v-btn:disabled { opacity: .4; cursor: default; }
+.v-mark { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #ffffff1f; color: var(--v-text); }
+.v-mark svg { width: 18px; height: 18px; }
+.v-mark[data-mark="ok"] { background: var(--v-teal); color: var(--v-on-teal); }
+.v-mark[data-mark="warn"] { background: var(--orange); color: var(--ink); }
+.v-mark[data-mark="stop"] { background: var(--red); color: #fff; }
+.v-meter { height: 14px; border-radius: 7px; background: #ffffff14; overflow: hidden; }
+.v-meter i { display: block; height: 100%; border-radius: 7px; background: var(--v-teal); transition: width .12s linear; }
+.v-switch { width: 52px; height: 32px; flex: 0 0 52px; border-radius: 16px; background: var(--v-line-strong); display: inline-flex; align-items: center; padding: 3px; transition: background .15s; }
+.v-switch i { display: block; width: 26px; height: 26px; border-radius: 50%; background: #fdfffc; transition: transform .15s; }
+.v-switch[aria-checked="true"] { background: var(--v-teal); }
+.v-switch[aria-checked="true"] i { transform: translateX(20px); }
+.v-switch:disabled { opacity: .45; }
+.v-kit-tiles { display: flex; gap: 10px; flex-wrap: wrap; }
+.v-kit-tile { width: 132px; display: flex; flex-direction: column; gap: 4px; }
+.v-kit-tile-picture { width: 132px; aspect-ratio: 9 / 16; max-height: 176px; border-radius: 10px; overflow: hidden; border: 1px solid var(--v-line-strong); background: var(--v-panel-2); display: flex; align-items: center; justify-content: center; }
+.v-kit-tile .v-btn { height: var(--touch); font-size: 14px; }
+.v-kit-tile-add { align-items: center; justify-content: center; gap: 8px; min-height: 176px; border-radius: 10px; border: 1px dashed #ffffff40; color: var(--v-text); font-weight: 700; font-size: 15px; }
+.v-kit-tile-add:hover { border-color: var(--v-teal-soft); }
+/* The sound desk is the pilot's own panel (components/AudioDeckPanel.jsx),
+   and its buttons are drawn there as bare capitals. Here they are given
+   an edge and a finger's height so they read as buttons; nothing about
+   what they do is touched. */
+.v-kit .control-btn { line-height: 42px; padding: 0 14px; border: 1px solid #ffffff30; border-radius: 6px; font-weight: 700; text-shadow: none; filter: none; background: #ffffff08; }
+.v-kit .control-btn:hover { border-color: var(--v-teal-soft); }
+

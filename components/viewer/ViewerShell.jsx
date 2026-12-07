@@ -18,10 +18,27 @@ import CookieBanner from './CookieBanner';
 import { OfflineBar } from './States';
 import { frameOf, sidebarKeyFor } from '../../lib/appFrame';
 
-export default function ViewerShell({ children, variant = 'light', tabs = true, cookieBanner = true, className = '' }) {
+// `live` is for an immersive screen that has been rebuilt for the browser
+// and takes the live look while staying the whole window (Kit Check, 7
+// Dec). The others keep their own look until they are rebuilt too.
+export default function ViewerShell({ children, variant = 'light', tabs = true, cookieBanner = true, className = '', live = false }) {
   const path = usePathname() || '';
   const frame = frameOf({ variant, tabs });
   const tone = variant === 'dark' ? 'v-dark' : 'v-light';
+
+  if (frame === 'immersive' && live) {
+    return (
+      <>
+        <div className={`v-root v-live v-dark ${className}`} data-frame="immersive">
+          <OfflineBar />
+          {children}
+        </div>
+        {/* Beside the screen, as on a framed one: the look's dark styles
+            must not reach the banner's own light card. */}
+        {cookieBanner && <CookieBanner edge />}
+      </>
+    );
+  }
 
   if (frame === 'immersive') {
     return (
