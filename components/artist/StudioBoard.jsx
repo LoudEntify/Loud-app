@@ -58,6 +58,7 @@ import { Eye, Plus } from '../viewer/Icons';
 import AudioDeckPanel from '../AudioDeckPanel';
 import AddCamera from './AddCamera';
 import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
+import CameraRemote from './board/CameraRemote';
 
 const PACE_LABEL = { calm: 'Calm', balanced: 'Balanced', lively: 'Lively' };
 const STATE_WORD = { connected: 'Connected', away: 'Not connected', waiting: 'Waiting', expired: 'Ran out' };
@@ -499,6 +500,7 @@ export default function StudioBoard({ showId }) {
                   <button type="button" className="v-btn v-btn-ghost-light" onClick={() => setConfirm(null)}>Keep</button>
                 </span>
               ) : <button type="button" className="v-btn v-btn-ghost-light" onClick={() => setConfirm(row.id)} aria-label={`Remove ${row.title}`}>Remove</button>}
+              {row.state === 'connected' && row.kind === 'camera' ? <CameraRemote pairing={pairings.list.find((p) => p.id === row.id) || { id: row.id }} accessToken={accessToken} onChanged={loadPairings} onError={say} /> : null}
             </li>
           ))}
         </ul>

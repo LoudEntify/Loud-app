@@ -11,6 +11,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { applyProgramChange, normaliseProgram, programNote } from '../../../lib/program.js';
 import { DEFAULT_DIRECTION, normaliseDirection } from '../../../lib/direction.js';
+import { mergeRemote } from '../../../lib/cameraRemote.js';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const H = path.dirname(new URL(import.meta.url).pathname);
 const REPO = path.resolve(H, '../../..');
@@ -69,6 +70,14 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (body.action === 'list') return json({ pairings: state.pairings });
     state.calls.push(body);
+    if (body.action === 'control') {
+      const row = state.pairings.find((x) => x.id === body.id);
+      if (!row) return json({ error: 'That camera is not paired.' }, 404);
+      const merged = mergeRemote(row.remote, body.change);
+      if (!merged.changed) return json({ error: 'That is not a camera setting.' }, 400);
+      row.remote = merged.remote;
+      return json({ ok: true, remote: merged.remote });
+    }
     if (body.action === 'revoke') { state.pairings = state.pairings.filter((p) => p.id !== body.id); return json({ ok: true }); }
     return json({ pairing: { code: 'ABC2K9', role: body.role, expiresAt: new Date(Date.now() + 600000).toISOString() } });
   }
@@ -84,7 +93,7 @@ const expect = (ok, msg) => { if (!ok) problems.push(`EXPECT FAILED: ${msg}`); }
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const t = (page, id) => page.locator(`[data-testid="${id}"]`);
 const PEOPLE = [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}]];
-const PAIRED = () => [{ id: 'pair-1', code: 'KX49PD', role: 'close', context: 'show', expiresAt: new Date(Date.now() + 600000).toISOString(), pairedAt: new Date(Date.now() - 600000).toISOString(), lastSeenAt: new Date().toISOString(), live: true }];
+const PAIRED = () => [{ id: 'pair-1', code: 'KX49PD', role: 'close', context: 'show', expiresAt: new Date(Date.now() + 600000).toISOString(), pairedAt: new Date(Date.now() - 600000).toISOString(), lastSeenAt: new Date().toISOString(), live: true, remote: null, device: { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, seq: 0 } }];
 const reset = (over = {}) => Object.assign(state, { program: null, look: null, calls: [], fail: false, live: true, ended: false, direction: normaliseDirection(DEFAULT_DIRECTION), prompt: null, pairings: PAIRED() }, over);
 const open = async (w, h, name, hash) => {
   const page = await browser.newPage({ viewport: { width: w, height: h }, permissions: ['camera'] });
@@ -160,6 +169,20 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   await page.waitForTimeout(3200);
   expect(await t(page, 'board-open-prompt').count() === 1, `${name}: the open prompt is shown, with a way to close it`);
   expect(await t(page, 'board-device-pair-1').count() === 1 && (await t(page, 'board-device-pair-1').innerText()).includes('Close camera'), `${name}: the paired phone is listed under Devices`);
+  // The paired phone's camera, set from the board.
+  expect((await t(page, 'remote-zoom-pair-1').innerText()) === '1.0x' && await attr('remote-pair-1', 'data-settled') === 'yes', `${name}: the phone's own zoom is shown`);
+  await t(page, 'remote-zoom-in-pair-1').click(); await page.waitForTimeout(350);
+  const asked = state.calls.filter((c) => c.action === 'control').at(-1);
+  expect(asked && asked.id === 'pair-1' && asked.change.zoom === 1.5, `${name}: Zoom in asks the phone for the next step, got ${JSON.stringify(asked)}`);
+  expect((await t(page, 'remote-zoom-pair-1').innerText()) === '1.5x' && (await t(page, 'remote-line-pair-1').innerText()).startsWith('Sent'), `${name}: the board shows what was asked and says it has been sent`);
+  // The phone carries it out and says so at its next check-in.
+  state.pairings[0].device = { ...state.pairings[0].device, zoom: 1.5, seq: state.pairings[0].remote.seq };
+  await page.waitForTimeout(5600);
+  expect(await attr('remote-pair-1', 'data-settled') === 'yes' && (await t(page, 'remote-zoom-pair-1').innerText()) === '1.5x', `${name}: once the phone has done it, the board says so`);
+  await t(page, 'remote-lens-pair-1').click(); await page.waitForTimeout(300);
+  expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.facing === 'front', `${name}: the lens can be changed to the front camera`);
+  await t(page, 'remote-flip-pair-1').click(); await page.waitForTimeout(300);
+  expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.flip === true, `${name}: and mirrored`);
   await t(page, 'board-add-camera').click(); await page.waitForTimeout(600);
   const invite = state.calls.find((c) => c.action === 'invite');
   expect(invite && invite.context === 'show' && invite.show_id === 'show-1' && invite.room === 'show-abc', `${name}: Add camera makes a code for this show, got ${JSON.stringify(invite)}`);

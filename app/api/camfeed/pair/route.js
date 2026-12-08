@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
+import { mergeRemote, cleanRemote, cleanDeviceState } from '../../../../lib/cameraRemote';
 import {
   CAMERA_ROLES,
   EXCLUSIVE_ROLES,
@@ -82,6 +83,11 @@ function publicPairing(row) {
     lastSeenAt: row.last_seen_at || null,
     generation: row.generation ?? 1,
     targetRoom: row.target_room || null,
+    // What the controller last asked of this camera and what the phone
+    // last said it is doing (lib/cameraRemote.js). Null on an app from
+    // before 8 Dec 2026, which reports nothing.
+    remote: cleanRemote(row.remote),
+    device: cleanDeviceState(row.device_state),
     // ITEM 2 — the same predicate the cap uses, surfaced so the list and
     // the cap can agree. ADDITIVE: `list` still returns every non-revoked
     // row and nothing reading this payload today changes behaviour. It is
@@ -138,6 +144,33 @@ export async function POST(request) {
 
     if (action === 'invite') {
       return createInvite({ admin, caps, body, userId });
+    }
+
+    // ── A paired camera, set from the controller ────────────────
+    // (lib/cameraRemote.js). The request is stored on the pairing and
+    // handed to the phone at its next check-in (/api/camfeed/session).
+    // Scoped to the caller's own pairings by `created_by`: a request for
+    // someone else's camera finds no row and is answered like one for a
+    // camera that does not exist. A pairing that was never redeemed, or
+    // has been removed, is not a camera and cannot be set.
+    if (action === 'control') {
+      if (!caps.multiCamera) return NextResponse.json({ error: 'Paired cameras are not switched on here.' }, { status: 409 });
+      if (!body.id) return NextResponse.json({ error: 'Which camera?' }, { status: 400 });
+      const { data: row, error: readError } = await admin
+        .from('camfeed_pairings')
+        .select('id, remote, used_at, revoked_at')
+        .eq('id', body.id)
+        .eq('created_by', userId)
+        .maybeSingle();
+      // No `remote` column yet (the migration has not been applied here):
+      // say so plainly instead of pretending the change was sent.
+      if (readError) return NextResponse.json({ error: 'Camera control is not available on this server yet.' }, { status: 409 });
+      if (!row || row.revoked_at || !row.used_at) return NextResponse.json({ error: 'That camera is not paired.' }, { status: 404 });
+      const merged = mergeRemote(row.remote, body.change);
+      if (!merged.changed) return NextResponse.json({ error: 'That is not a camera setting.' }, { status: 400 });
+      const { error: writeError } = await admin.from('camfeed_pairings').update({ remote: merged.remote }).eq('id', row.id).eq('created_by', userId);
+      if (writeError) return NextResponse.json({ error: 'That did not reach the camera. Try again.' }, { status: 503 });
+      return NextResponse.json({ ok: true, remote: merged.remote });
     }
 
     if (action === 'migrate') {

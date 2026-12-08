@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isOverForCameras } from '../../../../lib/showState';
+import { cleanRemote, cleanDeviceState, sameDeviceState } from '../../../../lib/cameraRemote';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import {
   REHEARSAL_TOKEN_TTL,
@@ -52,7 +53,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Server missing LiveKit environment variables' }, { status: 500 });
     }
 
-    const { pairingId, deviceSecret } = await request.json().catch(() => ({}));
+    const { pairingId, deviceSecret, state: reported } = await request.json().catch(() => ({}));
     if (!pairingId || !deviceSecret) {
       return NextResponse.json({ error: 'pairingId and deviceSecret are required' }, { status: 400 });
     }
@@ -161,9 +162,15 @@ export async function POST(request) {
 
     // Best-effort liveness. Never allowed to fail the poll — the phone
     // staying connected matters, a diagnostic column does not.
+    //
+    // The phone's report of its own camera rides on the same write, and
+    // only when it differs from what is stored (lib/cameraRemote.js), so
+    // a camera sitting still costs nothing more than it did.
+    const report = cleanDeviceState(reported);
+    const reportChanged = Boolean(report) && !sameDeviceState(report, pairing.device_state);
     admin
       .from('camfeed_pairings')
-      .update({ last_seen_at: new Date().toISOString(), ...(pairing.device_identity ? {} : { device_identity: identity }) })
+      .update({ last_seen_at: new Date().toISOString(), ...(pairing.device_identity ? {} : { device_identity: identity }), ...(reportChanged ? { device_state: report } : {}) })
       .eq('id', pairing.id)
       .then(() => {}, () => {});
 
@@ -181,6 +188,10 @@ export async function POST(request) {
       // counter, not a timestamp: the comparison is exact and clock skew
       // between a phone and the server can never make it wrong.
       generation: pairing.generation ?? 1,
+      // What the controller has asked of this camera: zoom, lens, mirror,
+      // turn. The phone applies each request once, by its count. Null
+      // when nothing has been asked.
+      remote: cleanRemote(pairing.remote),
       pollMs: SESSION_POLL_MS,
     });
   } catch (err) {
