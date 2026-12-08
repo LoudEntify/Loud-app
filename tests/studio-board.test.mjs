@@ -103,3 +103,9 @@ test('the board\'s styles are its own and inside the live look', () => {
   assert.match(block, /\.v-live \.v-board-windows \{[^}]*100dvh/, 'the picture is sized so Take is on the first screen of a laptop');
   assert.match(block, /\.v-live \.v-board-chip \{[^}]*min-height: 44px/);
 });
+
+test('paired cameras follow the artist into the show when it is performed from the website', () => {
+  assert.match(board, /action: 'migrate', show_id: showId/);
+  assert.match(board, /if \(!live \|\| !accessToken\) return;/, 'only once the show is live');
+  assert.match(board, /r\.state === 'connected' && r\.kind === 'camera' && !r\.inShow/, 'and again for a camera paired after it started');
+});

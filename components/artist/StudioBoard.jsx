@@ -259,6 +259,21 @@ export default function StudioBoard({ showId }) {
     return () => clearInterval(t);
   }, [loadPairings]);
   const rows = useMemo(() => deviceRows(pairings.list, now), [pairings.list, now]);
+  // Paired cameras follow the artist into the show. A phone paired in Kit
+  // Check is in the rehearsal room; when the show is live it is pointed
+  // at the show's room, and joins it on its next check with the server
+  // (a few seconds). The phone app asks for this itself when it performs
+  // a show. Until 8 Dec 2026 nothing on the website did, so a show
+  // performed from a computer left its paired phones behind.
+  const strays = rows.filter((r) => r.state === 'connected' && r.kind === 'camera' && !r.inShow).length;
+  const migratedFor = useRef('');
+  useEffect(() => {
+    if (!live || !accessToken) return;
+    const key = `${showId}:${strays}`;
+    if (migratedFor.current === key) return;
+    migratedFor.current = key;
+    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'migrate', show_id: showId } }).then(() => loadPairings()).catch(() => {});
+  }, [live, accessToken, showId, strays, loadPairings]);
   async function removeDevice(id) {
     setBusy(`remove-${id}`);
     const r = await api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'revoke', id } }).catch(() => ({ ok: false }));
@@ -379,7 +394,7 @@ export default function StudioBoard({ showId }) {
           <button type="button" aria-pressed={program.mode !== 'manual'} onClick={() => change({ mode: 'auto' })} data-testid="board-auto">Auto</button>
           <button type="button" aria-pressed={program.mode === 'manual'} onClick={() => change({ mode: 'manual' })} data-testid="board-manual">Manual</button>
         </div>
-        <span style={{ fontSize: 14, flex: '1 1 200px' }} data-testid="board-director-line">{directorLine(program)}</span>
+        <span style={{ fontSize: 14, flex: '1 1 200px' }} data-testid="board-director-line">{directorLine(program)}{program.mode !== 'manual' && live && cameras.length < 2 ? ' With one camera there is nothing to cut between: add a second.' : ''}</span>
       </div>
       {direction ? (
         <>

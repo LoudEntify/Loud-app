@@ -179,7 +179,31 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   const prog = (await q(`select program from shows where id = $1`, [showId]))[0].program;
   assert.equal(prog.mode, 'auto'); assert.equal(prog.transition.type, 'fade'); assert.equal(prog.by, 'controller', 'the board changes the programme as the controller');
   assert.equal((await q(`select settings from direction_settings where artist_id = $1`, [amaId]))[0]?.settings?.pace, 'lively', 'the pace chosen on the board is the artist\'s saved direction');
-  await A.page.waitForTimeout(7000); // a few heartbeats
+  // The director on Auto. With one camera there is nothing to cut between,
+  // so the picture has stayed on main. A second camera in the show's room
+  // (a paired phone, heard from just now) and the director cuts to it and
+  // back, on its own, at the lively pace chosen above.
+  assert.equal((await q(`select coalesce(program->>'cut', 'main') as cut from shows where id = $1`, [showId]))[0].cut, 'main', 'one camera: no cut');
+  const roomName = (await q(`select room_name from shows where id = $1`, [showId]))[0].room_name;
+  await q(`insert into camfeed_pairings (slot, code, created_by, expires_at, used_at, role, context, last_seen_at, target_room) values ('a', 'E2ECAM', $1, now() + interval '6 hours', now() - interval '5 minutes', 'close', 'show', now(), $2)`, [amaId, roomName]);
+  const directorCuts = async () => (await q(`select program->>'cut' as cut, (program->>'cutSeq')::int as n, program->>'by' as by, program->>'mode' as mode from shows where id = $1`, [showId]))[0];
+  let seen = null;
+  for (let i = 0; i < 20 && !(seen && seen.n >= 2); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
+  assert.ok(seen.n >= 2, `the director cut away and came back on its own, got ${JSON.stringify(seen)}`);
+  assert.equal(seen.by, 'director'); assert.equal(seen.mode, 'auto', 'its own cuts leave the show on Auto');
+  // Manual override: the director stops the moment a person takes charge.
+  await A.page.click('[data-testid="board-manual"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-manual"]')?.getAttribute('aria-pressed') === 'true');
+  const held = await directorCuts();
+  await A.page.waitForTimeout(9000);
+  const after = await directorCuts();
+  assert.equal(after.n, held.n, `on Manual the director made no cut in nine seconds, got ${JSON.stringify(after)}`);
+  assert.equal(after.mode, 'manual');
+  // And Auto hands it back.
+  await A.page.click('[data-testid="board-auto"]');
+  for (let i = 0; i < 20 && !(seen && seen.n > held.n); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
+  assert.ok(seen.n > held.n && seen.by === 'director', `back on Auto the director cuts again, got ${JSON.stringify(seen)}`);
+  await q(`update camfeed_pairings set revoked_at = now() where code = 'E2ECAM'`);
   const s = await q(`select actual_started_at, delivery_state, state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_started_at && s[0].delivery_state === 'ok');
   const bc = await q(`select state, delivery_state from broadcasts where show_id = $1`, [showId]);
@@ -204,6 +228,7 @@ await step('Console: the show goes live, the fake egress records to files, deliv
 
 await step('End show (press and hold): egress stopped, recording row written, key rotated, broadcast complete, insights computed; post-show lets the artist set visibility', async () => {
   const btn = A.page.locator('[data-testid="end-show"]');
+  await btn.scrollIntoViewIfNeeded(); // the board scrolls; End show is in its header
   const box = await btn.boundingBox();
   await A.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await A.page.mouse.down(); await A.page.waitForTimeout(1800); await A.page.mouse.up();
   await A.page.waitForSelector('[data-testid="post-show"]', { timeout: 20000 });

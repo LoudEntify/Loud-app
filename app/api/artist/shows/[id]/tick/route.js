@@ -16,6 +16,9 @@ import { lookPlan } from '../../../../../../lib/pipeline/lut';
 import { viewerCount, openPrompt } from '../../../../../../lib/showPayload';
 import { pushRoomState } from '../../../../../../lib/roomNote';
 import { applyProgramChange, normaliseProgram } from '../../../../../../lib/program';
+import { mayBeDue, nextAutoCut } from '../../../../../../lib/director/autoCut';
+import { directionFromRow } from '../../../../../../lib/direction';
+import { isPresentPairing } from '../../../../../../lib/pairingLiveness';
 
 export async function POST(request, { params }) {
   const cid = correlationFrom(request);
@@ -52,6 +55,33 @@ export async function POST(request, { params }) {
         const { error: saveError } = await admin.from('shows').update({ program: legacy.program }).eq('id', show.id);
         if (!saveError) program = legacy.program;
       }
+    }
+    // The director, on Auto (lib/director/autoCut.js). One decision per
+    // show, made here because the heartbeat is the one thing every open
+    // device of a show sends, and written only over the programme it was
+    // decided from: if a person, a cue or another heartbeat changed the
+    // programme in the meantime, this cut is dropped and the next
+    // heartbeat decides again. Solo shows only; in a Versus the view is
+    // the artists' to choose. Never a reason to fail the heartbeat.
+    const startedMs = Date.parse(show.actual_started_at);
+    if (show.performance_mode !== 'versus' && mayBeDue(program, Date.now(), startedMs)) {
+      try {
+        const [{ data: directionRow }, { data: pairings }] = await Promise.all([
+          admin.from('direction_settings').select('settings').eq('artist_id', show.artist_id).maybeSingle(),
+          admin.from('camfeed_pairings').select('role, used_at, last_seen_at, revoked_at, target_room').eq('created_by', show.artist_id).is('revoked_at', null).eq('target_room', show.room_name),
+        ]);
+        const cameras = (pairings || []).filter((row) => isPresentPairing(row)).map((row) => row.role);
+        const decision = nextAutoCut({ program, now: Date.now(), startedAt: startedMs, settings: directionFromRow(directionRow), cameras, seed: show.id });
+        if (decision.take) {
+          const made = applyProgramChange(program, { take: decision.take }, { by: 'director' });
+          if (made.changed) {
+            const unchanged = admin.from('shows').update({ program: made.program }).eq('id', show.id);
+            // A programme that has been written has a count of its changes; one that has not is null.
+            const { data: wrote } = await (Number.isInteger(show.program?.seq) ? unchanged.eq('program->>seq', String(program.seq)) : unchanged.is('program', null)).select('id');
+            if (wrote?.length) program = made.program;
+          }
+        }
+      } catch { /* the show goes on with the camera it has */ }
     }
     const cut = program.cut;
     const layout = composeLayout({ mode: show.performance_mode, view: show.versus_view, orientation: show.orientation, cut, healthy: body.healthy || { a: true, b: true } });
