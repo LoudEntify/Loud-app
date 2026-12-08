@@ -118,6 +118,7 @@ function rig(over = {}) {
   let redeem = over.redeem ?? { ok: true, status: 200, data: { token: 't1', url: 'wss://x', room: 'rehearsal-u1', role: 'close', context: 'rehearsal', pairingId: 'p1', deviceSecret: 's1', generation: 1 } };
   let open = 0;
   const timers = new Map(); let nextId = 1;
+  const sessions = [];
   const cam = createPairedCamera({
     api: async (path, { body } = {}) => {
       log.push(['api', path, body]);
@@ -131,9 +132,11 @@ function rig(over = {}) {
         stop: async () => { await settle(); if (s.started) open -= 1; log.push(['close', o.room]); },
         setZoom: async (z) => { s.shot = { zoom: Math.min(3, z) }; return { ok: true, zoom: s.shot.zoom }; },
         setTurned: async (t) => { s.turned = t; log.push(['turn', t]); },
+        move: async (m) => { log.push(['move', m.type, m.direction ?? m.to]); if (m.type === 'zoom') s.shot = { zoom: Math.min(3, m.to) }; return { ok: true, zoom: s.shot.zoom, refused: false }; },
         zoomLimits: () => ({ min: 1, max: 3, digital: false }),
       };
       const start = s.start; s.start = async () => { await start(); s.started = true; };
+      sessions.push(s);
       return s;
     },
     storage: { get: async () => stored.value, set: async (c) => { stored.value = c; }, clear: async () => { stored.value = null; } },
@@ -143,6 +146,7 @@ function rig(over = {}) {
   return {
     cam, log, stored, timers,
     openCount: () => open,
+    nudge: async () => { sessions.at(-1)?.o.onEvent('nudge', null); await settle(); await settle(); await settle(); },
     setAnswer: (a) => { answer = a; },
     setRedeem: (r) => { redeem = r; },
     tick: async () => { for (const fn of [...timers.values()]) await fn(); await settle(); await settle(); },
@@ -402,3 +406,47 @@ test('an app without these rules checks in exactly as before', async () => {
   assert.deepEqual(sent, { pairingId: 'p1', deviceSecret: 's1' });
   assert.equal(r.cam.get().zoom, 1);
 });
+
+test('a tap on the shoulder: the phone checks in at once instead of waiting for its timer', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  const before = r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').length;
+  r.setAnswer(withRemote({ seq: 1, zoom: 2 }));
+  await r.nudge();
+  assert.ok(r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').length > before, 'it asked the server without a tick of the timer');
+  assert.equal(r.cam.get().zoom, 2, 'and did what was asked');
+});
+
+test('a move is performed once: a push in, a pan, a bop, by the phone\'s own lens', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  r.setAnswer(withRemote({ seq: 1, move: { type: 'zoom', to: 1.5, durationMs: 4000 }, moveSeq: 1 }));
+  await r.tick();
+  assert.deepEqual(r.log.filter((l) => l[0] === 'move'), [['move', 'zoom', 1.5]]);
+  assert.equal(r.cam.get().zoom, 1.5, 'the phone knows where the push in left its zoom');
+  await r.tick(); await r.tick();
+  assert.equal(r.log.filter((l) => l[0] === 'move').length, 1, 'the same request arriving again is not performed again');
+  r.setAnswer(withRemote({ seq: 2, move: { type: 'pan', direction: 'left', durationMs: 3000 }, moveSeq: 2 }));
+  await r.tick();
+  r.setAnswer(withRemote({ seq: 3, move: { type: 'bop', direction: 'left-right', bpm: 120, durationMs: 4000 }, moveSeq: 3 }));
+  await r.tick();
+  assert.deepEqual(r.log.filter((l) => l[0] === 'move').slice(1), [['move', 'pan', 'left'], ['move', 'bop', 'left-right']]);
+  // A later setting does not replay the last move.
+  r.setAnswer(withRemote({ seq: 4, flip: true, move: { type: 'bop', direction: 'left-right', bpm: 120, durationMs: 4000 }, moveSeq: 3 }));
+  await r.tick();
+  assert.equal(r.log.filter((l) => l[0] === 'move').length, 3);
+});
+
+test('a tap that lands while a check-in is on its way is not lost: one more check-in follows', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  const count = () => r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').length;
+  const before = count();
+  const first = r.cam.poll();          // a check-in leaves
+  r.setAnswer(withRemote({ seq: 1, zoom: 2 }));
+  await r.nudge();                     // the controller's request is stored, and the tap arrives, while it is still out
+  await first; await r.nudge();
+  assert.ok(count() >= before + 2, 'a second check-in followed the first');
+  assert.equal(r.cam.get().zoom, 2, 'and brought the request');
+});
+

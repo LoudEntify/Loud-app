@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
 import { mergeRemote, cleanRemote, cleanDeviceState } from '../../../../lib/cameraRemote';
+import { nudgeCamera } from '../../../../lib/cameraNudge';
 import {
   CAMERA_ROLES,
   EXCLUSIVE_ROLES,
@@ -158,7 +159,7 @@ export async function POST(request) {
       if (!body.id) return NextResponse.json({ error: 'Which camera?' }, { status: 400 });
       const { data: row, error: readError } = await admin
         .from('camfeed_pairings')
-        .select('id, remote, used_at, revoked_at')
+        .select('id, remote, used_at, revoked_at, device_identity, target_room, context, slot, role, created_by')
         .eq('id', body.id)
         .eq('created_by', userId)
         .maybeSingle();
@@ -170,7 +171,11 @@ export async function POST(request) {
       if (!merged.changed) return NextResponse.json({ error: 'That is not a camera setting.' }, { status: 400 });
       const { error: writeError } = await admin.from('camfeed_pairings').update({ remote: merged.remote }).eq('id', row.id).eq('created_by', userId);
       if (writeError) return NextResponse.json({ error: 'That did not reach the camera. Try again.' }, { status: 503 });
-      return NextResponse.json({ ok: true, remote: merged.remote });
+      // A tap on the shoulder, so the phone checks in now instead of in
+      // up to four seconds (lib/cameraNudge.js). Best effort: the request
+      // is already stored, and the phone's own check-in finds it either way.
+      const nudge = await nudgeCamera({ room: roomForPairing(row), identity: row.device_identity, seq: merged.remote.seq });
+      return NextResponse.json({ ok: true, remote: merged.remote, nudged: nudge.ok });
     }
 
     if (action === 'migrate') {

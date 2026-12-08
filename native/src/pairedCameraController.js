@@ -57,6 +57,7 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
   let timer = null;
   let polling = false;
   let appliedSeq = 0;         // the last request from the controller this camera carried out
+  let again = false;          // one more check-in is wanted as soon as the one in hand is done
   let run = 0;                // counts stops, so an overtaken join gives up
   let queue = Promise.resolve();
   const listeners = new Set();
@@ -75,6 +76,10 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     else if (kind === 'capability') note(payload?.line);
     else if (kind === 'frameRate' && payload?.changed) note(payload.reason);
     else if (kind === 'error') set({ sending: false, error: String(payload?.message || payload || 'The camera stopped.') });
+    // The controller has asked something of this camera and the server
+    // has tapped it on the shoulder (lib/cameraNudge.js): check in now
+    // instead of at the next turn of the timer.
+    else if (kind === 'nudge') poll();
   };
 
   /** Close whatever is open. Always in turn. */
@@ -123,7 +128,11 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
 
   /** Ask the server where this camera should be, and do what it says. */
   async function poll() {
-    if (polling || !credential) return;
+    if (!credential) return;
+    // Asked to check in while a check-in is already on its way: that one
+    // may have left before the controller's request was stored, so one
+    // more follows it. Never more than one waiting.
+    if (polling) { again = true; return; }
     polling = true;
     const mine = run;
     try {
@@ -147,6 +156,7 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
       if (step.action === 'stop') await stop({ forget: step.forget, line: step.line });
     } finally {
       polling = false;
+      if (again) { again = false; if (mine === run) poll(); }
     }
   }
 
@@ -165,7 +175,21 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
       if (s.do === 'lens') await setLens({ facing: s.facing, flip: s.flip });
       else if (s.do === 'turn') await setTurned(s.turned);
       else if (s.do === 'zoom') await setZoom(s.zoom);
+      else if (s.do === 'move') await move(s.move);
     }
+    // Say what was done straight away, so the controller is not left
+    // showing "Sent" until the next turn of the timer: one more
+    // check-in follows this one (see poll).
+    if (steps.length) again = true;
+  }
+
+  /** A move asked for by the controller or the director: a moving zoom, a pan, a bop. */
+  async function move(m) {
+    const s = session;
+    if (!s || typeof s.move !== 'function') return;
+    let r;
+    try { r = await s.move(m); } catch { r = null; }
+    if (session === s) set({ zoom: r?.zoom ?? s.shot?.zoom ?? state.zoom });
   }
 
   /**

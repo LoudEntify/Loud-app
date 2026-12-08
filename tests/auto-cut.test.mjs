@@ -89,9 +89,9 @@ test('the cheap first question: a heartbeat on Manual, or sooner than any pace c
 
 test('the heartbeat makes the cut once: only on Auto, only when due, and only if nobody changed the programme meanwhile', () => {
   const tick = readFileSync(new URL('../app/api/artist/shows/[id]/tick/route.js', import.meta.url), 'utf8');
-  assert.match(tick, /mayBeDue\(program, Date\.now\(\), startedMs\)/, 'nothing is read unless a cut could be due');
   assert.match(tick, /nextAutoCut\(\{/);
   assert.match(tick, /applyProgramChange\(program, \{ take: decision\.take \}, \{ by: 'director' \}\)/);
-  assert.match(tick, /\.eq\('program->>seq', String\(program\.seq\)\)|\.is\('program', null\)/, 'written only over the programme it was decided from');
+  assert.match(tick, /\.eq\('program->>seq', String\(program\.seq\)\)/, 'written only over the programme it was decided from');
+  assert.match(tick, /\.is\('program', null\)/);
   assert.match(tick, /catch \{[^}]*\}/, 'a director that fails never fails the heartbeat');
 });

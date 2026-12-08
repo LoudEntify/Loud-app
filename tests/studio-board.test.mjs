@@ -12,14 +12,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD_SECTIONS, BOARD_KEYS, BOARD_WIDE_PX, boardLayout, boardPart, directorLine, clock } from '../lib/board/sections.js';
+import { BOARD_SECTIONS, BOARD_KEYS, BOARD_WIDE_PX, sectionsFor, boardLayout, boardPart, directorLine, clock } from '../lib/board/sections.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const board = strip(read('components/artist/StudioBoard.jsx'));
 
 test('one dashboard, separated by function, in the order a controller looks', () => {
-  assert.deepEqual(BOARD_KEYS, ['picture', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience']);
+  assert.deepEqual(BOARD_KEYS, ['picture', 'stage', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience']);
+  assert.deepEqual(sectionsFor({ versus: false }).map((x) => x.key), ['picture', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience'], 'a solo show has no Stage section');
+  assert.equal(sectionsFor({ versus: true }).length, 8);
   for (const s of BOARD_SECTIONS) {
     assert.ok(s.title && s.hint, `${s.key} says what it is for`);
     assert.ok(board.includes(`<Section id="${s.key}"`), `the ${s.key} section is drawn`);
@@ -88,11 +90,16 @@ test('the show never stops for the board: End show is a hold, a tap does nothing
   assert.match(board, /slatedAt - now <= 0\) goLive\(\)/, 'the show starts on its own at its time');
 });
 
-test('a solo show opens the board and a Versus show keeps the console', async () => {
+test('every show opens the board; a Versus has its Stage section with the controls two artists share', async () => {
   const entry = read('components/artist/StudioEntry.jsx');
-  assert.match(entry, /show\?\.performance_mode === 'versus' \? 'console' : 'board'/);
+  assert.match(entry, /export const screenFor = \(\) => 'board';/);
   assert.match(read('app/artist/console/[id]/page.js'), /<StudioEntry showId=\{params\.id\} \/>/);
   assert.match(read('components/artist/KitCheckScreen.jsx'), /router\.push\(`\/artist\/console\/\$\{show\.id\}`\)/, 'Kit Check goes on into the studio');
+  for (const id of ['versus-controls', 'conversation', 'perform', 'asking', 'stage-request', 'handover', 'not-yet']) assert.ok(board.includes(`data-testid="${id}"`), id);
+  assert.match(board, /shows\/\$\{showId\}\/versus`/); assert.match(board, /shows\/\$\{showId\}\/stage-request`/);
+  assert.match(board, /stageFor\(\{ cameras: roomCameras, mode: 'versus', view: versusView/, 'the picture is both artists, laid out as viewers get it');
+  assert.match(board, /live && slot === 'a' \? \(\s*<button type="button" className="v-board-end"/, 'End show is the first artist\'s, as it was on the console');
+  assert.match(board, /\(isVersus && slot !== 'a'\)\} data-testid="board-take"/, 'and so are the cuts between cameras');
 });
 
 test('the board\'s styles are its own and inside the live look', () => {
