@@ -437,3 +437,16 @@ test('a move is performed once: a push in, a pan, a bop, by the phone\'s own len
   assert.equal(r.log.filter((l) => l[0] === 'move').length, 3);
 });
 
+test('a tap that lands while a check-in is on its way is not lost: one more check-in follows', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  const count = () => r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').length;
+  const before = count();
+  const first = r.cam.poll();          // a check-in leaves
+  r.setAnswer(withRemote({ seq: 1, zoom: 2 }));
+  await r.nudge();                     // the controller's request is stored, and the tap arrives, while it is still out
+  await first; await r.nudge();
+  assert.ok(count() >= before + 2, 'a second check-in followed the first');
+  assert.equal(r.cam.get().zoom, 2, 'and brought the request');
+});
+

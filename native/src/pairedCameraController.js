@@ -57,6 +57,7 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
   let timer = null;
   let polling = false;
   let appliedSeq = 0;         // the last request from the controller this camera carried out
+  let again = false;          // one more check-in is wanted as soon as the one in hand is done
   let run = 0;                // counts stops, so an overtaken join gives up
   let queue = Promise.resolve();
   const listeners = new Set();
@@ -127,7 +128,11 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
 
   /** Ask the server where this camera should be, and do what it says. */
   async function poll() {
-    if (polling || !credential) return;
+    if (!credential) return;
+    // Asked to check in while a check-in is already on its way: that one
+    // may have left before the controller's request was stored, so one
+    // more follows it. Never more than one waiting.
+    if (polling) { again = true; return; }
     polling = true;
     const mine = run;
     try {
@@ -151,6 +156,7 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
       if (step.action === 'stop') await stop({ forget: step.forget, line: step.line });
     } finally {
       polling = false;
+      if (again) { again = false; if (mine === run) poll(); }
     }
   }
 
@@ -172,14 +178,9 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
       else if (s.do === 'move') await move(s.move);
     }
     // Say what was done straight away, so the controller is not left
-    // showing "Sent" until the next turn of the timer. Not from inside
-    // this check-in: it has not finished.
-    if (steps.length) reportSoon();
-  }
-
-  /** One more check-in, as soon as the one in hand has finished. */
-  function reportSoon() {
-    Promise.resolve().then(async () => { for (let i = 0; i < 40 && polling; i += 1) await new Promise((r) => setTimeout(r, 25)); if (credential && !polling) poll(); });
+    // showing "Sent" until the next turn of the timer: one more
+    // check-in follows this one (see poll).
+    if (steps.length) again = true;
   }
 
   /** A move asked for by the controller or the director: a moving zoom, a pan, a bop. */
