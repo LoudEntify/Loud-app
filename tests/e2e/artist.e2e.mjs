@@ -154,12 +154,56 @@ await step('Kit Check: the six steps in order (camera, more cameras, microphone,
 await step('Console: the show goes live, the fake egress records to files, delivery is reported, the viewer page sees it live', async () => {
   // move the slot into the window (the test cannot wait 31 minutes)
   await q(`update shows set slated_at = now() + interval '2 minutes' where id = $1`, [showId]);
+  // A solo show opens the studio: the controller's board (Korey, 8 Dec:
+  // "the board they see is the controller board ... from one dashboard.
+  // Separated by functions").
   await A.page.goto(`${BASE}/artist/console/${showId}`);
-  await A.page.waitForSelector('[data-testid="countdown-screen"]', { timeout: 20000 });
+  await A.page.waitForSelector('[data-testid="studio-board"]', { timeout: 20000 });
+  await A.page.waitForSelector('[data-testid="board-before"]');
+  for (const key of ['picture', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience']) await A.page.waitForSelector(`[data-testid="board-${key}"]`);
+  assert.equal(await A.page.locator('[data-testid="board-live"]').innerText(), 'NOT LIVE YET');
+  assert.equal(await A.page.locator('[data-testid="board-push-prompt"]').isDisabled(), true, 'no prompt before the show is live');
   await A.page.click('[data-testid="go-live-now"]');
-  await A.page.waitForSelector('[data-testid="console"]', { timeout: 20000 });
+  await A.page.waitForSelector('[data-testid="board-live"]:has-text("LIVE ·")', { timeout: 20000 });
   await A.page.waitForSelector('[data-testid="delivery-state"]:has-text("DELIVERING")', { timeout: 15000 });
-  await A.page.waitForTimeout(7000); // a few heartbeats
+  // Direction on the board: the artist's saved settings, and who is cutting.
+  assert.equal(await A.page.locator('[data-testid="board-auto"]').getAttribute('aria-pressed'), 'true', 'the director starts on Auto');
+  await A.page.click('[data-testid="board-pace-lively"]');
+  await A.page.click('[data-testid="board-manual"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-manual"]')?.getAttribute('aria-pressed') === 'true');
+  await A.page.click('[data-testid="board-transition-fade"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-transition-fade"]')?.getAttribute('aria-pressed') === 'true');
+  await A.page.click('[data-testid="board-auto"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-auto"]')?.getAttribute('aria-pressed') === 'true');
+  await A.page.waitForTimeout(900); // the pace is saved a moment after the last change
+  const prog = (await q(`select program from shows where id = $1`, [showId]))[0].program;
+  assert.equal(prog.mode, 'auto'); assert.equal(prog.transition.type, 'fade'); assert.equal(prog.by, 'controller', 'the board changes the programme as the controller');
+  assert.equal((await q(`select settings from direction_settings where artist_id = $1`, [amaId]))[0]?.settings?.pace, 'lively', 'the pace chosen on the board is the artist\'s saved direction');
+  // The director on Auto. With one camera there is nothing to cut between,
+  // so the picture has stayed on main. A second camera in the show's room
+  // (a paired phone, heard from just now) and the director cuts to it and
+  // back, on its own, at the lively pace chosen above.
+  assert.equal((await q(`select coalesce(program->>'cut', 'main') as cut from shows where id = $1`, [showId]))[0].cut, 'main', 'one camera: no cut');
+  const roomName = (await q(`select room_name from shows where id = $1`, [showId]))[0].room_name;
+  await q(`insert into camfeed_pairings (slot, code, created_by, expires_at, used_at, role, context, last_seen_at, target_room) values ('a', 'E2ECAM', $1, now() + interval '6 hours', now() - interval '5 minutes', 'close', 'show', now(), $2)`, [amaId, roomName]);
+  const directorCuts = async () => (await q(`select program->>'cut' as cut, (program->>'cutSeq')::int as n, program->>'by' as by, program->>'mode' as mode from shows where id = $1`, [showId]))[0];
+  let seen = null;
+  for (let i = 0; i < 20 && !(seen && seen.n >= 2); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
+  assert.ok(seen.n >= 2, `the director cut away and came back on its own, got ${JSON.stringify(seen)}`);
+  assert.equal(seen.by, 'director'); assert.equal(seen.mode, 'auto', 'its own cuts leave the show on Auto');
+  // Manual override: the director stops the moment a person takes charge.
+  await A.page.click('[data-testid="board-manual"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-manual"]')?.getAttribute('aria-pressed') === 'true');
+  const held = await directorCuts();
+  await A.page.waitForTimeout(9000);
+  const after = await directorCuts();
+  assert.equal(after.n, held.n, `on Manual the director made no cut in nine seconds, got ${JSON.stringify(after)}`);
+  assert.equal(after.mode, 'manual');
+  // And Auto hands it back.
+  await A.page.click('[data-testid="board-auto"]');
+  for (let i = 0; i < 20 && !(seen && seen.n > held.n); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
+  assert.ok(seen.n > held.n && seen.by === 'director', `back on Auto the director cuts again, got ${JSON.stringify(seen)}`);
+  await q(`update camfeed_pairings set revoked_at = now() where code = 'E2ECAM'`);
   const s = await q(`select actual_started_at, delivery_state, state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_started_at && s[0].delivery_state === 'ok');
   const bc = await q(`select state, delivery_state from broadcasts where show_id = $1`, [showId]);
@@ -170,16 +214,11 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('youtube-')), 'one egress output goes to YouTube');
   const audit = await q(`select action from audit.audit_log where subject_id = $1 and action in ('show.started')`, [showId]);
   assert.equal(audit.length, 1);
-  await A.page.click('button[aria-label="Fix"]');
-  await A.page.waitForSelector('[data-testid="fix-sheet"] >> text=Switch microphone');
-  await A.page.click('text=Back to the show');
-  await A.page.click('button[aria-label="Vote"]');
-  await A.page.waitForSelector('[data-testid="prompt-sheet"]');
-  await A.page.fill('input[placeholder="What should I play next?"]', 'Slow one or banger?');
-  const opts = A.page.locator('[data-testid="prompt-sheet"] input');
-  await opts.nth(1).fill('Slow'); await opts.nth(2).fill('Banger');
-  await A.page.click('[data-testid="push-prompt"]');
-  await A.page.waitForSelector('text=Prompt open', { timeout: 10000 });
+  // A prompt, from the board.
+  await A.page.fill('[data-testid="board-prompt-body"]', 'Slow one or banger?');
+  await A.page.fill('[data-testid="board-prompt-option-0"]', 'Slow'); await A.page.fill('[data-testid="board-prompt-option-1"]', 'Banger');
+  await A.page.click('[data-testid="board-push-prompt"]');
+  await A.page.waitForSelector('[data-testid="board-open-prompt"] >> text=Slow one or banger?', { timeout: 10000 });
   const V = await browser.newContext({ viewport: { width: 390, height: 844 } }); const vp = await V.newPage();
   await vp.goto(`${BASE}/show/${showId}`); await consent(vp); await vp.goto(`${BASE}/show/${showId}`);
   await vp.waitForSelector('[data-testid="show-header"] >> text=LIVE', { timeout: 20000 });
@@ -189,6 +228,7 @@ await step('Console: the show goes live, the fake egress records to files, deliv
 
 await step('End show (press and hold): egress stopped, recording row written, key rotated, broadcast complete, insights computed; post-show lets the artist set visibility', async () => {
   const btn = A.page.locator('[data-testid="end-show"]');
+  await btn.scrollIntoViewIfNeeded(); // the board scrolls; End show is in its header
   const box = await btn.boundingBox();
   await A.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await A.page.mouse.down(); await A.page.waitForTimeout(1800); await A.page.mouse.up();
   await A.page.waitForSelector('[data-testid="post-show"]', { timeout: 20000 });

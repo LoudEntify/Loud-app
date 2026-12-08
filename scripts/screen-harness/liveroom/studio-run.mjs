@@ -1,0 +1,229 @@
+// Walks the studio board in a real browser, on a laptop and at a phone's
+// width. The pretend server keeps the programme with the real rules
+// (lib/program.js), so a change asked for here is answered as the real
+// route would answer it.
+//
+//   cd scripts/screen-harness && PLAYWRIGHT_PATH=... node liveroom/studio-run.mjs
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { applyProgramChange, normaliseProgram, programNote } from '../../../lib/program.js';
+import { DEFAULT_DIRECTION, normaliseDirection } from '../../../lib/direction.js';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const H = path.dirname(new URL(import.meta.url).pathname);
+const REPO = path.resolve(H, '../../..');
+const OUT = path.join(H, '../out/liveroom'); fs.mkdirSync(OUT, { recursive: true });
+
+const stub = (code) => ({ contents: code, loader: 'jsx', resolveDir: H });
+const rootRequire = createRequire(path.join(REPO, 'package.json'));
+await build({
+  entryPoints: [path.join(H, 'studio-page.jsx')], bundle: true, format: 'iife', outfile: path.join(OUT, 'studio.bundle.js'), logLevel: 'warning',
+  jsx: 'automatic', loader: { '.js': 'jsx' }, define: { 'process.env.NODE_ENV': '"development"' }, nodePaths: [path.join(REPO, 'node_modules')],
+  plugins: [{ name: 'stand-ins', setup(b) {
+    b.onResolve({ filter: /^livekit-client$/ }, () => ({ path: path.join(H, 'fake-livekit.js') }));
+    b.onResolve({ filter: /^(react|react-dom)(\/.*)?$/ }, (a) => ({ path: rootRequire.resolve(a.path) }));
+    b.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'next-navigation', namespace: 'stub' }));
+    b.onResolve({ filter: /lib\/useSession$/ }, () => ({ path: 'use-session', namespace: 'stub' }));
+    b.onResolve({ filter: /lib\/artistPublish$/ }, () => ({ path: 'artist-publish', namespace: 'stub' }));
+    b.onResolve({ filter: /lib\/telemetry$/ }, () => ({ path: 'telemetry', namespace: 'stub' }));
+    b.onResolve({ filter: /\/AudioDeckPanel$/ }, () => ({ path: 'audio-deck', namespace: 'stub' }));
+    b.onLoad({ filter: /^next-navigation$/, namespace: 'stub' }, () => stub('export const useRouter = () => ({ replace(p) { globalThis.__went = p; }, push(p) { globalThis.__went = p; } });'));
+    b.onLoad({ filter: /^use-session$/, namespace: 'stub' }, () => stub('const S = { session: { user: { id: "u1", email: "ama@example.test" } }, loading: false, accessToken: "tok" }; export const useSession = () => S;'));
+    b.onLoad({ filter: /^artist-publish$/, namespace: 'stub' }, () => stub('const noop = () => {}; export const useArtistPublish = () => ({ phase: globalThis.__publish.phase, elsewhere: globalThis.__publish.elsewhere, error: null, nodes: globalThis.__publish.elsewhere ? null : { pretend: true }, audioContext: null, room: null, start: noop, stop: noop, retry: noop, takeOver: () => { globalThis.__tookOver = true; } });'));
+    b.onLoad({ filter: /^telemetry$/, namespace: 'stub' }, () => stub('export const track = () => {};'));
+    b.onLoad({ filter: /^audio-deck$/, namespace: 'stub' }, () => stub('export default function Deck({ showPhase }) { return <div data-testid="pretend-desk" data-phase={showPhase}>The sound desk</div>; }'));
+  } }],
+});
+
+// ── the pretend server ──
+const state = { program: null, look: null, calls: [], fail: false, live: true, ended: false, direction: normaliseDirection(DEFAULT_DIRECTION), prompt: null, pairings: [] };
+const css = fs.readFileSync(path.join(REPO, 'app/viewer.css'), 'utf8');
+const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--porcelain:#fdfffc;--ink:#011627;--teal:#2ec4b6;--red:#e71d36;--orange:#ff9f1c;--touch:44px}*,*::before,*::after{box-sizing:border-box}body{margin:0;background:#080d13}button{border:0;cursor:pointer;font:inherit}</style><link rel="stylesheet" href="/viewer.css"><div id="root"></div><script src="/studio.bundle.js"></script>`;
+const readBody = (req) => new Promise((res) => { let d = ''; req.on('data', (c) => { d += c; }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch { res({}); } }); });
+const showRow = () => ({ id: 'show-1', title: 'Friday live', room_name: 'show-abc', performance_mode: 'solo', orientation: 'portrait', slated_at: new Date(Date.now() + (state.live ? -60000 : 10 * 60000)).toISOString(), actual_started_at: state.live ? new Date(Date.now() - 60000).toISOString() : null, actual_ended_at: null, delivery_state: 'ok', look: state.look });
+const server = http.createServer(async (req, res) => {
+  const json = (body, status = 200) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
+  const url = req.url.split('?')[0];
+  if (url === '/api/token') return json({ token: 't', url: 'wss://pretend' });
+  if (url === '/studio.bundle.js') { res.setHeader('content-type', 'text/javascript'); return res.end(fs.readFileSync(path.join(OUT, 'studio.bundle.js'))); }
+  if (url === '/viewer.css') { res.setHeader('content-type', 'text/css'); return res.end(css); }
+  if (/\/console$/.test(url)) return json({ show: showRow(), slot: 'a', program: normaliseProgram(state.program), lastKitCheck: [{ item: 'camera_frames' }] });
+  if (/\/tick$/.test(url)) return json({ live: state.live, program: normaliseProgram(state.program), viewers: 12, delivery: { state: 'ok' }, prompt: state.prompt });
+  if (/\/go-live$/.test(url)) { state.calls.push({ goLive: true }); state.live = true; return json({ ok: true }); }
+  if (/\/end$/.test(url)) { state.calls.push({ end: true }); state.ended = true; return json({ ok: true }); }
+  if (/\/program$/.test(url) && req.method === 'POST') {
+    const body = await readBody(req); state.calls.push(body);
+    if (state.fail) return json({ error: 'We could not make that change. Try again.' }, 503);
+    const r = applyProgramChange(state.program, { take: body.take, mode: body.mode, look: body.look, transition: body.transition }, { by: body.by });
+    if (r.refused) return json({ error: r.refused }, 400);
+    state.program = r.program; if (r.showLook) state.look = r.showLook;
+    return json({ ok: true, program: r.program, look: state.look, note: programNote(r.program, { showLook: state.look }) });
+  }
+  if (url === '/api/artist/direction') {
+    if (req.method === 'PUT') { const body = await readBody(req); state.direction = normaliseDirection(body.settings); state.calls.push({ direction: state.direction }); }
+    return json({ settings: state.direction });
+  }
+  if (url === '/api/camfeed/pair') {
+    const body = await readBody(req);
+    if (body.action === 'list') return json({ pairings: state.pairings });
+    state.calls.push(body);
+    if (body.action === 'revoke') { state.pairings = state.pairings.filter((p) => p.id !== body.id); return json({ ok: true }); }
+    return json({ pairing: { code: 'ABC2K9', role: body.role, expiresAt: new Date(Date.now() + 600000).toISOString() } });
+  }
+  if (url === '/api/viewer/comments') return json({ comments: state.live ? [{ id: 1, author: 'kofi', body: 'Sounding good tonight' }] : [] });
+  if (url === '/api/show-prompts') { const body = await readBody(req); state.calls.push({ prompt: body, method: req.method }); state.prompt = req.method === 'POST' ? { id: 'p1', body: body.body } : null; return json({ ok: true }); }
+  if (url.startsWith('/api/')) return json({});
+  res.setHeader('content-type', 'text/html'); return res.end(html);
+}).listen(0);
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+const problems = [];
+const expect = (ok, msg) => { if (!ok) problems.push(`EXPECT FAILED: ${msg}`); };
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const t = (page, id) => page.locator(`[data-testid="${id}"]`);
+const PEOPLE = [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}]];
+const PAIRED = () => [{ id: 'pair-1', code: 'KX49PD', role: 'close', context: 'show', expiresAt: new Date(Date.now() + 600000).toISOString(), pairedAt: new Date(Date.now() - 600000).toISOString(), lastSeenAt: new Date().toISOString(), live: true }];
+const reset = (over = {}) => Object.assign(state, { program: null, look: null, calls: [], fail: false, live: true, ended: false, direction: normaliseDirection(DEFAULT_DIRECTION), prompt: null, pairings: PAIRED() }, over);
+const open = async (w, h, name, hash) => {
+  const page = await browser.newPage({ viewport: { width: w, height: h }, permissions: ['camera'] });
+  page.on('pageerror', (e) => problems.push(`pageerror (${name}): ${String(e).slice(0, 300)}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(`console (${name}): ${m.text().slice(0, 300)}`); });
+  await page.goto(`${base}#${encodeURIComponent(JSON.stringify(hash))}`);
+  await page.waitForTimeout(1600);
+  return page;
+};
+
+for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
+  reset();
+  const page = await open(w, h, name, { people: PEOPLE });
+  if (!(await t(page, 'studio-board').count())) { problems.push(`${name}: the board did not render. On the page: "${(await page.locator('body').innerText()).slice(0, 200)}"`); await page.close(); continue; }
+  const attr = (id, a) => t(page, id).getAttribute(a);
+  const program = () => state.calls.filter((c) => c.by);
+
+  // One dashboard, in sections, in the order a controller looks.
+  expect(await attr('studio-board', 'data-layout') === (name === 'laptop' ? 'wide' : 'stacked'), `${name}: the ${name === 'laptop' ? 'two-column' : 'one-column'} layout`);
+  const order = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="board-"][id^="board-"]')].map((e) => e.id.replace('board-', '')));
+  for (const key of ['picture', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience']) expect(order.includes(key), `${name}: the ${key} section is on the board, got ${order.join(',')}`);
+  expect(order[0] === 'picture', `${name}: the picture is first, got ${order.join(',')}`);
+  expect(await attr('studio-board', 'data-part') === 'performer' && (await t(page, 'board-part').innerText()).includes('is the controller'), `${name}: this computer performs and controls, and says so`);
+  expect((await t(page, 'board-live').innerText()).startsWith('LIVE'), `${name}: the show is live with a clock`);
+  expect((await t(page, 'delivery-state').innerText()) === 'DELIVERING', `${name}: delivery is reported`);
+  expect((await t(page, 'board-viewers').innerText()).includes('12'), `${name}: the viewer count`);
+  expect((await t(page, 'board-comments').innerText()).includes('Sounding good tonight'), `${name}: what viewers say`);
+  const wideOnes = await page.evaluate(() => (document.documentElement.scrollWidth <= window.innerWidth + 1 ? [] : [...document.querySelectorAll('.v-board *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest('.v-board-feeds') && !e.closest('.v-board-jump')).slice(0, 4).map((e) => `${e.tagName}.${String(e.className).slice(0, 30)}:${Math.round(e.getBoundingClientRect().right)}`)));
+  expect(wideOnes.length === 0, `${name}: nothing scrolls sideways, got ${wideOnes.join(' | ')}`);
+
+  // Picture.
+  expect(await attr('board-program', 'data-showing') === 'contestant-a-1' && (await t(page, 'board-on-air').innerText()).includes('MAIN'), `${name}: VIEWERS SEE shows the main camera`);
+  expect(await t(page, 'board-feed-main').count() === 1 && await t(page, 'board-feed-close').count() === 1, `${name}: both cameras are listed`);
+  expect(await page.evaluate(() => [...document.querySelectorAll('[data-testid="board-feeds"] video')].every((v) => v.readyState >= 2 && v.videoWidth > 0)), `${name}: and each is a live picture`);
+  if (name === 'laptop') for (const id of ['board-program', 'board-preview', 'board-take', 'board-auto']) { const r = await t(page, id).boundingBox(); expect(r && r.y >= 0 && r.y + r.height <= h + 0.5, `laptop: ${id} is on the first screen, got ${JSON.stringify(r)}`); }
+  await page.screenshot({ path: path.join(OUT, `studio-1-${name}.png`), fullPage: name === 'phone' });
+
+  // Direction: Auto to start; a take by hand is Manual; Auto hands back.
+  expect(await attr('board-auto', 'aria-pressed') === 'true', `${name}: the director starts on Auto`);
+  await t(page, 'board-feed-close').click(); await page.waitForTimeout(250);
+  expect(await attr('board-preview', 'data-showing') === 'camfeed-a-close-2' && await attr('board-program', 'data-showing') === 'contestant-a-1', `${name}: a picked camera goes to the preview and not on air`);
+  await t(page, 'board-take').click(); await page.waitForTimeout(400);
+  expect(program().at(-1)?.take === 'close' && program().at(-1)?.by === 'controller' && await attr('board-program', 'data-showing') === 'camfeed-a-close-2', `${name}: Take puts the previewed camera on air, got ${JSON.stringify(program().at(-1))}`);
+  expect(await attr('board-manual', 'aria-pressed') === 'true' && (await t(page, 'board-director-line').innerText()).includes('You are cutting'), `${name}: a take by hand is Manual, and the board says who is cutting`);
+  await t(page, 'board-auto').click(); await page.waitForTimeout(300);
+  expect(program().at(-1)?.mode === 'auto' && await attr('board-auto', 'aria-pressed') === 'true', `${name}: Auto hands the cutting back`);
+  await t(page, 'board-feed-main').dblclick(); await page.waitForTimeout(400);
+  expect(program().at(-1)?.take === 'main' && await attr('board-program', 'data-showing') === 'contestant-a-1', `${name}: a double-click takes a camera straight away`);
+  // Pace and moves are the artist's saved direction, changed from the board.
+  await t(page, 'board-pace-lively').click(); await t(page, 'board-move-pan').click(); await page.waitForTimeout(900);
+  const dir = state.calls.filter((c) => c.direction).at(-1)?.direction;
+  expect(dir && dir.pace === 'lively' && dir.techniques.pan === false && dir.techniques.cut === true, `${name}: pace and a switched-off move are saved, got ${JSON.stringify(dir && { pace: dir.pace, pan: dir.techniques.pan })}`);
+  await t(page, 'board-transition-fade').click(); await page.waitForTimeout(300);
+  expect(program().at(-1)?.transition?.type === 'fade' && await t(page, 'board-transition-length').count() === 1, `${name}: a transition is chosen and its length can be set`);
+
+  // Colour: tried in the preview, then used on one camera or on all.
+  await t(page, 'board-feed-close').click(); await page.waitForTimeout(200);
+  const before = program().length;
+  await t(page, 'board-look-mono').click(); await page.waitForTimeout(450);
+  expect(await attr('board-preview', 'data-look') === 'mono' && await attr('board-program', 'data-look') === 'none' && program().length === before, `${name}: a look being tried is only in the preview`);
+  await t(page, 'board-use-look').click(); await page.waitForTimeout(350);
+  expect(program().at(-1)?.look?.camera === 'close' && program().at(-1)?.look?.lut === 'mono' && program().at(-1)?.take === undefined, `${name}: Use puts the look on that camera without cutting, got ${JSON.stringify(program().at(-1))}`);
+  await t(page, 'board-look-warm').click().catch(() => {}); await page.waitForTimeout(200);
+  await t(page, 'board-use-look-all').click(); await page.waitForTimeout(350);
+  expect(program().at(-1)?.look?.camera === 'all', `${name}: a look can go on every camera, got ${JSON.stringify(program().at(-1))}`);
+
+  // Sound, prompts, devices.
+  expect(await t(page, 'pretend-desk').count() === 1 && await attr('pretend-desk', 'data-phase') === 'live', `${name}: the sound desk is on the board, in its live phase`);
+  await t(page, 'board-prompt-body').fill('What should I play next?'); await t(page, 'board-prompt-option-0').fill('The new one'); await t(page, 'board-prompt-option-1').fill('An old favourite');
+  await t(page, 'board-push-prompt').click(); await page.waitForTimeout(400);
+  const pushed = state.calls.find((c) => c.prompt && c.method === 'POST')?.prompt;
+  expect(pushed && pushed.room === 'show-abc' && pushed.body === 'What should I play next?' && pushed.options.length === 2, `${name}: a prompt is pushed to the show, got ${JSON.stringify(pushed)}`);
+  await page.waitForTimeout(3200);
+  expect(await t(page, 'board-open-prompt').count() === 1, `${name}: the open prompt is shown, with a way to close it`);
+  expect(await t(page, 'board-device-pair-1').count() === 1 && (await t(page, 'board-device-pair-1').innerText()).includes('Close camera'), `${name}: the paired phone is listed under Devices`);
+  await t(page, 'board-add-camera').click(); await page.waitForTimeout(600);
+  const invite = state.calls.find((c) => c.action === 'invite');
+  expect(invite && invite.context === 'show' && invite.show_id === 'show-1' && invite.room === 'show-abc', `${name}: Add camera makes a code for this show, got ${JSON.stringify(invite)}`);
+  expect((await t(page, 'board-add-panel-code').innerText()).replace(/\s/g, '') === 'ABC2K9', `${name}: and shows it`);
+  await t(page, 'board-add-panel-done').click();
+
+  // A change the server refuses is put back and said.
+  state.fail = true;
+  const showing = await attr('board-program', 'data-showing');
+  await t(page, showing === 'contestant-a-1' ? 'board-feed-close' : 'board-feed-main').click(); await page.waitForTimeout(150);
+  await t(page, 'board-take').click(); await page.waitForTimeout(450);
+  expect(await attr('board-program', 'data-showing') === showing && await t(page, 'board-said').count() === 1, `${name}: a refused change is put back and said`);
+  state.fail = false;
+
+  if (name === 'laptop') {
+    await page.locator('h1').click();
+    await page.keyboard.press('2'); await page.waitForTimeout(150);
+    expect(await attr('board-preview', 'data-showing') === 'camfeed-a-close-2', 'laptop: the 2 key lines up the second camera');
+    await page.keyboard.press('a'); await page.waitForTimeout(300);
+    expect(['auto', 'manual'].includes(program().at(-1)?.mode), 'laptop: the A key switches Auto and Manual');
+  } else {
+    expect(await page.locator('.v-board-jump a').count() === 7, 'phone: a row of buttons jumps to each section');
+    const small = await page.evaluate(() => [...document.querySelectorAll('.v-board button, .v-board a, .v-board input[type=range]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5) && !e.closest('[data-testid="pretend-desk"]') && !e.closest('.v-board-feeds'); }).map((e) => `${e.tagName}:${(e.innerText || e.getAttribute('aria-label') || '').slice(0, 24)}:${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
+    expect(small.length === 0, `phone: every control is at least 44px, got ${small.join(' | ')}`);
+  }
+  await page.screenshot({ path: path.join(OUT, `studio-2-${name}.png`), fullPage: true });
+
+  // End show: a tap does nothing, a hold ends it.
+  await t(page, 'end-show').scrollIntoViewIfNeeded();
+  await t(page, 'end-show').click(); await page.waitForTimeout(300);
+  expect(!state.ended, `${name}: a tap on End show does not end it`);
+  const box = await t(page, 'end-show').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(1900); await page.mouse.up(); await page.waitForTimeout(300);
+  expect(state.ended && await page.evaluate(() => globalThis.__went) === '/artist/post-show/show-1', `${name}: holding it ends the show and goes to the after-show screen`);
+  await page.close();
+}
+
+// Before the show: a countdown, this computer's camera, Go live now.
+reset({ live: false });
+{
+  const page = await open(1366, 800, 'before', { people: [] });
+  expect(await t(page, 'board-before').count() === 1 && (await t(page, 'board-live').innerText()) === 'NOT LIVE YET', 'before: the board waits, with a countdown');
+  expect(await attr0(page, 'studio-board', 'data-part') === 'waiting', 'before: nothing is being sent yet');
+  expect(await t(page, 'pretend-desk').count() === 1 && await attr0(page, 'pretend-desk', 'data-phase') === 'soundcheck', 'before: the sound desk is in its sound-check phase');
+  expect(await t(page, 'board-push-prompt').isDisabled(), 'before: a prompt cannot be pushed until the show is live');
+  await page.screenshot({ path: path.join(OUT, 'studio-0-before.png') });
+  await t(page, 'go-live-now').click(); await page.waitForTimeout(3600);
+  expect(state.calls.some((c) => c.goLive) && (await t(page, 'board-live').innerText()).startsWith('LIVE'), 'before: Go live now starts the show and the board goes live');
+  await page.close();
+}
+// A phone is performing: this computer is the controller only.
+reset();
+{
+  const page = await open(1366, 800, 'controller', { people: PEOPLE, publish: { phase: 'idle', elsewhere: true } });
+  expect(await attr0(page, 'studio-board', 'data-part') === 'controller' && (await t(page, 'board-part').innerText()).includes('sends no picture and no sound'), 'controller: the board says this computer only controls');
+  expect(await t(page, 'board-sound-none').count() === 1 && await t(page, 'pretend-desk').count() === 0, 'controller: the sound desk stays on the device that has the sound');
+  expect(await t(page, 'board-feed-main').count() === 1 && await t(page, 'board-take').count() === 1, 'controller: the cameras and Take are all there');
+  await t(page, 'publish-takeover').click(); await page.waitForTimeout(100);
+  expect(await page.evaluate(() => globalThis.__tookOver === true), 'controller: the show can be performed from this computer instead');
+  await page.close();
+}
+async function attr0(page, id, a) { return t(page, id).getAttribute(a); }
+
+await browser.close(); server.close();
+console.log(problems.length ? problems.join('\n') : 'ALL GOOD');
+console.log(`${problems.length} problems`);
+process.exit(problems.length ? 1 : 0);
