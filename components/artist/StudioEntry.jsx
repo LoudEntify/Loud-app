@@ -7,11 +7,10 @@
 // finishes Kit check and moves into the studio, the board they see is the
 // controller board."
 //
-// A solo show opens the board (components/artist/StudioBoard.jsx). A
-// Versus show opens the console, which has the controls two artists
-// share (Conversation, Perform, handing over the stage); the board does
-// not have those yet. The show is read once here to know which, and the
-// screen chosen reads it again for itself.
+// Every show opens the board (components/artist/StudioBoard.jsx). For a
+// few hours on 8 Dec a Versus still opened the older console, until the
+// board was given the controls two artists share. The show is read once
+// here so a show that cannot be opened says so before the board mounts.
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '../../lib/useSession';
@@ -21,7 +20,10 @@ import ConsoleScreen from './ConsoleScreen';
 import StudioBoard from './StudioBoard';
 
 /** 'board' | 'console', from the show. Exported for the test. */
-export const screenFor = (show) => (show?.performance_mode === 'versus' ? 'console' : 'board');
+// Every show opens the board since the board has the Stage section a
+// Versus needs (8 Dec 2026, later the same day). The console is kept in
+// the code and no page opens it.
+export const screenFor = () => 'board';
 
 export default function StudioEntry({ showId }) {
   const router = useRouter();

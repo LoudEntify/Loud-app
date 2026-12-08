@@ -304,6 +304,11 @@
 .v-live .v-board-seg { display: inline-flex; border: 1px solid var(--v-line-strong); border-radius: 12px; overflow: hidden; }
 .v-live .v-board-seg button { min-height: 48px; min-width: 96px; padding: 0 18px; font-size: 16px; font-weight: 700; color: var(--v-text); background: transparent; }
 .v-live .v-board-seg button[aria-pressed="true"] { background: var(--v-teal); color: var(--v-on-teal); }
+.v-live .v-board-choice { flex: 1 1 180px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 10px 14px; border-radius: 12px; border: 2px solid transparent; background: #ffffff10; color: var(--v-text); text-align: left; }
+.v-live .v-board-choice strong { font-size: 16px; }
+.v-live .v-board-choice span { font-size: 13px; color: var(--v-muted); }
+.v-live .v-board-choice[aria-pressed="true"] { border-color: var(--v-teal); background: #2ec4b61f; }
+.v-live .v-board-choice[data-tone="asking"] { border-color: var(--orange); background: #ff9f1c1f; }
 .v-live .v-board-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .v-live .v-board-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; color: var(--v-text); background: #ffffff10; border: 1px solid #ffffff1f; text-decoration: none; }
 .v-live .v-board-chip[aria-pressed="true"] { background: var(--v-teal); border-color: var(--v-teal); color: var(--v-on-teal); font-weight: 700; }
@@ -321,6 +326,7 @@
 .v-live .v-board-dot[data-state="connected"] { background: var(--v-teal); box-shadow: 0 0 0 4px #2ec4b626; }
 .v-live .v-board-dot[data-state="away"] { background: var(--orange); }
 .v-live .v-board-remote { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0 2px 22px; }
+.v-live .v-board-remote-moves { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .v-live .v-board-remote-zoom { display: inline-flex; align-items: center; gap: 6px; }
 .v-live .v-board-remote-zoom output { min-width: 48px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .v-live .v-board-remote .v-icon-btn { font-size: 22px; font-weight: 700; line-height: 1; }

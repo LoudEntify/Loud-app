@@ -31,9 +31,10 @@
 // asks the server through one route and shows the answer, so a phone's
 // controller and this board never disagree about what viewers see.
 //
-// Solo shows only. A Versus show keeps the console
-// (components/artist/ConsoleScreen.jsx) until the board has the stage
-// controls two artists share; components/artist/StudioEntry.jsx decides.
+// A Versus has one more section, Stage: Conversation, Perform, and the
+// request the other artist answers. Its picture is both artists, laid
+// out as viewers get it (lib/player/liveRoomRules.js stageFor). The
+// director does not cut in a Versus; the two artists choose the view.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '../../lib/useSession';
@@ -44,8 +45,8 @@ import { describePublishing, canRetry, isPublishing } from '../../lib/publishing
 import { getAudioHost, getAudioHostVersion, subscribeAudioHost } from '../../lib/audioHost';
 import { useShowRoom } from '../../lib/board/useShowRoom';
 import { useProgramme } from '../../lib/board/useProgramme';
-import { BOARD_SECTIONS, boardLayout, boardPart, directorLine, clock } from '../../lib/board/sections.js';
-import { roleOfIdentity, onAirCamera } from '../../lib/player/liveRoomRules';
+import { BOARD_SECTIONS, sectionsFor, boardLayout, boardPart, directorLine, clock } from '../../lib/board/sections.js';
+import { roleOfIdentity, slotOfIdentity, onAirCamera, stageFor } from '../../lib/player/liveRoomRules';
 import { lookFor, lookIsOn, MAX_TRANSITION_MS } from '../../lib/program';
 import { LOOK_CHOICES, TRANSITION_CHOICES, TECHNIQUES, PACES, normaliseDirection } from '../../lib/direction';
 import { TRANSITIONS } from '../../lib/pipeline/transitions';
@@ -106,6 +107,7 @@ export default function StudioBoard({ showId }) {
   const holdRef = useRef(null);
   const saveTimer = useRef(null);
   const previewRef = useRef(null);
+  const beatRef = useRef(null);
 
   const show = data?.show; const slot = data?.slot || 'a';
   const live = Boolean(tick?.live ?? (show?.actual_started_at && !show?.actual_ended_at));
@@ -137,9 +139,35 @@ export default function StudioBoard({ showId }) {
       if (!stop && c.ok && c.data.comments.length) { lastComment.current = newestCommentId(lastComment.current, c.data.comments); setComments((p) => mergeComments(p, c.data.comments, 60)); }
     };
     beat();
+    beatRef.current = beat;
     const t = setInterval(beat, 3000);
-    return () => { stop = true; clearInterval(t); };
+    return () => { stop = true; beatRef.current = null; clearInterval(t); };
   }, [accessToken, show?.id, showId, hear]);
+
+  // The director's next cut is due at a known moment (the heartbeat's
+  // answer says in how long). One extra heartbeat is sent at that moment,
+  // so the cut is made on time instead of on whichever heartbeat is next.
+  // The server still decides: this only asks at the right moment.
+  //
+  // At most one extra heartbeat per shot. If the cut is not made on that
+  // one (another screen got there first, or the server could not write
+  // it), the ordinary heartbeat picks it up; the board never asks again
+  // and again for the same cut.
+  const dueInMs = tick?.director?.dueInMs;
+  const shot = program.cutSeq;
+  const duePlanned = useRef(null);
+  const askedFor = useRef(null);
+  useEffect(() => {
+    if (dueInMs == null || dueInMs > 20000 || askedFor.current === shot) return undefined;
+    const at = Date.now() + dueInMs;
+    // The same due time heard again on the next heartbeat is not a new plan.
+    if (duePlanned.current && duePlanned.current.shot === shot && Math.abs(duePlanned.current.at - at) < 400) return undefined;
+    clearTimeout(duePlanned.current?.timer);
+    const timer = setTimeout(() => { duePlanned.current = null; askedFor.current = shot; beatRef.current?.(); }, dueInMs + 40);
+    duePlanned.current = { at, timer, shot };
+    return undefined;
+  }, [dueInMs, tick, shot]);
+  useEffect(() => () => clearTimeout(duePlanned.current?.timer), []);
 
   // ── this computer's part ──────────────────────────────────────
   const publish = useArtistPublish({ showId, accessToken, enabled: Boolean(show?.actual_started_at) });
@@ -182,7 +210,12 @@ export default function StudioBoard({ showId }) {
 
   // ── the room: every camera, and what the room has been told ───
   const onNote = useCallback((note) => { hear(note); if (note.seq > 0 || note.look) setShowLook(note.look || { lut: 'none', strength: 1 }); }, [hear, setShowLook]);
-  const { cameras, linkState } = useShowRoom({ roomName: live ? show?.room_name : null, slot, onNote });
+  // A Versus stage is both artists, so the room is read for both; the
+  // cameras this board lists and cuts between are this artist's own.
+  const isVersus = show?.performance_mode === 'versus';
+  const { cameras: roomCameras, linkState } = useShowRoom({ roomName: live ? show?.room_name : null, slot, onNote, allSlots: isVersus });
+  const cameras = useMemo(() => (isVersus ? roomCameras.filter((c) => (slotOfIdentity(c.identity) || 'a') === slot) : roomCameras), [isVersus, roomCameras, slot]);
+  const versusView = tick?.versusView || show?.versus_view || 'conversation';
 
   const onAirCam = onAirCamera(cameras, { cut: program.cut, slot });
   const onAirRole = onAirCam ? roleOfIdentity(onAirCam.identity) : null;
@@ -306,6 +339,23 @@ export default function StudioBoard({ showId }) {
   function holdEnd() { clearInterval(holdRef.current); setHoldPct(0); }
   useEffect(() => () => clearInterval(holdRef.current), []);
 
+  // ── a Versus: who is on stage ─────────────────────────────────
+  // The same two routes the console used. Conversation is immediate.
+  // Perform while the other artist is on stage asks them first, and
+  // they hand over or say not yet.
+  const pending = tick?.pendingRequest || null;
+  async function versus(action) {
+    const r = await api(`/api/artist/shows/${showId}/versus`, { method: 'POST', accessToken, body: { action } });
+    if (!r.ok) { say(r.data?.error || 'That did not reach the show. Try again.'); return; }
+    setTick((t) => ({ ...(t || {}), ...(r.data.view ? { versusView: r.data.view } : {}), ...(r.data.request ? { pendingRequest: r.data.request } : {}) }));
+  }
+  async function answerRequest(answer) {
+    if (!pending) return;
+    const r = await api(`/api/artist/shows/${showId}/stage-request`, { method: 'POST', accessToken, body: { requestId: pending.id, answer } });
+    if (r.ok) setTick((t) => ({ ...(t || {}), pendingRequest: null, ...(r.data.view ? { versusView: r.data.view } : {}) }));
+    else say(r.data?.error || 'That did not reach the show. Try again.');
+  }
+
   async function pushPrompt(p) {
     setBusy('prompt');
     const r = await api('/api/show-prompts', { method: 'POST', accessToken, body: { room: show.room_name, kind: 'choice', body: p.body, options: p.options, source: p.key ? 'saved' : 'composed', key: p.key } });
@@ -329,7 +379,8 @@ export default function StudioBoard({ showId }) {
   const elapsed = show.actual_started_at ? now - Date.parse(show.actual_started_at) : 0;
   const delivery = tick?.delivery?.state || show.delivery_state;
   const viewers = tick?.viewers ?? 0;
-  const savedPrompts = SHOW_PROMPTS.filter((p) => !p.versusOnly).slice(0, 4);
+  const savedPrompts = SHOW_PROMPTS.filter((p) => isVersus || !p.versusOnly).slice(0, 4);
+  const names = { a: show.artist?.display_name || 'Artist A', b: show.artist_b?.display_name || 'Artist B' };
   const promptReady = prompt.body.trim() && prompt.options.filter((o) => o.trim()).length >= 2;
 
   const picture = (
@@ -340,8 +391,10 @@ export default function StudioBoard({ showId }) {
             <div className="v-col" style={{ gap: 6, minWidth: 0 }}>
               <span className="v-board-label">VIEWERS SEE</span>
               <StageBox testid="board-program" tone="air" cameras={cameras} transition={program.transition} landscape={landscape}
-                layers={onAirCam ? [{ identity: onAirCam.identity, role: 'full', rect: WHOLE, look: lookOf(onAirCam.identity) }] : []} />
-              <strong style={{ fontSize: 14 }} data-testid="board-on-air">{onAirRole ? `ON AIR · ${cameraLabel(onAirRole).toUpperCase()}` : 'NOTHING ON AIR YET'}</strong>
+                layers={isVersus
+                  ? stageFor({ cameras: roomCameras, mode: 'versus', view: versusView, cut: program.cut, slot, orientation: show.orientation }).map((l) => ({ identity: l.camera.identity, role: l.role, rect: l.rect, look: lookOf(l.camera.identity) }))
+                  : onAirCam ? [{ identity: onAirCam.identity, role: 'full', rect: WHOLE, look: lookOf(onAirCam.identity) }] : []} />
+              <strong style={{ fontSize: 14 }} data-testid="board-on-air">{isVersus ? (versusView === 'conversation' ? 'ON AIR · CONVERSATION' : `ON AIR · ${(names[versusView === 'a_performing' ? 'a' : 'b'] || 'Artist').toUpperCase()} PERFORMING`) : onAirRole ? `ON AIR · ${cameraLabel(onAirRole).toUpperCase()}` : 'NOTHING ON AIR YET'}</strong>
             </div>
             <div className="v-col" style={{ gap: 6, minWidth: 0 }}>
               <span className="v-board-label">PREVIEW</span>
@@ -352,7 +405,7 @@ export default function StudioBoard({ showId }) {
               </span>
             </div>
           </div>
-          <button type="button" className="v-board-take" onClick={() => take()} disabled={!previewRole || Boolean(busy) || (previewIsOnAir && !changedLook)} data-testid="board-take">
+          <button type="button" className="v-board-take" onClick={() => take()} disabled={!previewRole || Boolean(busy) || (previewIsOnAir && !changedLook) || (isVersus && slot !== 'a')} data-testid="board-take">
             {busy === 'take' ? 'Taking' : previewIsOnAir && !changedLook ? 'On air' : `Take ${previewRole ? cameraLabel(previewRole) : ''}`}
           </button>
           <div className="v-col" style={{ gap: 6 }}>
@@ -387,6 +440,29 @@ export default function StudioBoard({ showId }) {
       {said ? <div role="status" style={{ color: 'var(--orange)', fontSize: 15 }} data-testid="board-said">{said}</div> : null}
     </Section>
   );
+
+  const myView = slot === 'a' ? 'a_performing' : 'b_performing';
+  const onStage = versusView === myView;
+  const askedByMe = pending && pending.from_slot === slot;
+  const askedOfMe = pending && pending.to_slot === slot;
+  const stageSection = isVersus ? (
+    <Section id="stage">
+      <div className="v-row" style={{ gap: 8, flexWrap: 'wrap' }} data-testid="versus-controls">
+        <button type="button" className="v-board-choice" aria-pressed={versusView === 'conversation'} onClick={() => versus('conversation')} data-testid="conversation"><strong>Conversation</strong><span>Both of you, side by side</span></button>
+        {askedByMe
+          ? <span className="v-board-choice" data-tone="asking" data-testid="asking"><strong>Asking {names[pending.to_slot] || 'them'}</strong><span>Waiting for a reply</span></span>
+          : <button type="button" className="v-board-choice" aria-pressed={onStage} onClick={() => versus('perform')} data-testid="perform"><strong>Perform</strong><span>{onStage ? 'You are on the main stage' : 'You take the main stage'}</span></button>}
+      </div>
+      {askedOfMe ? (
+        <div className="v-board-open-prompt" role="alert" data-testid="stage-request">
+          <span className="v-col" style={{ gap: 2, flex: '1 1 220px', minWidth: 0 }}><span className="v-board-label">STAGE REQUEST</span><strong style={{ fontSize: 16 }}>{names[pending.from_slot] || 'The other artist'} wants to perform</strong><span className="v-muted" style={{ fontSize: 13 }}>If you hand over, the screen switches to them and you move to the small window.</span></span>
+          <button type="button" className="v-btn v-btn-teal" onClick={() => answerRequest('handover')} data-testid="handover">Hand over the stage</button>
+          <button type="button" className="v-btn v-btn-ghost-light" onClick={() => answerRequest('not_yet')} data-testid="not-yet">Not yet</button>
+        </div>
+      ) : null}
+      <span className="v-muted" style={{ fontSize: 13 }}>In a Versus the two of you choose the view, so the director does not cut between you. {slot === 'a' ? 'Your own cameras are yours to take.' : 'Cuts between cameras are the first artist\'s to make.'}</span>
+    </Section>
+  ) : null;
 
   const directionSection = (
     <Section id="direction" extra={<span className="v-muted" style={{ fontSize: 13 }} role="status">{directionSave === 'saving' ? 'Saving' : directionSave === 'saved' ? 'Saved' : directionSave === 'error' ? 'Not saved' : ''}</span>}>
@@ -527,11 +603,11 @@ export default function StudioBoard({ showId }) {
         </div>
         <span className="v-board-pill" data-tone={live ? 'air' : 'plain'} data-testid="board-live">{live ? `LIVE · ${clock(elapsed)}` : 'NOT LIVE YET'}</span>
         {live ? <span className="v-board-pill" data-tone={delivery === 'ok' ? 'ok' : 'warn'} data-testid="delivery-state">{delivery === 'ok' ? 'DELIVERING' : delivery === 'reconnecting' ? 'RECONNECTING' : 'STARTING'}</span> : null}
-        {live ? (
+        {live && slot === 'a' ? (
           <button type="button" className="v-board-end" onMouseDown={holdStart} onMouseUp={holdEnd} onMouseLeave={holdEnd} onTouchStart={holdStart} onTouchEnd={holdEnd} onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) holdStart(); }} onKeyUp={holdEnd} disabled={ending} data-testid="end-show" aria-label="End show. Press and hold.">
             <i style={{ width: `${holdPct}%` }} aria-hidden="true" /><span>{ending ? 'Ending' : 'Hold to end show'}</span>
           </button>
-        ) : <a className="v-btn v-btn-ghost-light" href="/profile">Leave</a>}
+        ) : !live ? <a className="v-btn v-btn-ghost-light" href="/profile">Leave</a> : null}
       </header>
       {/* On its own line, under the header: a line that appears beside
           End show would move the button out from under a finger that is
@@ -546,12 +622,12 @@ export default function StudioBoard({ showId }) {
       {notice ? <div className="v-error" role="alert"><span>{notice}</span><button type="button" className="v-btn v-btn-ghost-light" onClick={() => setNotice(null)}>Dismiss</button></div> : null}
       {layout === 'stacked' ? (
         <nav className="v-board-jump" aria-label="Sections of the board">
-          {BOARD_SECTIONS.map((s) => <a key={s.key} href={`#board-${s.key}`} className="v-board-chip">{s.title}</a>)}
+          {sectionsFor({ versus: isVersus }).map((s) => <a key={s.key} href={`#board-${s.key}`} className="v-board-chip">{s.title}</a>)}
         </nav>
       ) : null}
       <div className="v-board-grid">
         <div className="v-board-col" data-col="picture">{picture}{layout === 'wide' ? audienceSection : null}</div>
-        <div className="v-board-col" data-col="desk">{directionSection}{colourSection}{soundSection}{promptsSection}{devicesSection}{layout === 'wide' ? null : audienceSection}</div>
+        <div className="v-board-col" data-col="desk">{stageSection}{directionSection}{colourSection}{soundSection}{promptsSection}{devicesSection}{layout === 'wide' ? null : audienceSection}</div>
       </div>
     </div>
   );

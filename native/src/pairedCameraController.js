@@ -75,6 +75,10 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     else if (kind === 'capability') note(payload?.line);
     else if (kind === 'frameRate' && payload?.changed) note(payload.reason);
     else if (kind === 'error') set({ sending: false, error: String(payload?.message || payload || 'The camera stopped.') });
+    // The controller has asked something of this camera and the server
+    // has tapped it on the shoulder (lib/cameraNudge.js): check in now
+    // instead of at the next turn of the timer.
+    else if (kind === 'nudge') poll();
   };
 
   /** Close whatever is open. Always in turn. */
@@ -165,7 +169,26 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
       if (s.do === 'lens') await setLens({ facing: s.facing, flip: s.flip });
       else if (s.do === 'turn') await setTurned(s.turned);
       else if (s.do === 'zoom') await setZoom(s.zoom);
+      else if (s.do === 'move') await move(s.move);
     }
+    // Say what was done straight away, so the controller is not left
+    // showing "Sent" until the next turn of the timer. Not from inside
+    // this check-in: it has not finished.
+    if (steps.length) reportSoon();
+  }
+
+  /** One more check-in, as soon as the one in hand has finished. */
+  function reportSoon() {
+    Promise.resolve().then(async () => { for (let i = 0; i < 40 && polling; i += 1) await new Promise((r) => setTimeout(r, 25)); if (credential && !polling) poll(); });
+  }
+
+  /** A move asked for by the controller or the director: a moving zoom, a pan, a bop. */
+  async function move(m) {
+    const s = session;
+    if (!s || typeof s.move !== 'function') return;
+    let r;
+    try { r = await s.move(m); } catch { r = null; }
+    if (session === s) set({ zoom: r?.zoom ?? s.shot?.zoom ?? state.zoom });
   }
 
   /**

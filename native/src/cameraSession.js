@@ -33,7 +33,7 @@ import { normaliseProfile } from '@loud/lib/camera/survey.js';
 import { facingCapability, describeFacing, mirrorRule, FACINGS } from '@loud/lib/camera/facing.js';
 import { resolveFrameRate, frameRateWarnings, smoothChoices, steadyFps, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
 import { orientationPlan, normaliseOrientation, physicalOrientation, orientationMismatch } from '@loud/lib/camera/orientation.js';
-import { capsFor, zoomPlan, chooseZoomMode, SHOT_HOME } from '@loud/lib/camera/zoomPlan.js';
+import { capsFor, zoomPlan, panPlan, bopPlan, chooseZoomMode, SHOT_HOME } from '@loud/lib/camera/zoomPlan.js';
 import { wantsTrack } from '@loud/lib/roomSubscriptions.js';
 
 const APP_VERSION = '0.1.0';
@@ -116,6 +116,14 @@ export class CameraSession {
     this.room = new Room();
     this.room.on(RoomEvent.ConnectionStateChanged, (s) => this.onEvent('link', { state: String(s) }));
     this.room.on(RoomEvent.Disconnected, (r) => this.onEvent('link', { state: 'disconnected', detail: r != null ? String(r) : null }));
+    // The server changes this camera's own note in the room when the
+    // controller has asked something of it (lib/cameraNudge.js). That is
+    // the whole message: check in now. What was asked comes from the
+    // check-in, as it always has.
+    this.room.on(RoomEvent.ParticipantMetadataChanged, (_was, participant) => {
+      const me = this.room?.localParticipant;
+      if (!participant || participant === me || participant?.identity === me?.identity) this.onEvent('nudge', null);
+    });
     // Nothing is taken from the room unless this session asks for it
     // (see `wants`, below). The old default took everything, sound
     // included.
@@ -270,6 +278,37 @@ export class CameraSession {
       const applied = Number.isFinite(r?.stepsApplied) ? r.stepsApplied : plan.steps.length;
       this.shot = r?.cancelled && applied < plan.steps.length ? (plan.shots[Math.max(0, applied - 1)] || this.shot) : plan.to;
       return { ok: true, zoom: this.shot.zoom, clamped: Boolean(r?.clamped || plan.clamped), reason: r?.reason || plan.reason || null };
+    };
+    const after = (this.zooming || Promise.resolve()).then(run, run);
+    this.zooming = after.catch(() => {});
+    return after;
+  }
+
+  /**
+   * A move, done once: a moving zoom to a target, a pan, or a bop
+   * (lib/cameraRemote.js cleanMove). The plans and the native call are
+   * the ones the device tests proved (src/spike/runtime.js runMove);
+   * this is that function for a camera in a show. It waits its turn
+   * behind any zoom already moving, for the reason setZoom gives.
+   *
+   * Resolves { ok, zoom, refused, reason }. A pan with no room to move
+   * is refused by its plan and nothing is sent to the lens.
+   */
+  async move(m) {
+    if (!this.track) return { ok: false, zoom: this.shot.zoom, refused: true, reason: 'the camera is not running yet' };
+    if (m?.type === 'zoom') { const r = await this.setZoom(m.to, m.durationMs); return { ...r, refused: !r.ok }; }
+    const run = async () => {
+      const profile = this.facingProfile();
+      const caps = capsFor(profile, this.lastState || LoudCamera.getState() || {});
+      const stepMs = 1000 / (this.fps || FRAME_RATE_DEFAULT);
+      const plan = m?.type === 'bop'
+        ? bopPlan({ direction: m.direction, bpm: m.bpm, durationMs: m.durationMs, shot: this.shot, caps, stepMs })
+        : panPlan({ direction: m.direction, durationMs: m.durationMs, shot: this.shot, caps, stepMs });
+      if (plan.refused) return { ok: false, zoom: this.shot.zoom, refused: true, reason: plan.reason || null };
+      const r = await LoudCamera.move(m.type, plan.mode, plan.steps, m.type === 'bop' ? plan.amplitudeRequested : plan.travelRequested);
+      const applied = Number.isFinite(r?.stepsApplied) ? r.stepsApplied : plan.steps.length;
+      this.shot = r?.cancelled && applied < plan.steps.length ? (plan.shots[Math.max(0, applied - 1)] || this.shot) : plan.to;
+      return { ok: true, zoom: this.shot.zoom, refused: false, reason: r?.reason || plan.reason || null };
     };
     const after = (this.zooming || Promise.resolve()).then(run, run);
     this.zooming = after.catch(() => {});

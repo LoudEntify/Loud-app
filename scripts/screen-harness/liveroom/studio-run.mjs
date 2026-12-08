@@ -43,7 +43,7 @@ const state = { program: null, look: null, calls: [], fail: false, live: true, e
 const css = fs.readFileSync(path.join(REPO, 'app/viewer.css'), 'utf8');
 const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--porcelain:#fdfffc;--ink:#011627;--teal:#2ec4b6;--red:#e71d36;--orange:#ff9f1c;--touch:44px}*,*::before,*::after{box-sizing:border-box}body{margin:0;background:#080d13}button{border:0;cursor:pointer;font:inherit}</style><link rel="stylesheet" href="/viewer.css"><div id="root"></div><script src="/studio.bundle.js"></script>`;
 const readBody = (req) => new Promise((res) => { let d = ''; req.on('data', (c) => { d += c; }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch { res({}); } }); });
-const showRow = () => ({ id: 'show-1', title: 'Friday live', room_name: 'show-abc', performance_mode: 'solo', orientation: 'portrait', slated_at: new Date(Date.now() + (state.live ? -60000 : 10 * 60000)).toISOString(), actual_started_at: state.live ? new Date(Date.now() - 60000).toISOString() : null, actual_ended_at: null, delivery_state: 'ok', look: state.look });
+const showRow = () => ({ id: 'show-1', title: 'Friday live', room_name: 'show-abc', performance_mode: state.versus ? 'versus' : 'solo', versus_view: state.view, artist: { display_name: 'Kofi' }, artist_b: { display_name: 'Nia' }, orientation: 'portrait', slated_at: new Date(Date.now() + (state.live ? -60000 : 10 * 60000)).toISOString(), actual_started_at: state.live ? new Date(Date.now() - 60000).toISOString() : null, actual_ended_at: null, delivery_state: 'ok', look: state.look });
 const server = http.createServer(async (req, res) => {
   const json = (body, status = 200) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
   const url = req.url.split('?')[0];
@@ -51,7 +51,9 @@ const server = http.createServer(async (req, res) => {
   if (url === '/studio.bundle.js') { res.setHeader('content-type', 'text/javascript'); return res.end(fs.readFileSync(path.join(OUT, 'studio.bundle.js'))); }
   if (url === '/viewer.css') { res.setHeader('content-type', 'text/css'); return res.end(css); }
   if (/\/console$/.test(url)) return json({ show: showRow(), slot: 'a', program: normaliseProgram(state.program), lastKitCheck: [{ item: 'camera_frames' }] });
-  if (/\/tick$/.test(url)) return json({ live: state.live, program: normaliseProgram(state.program), viewers: 12, delivery: { state: 'ok' }, prompt: state.prompt });
+  if (/\/tick$/.test(url)) return json({ live: state.live, program: normaliseProgram(state.program), viewers: 12, delivery: { state: 'ok' }, prompt: state.prompt, versusView: state.view, pendingRequest: state.request, director: state.director });
+  if (/\/versus$/.test(url)) { const body = await readBody(req); state.calls.push({ versus: body.action }); if (body.action === 'conversation') state.view = 'conversation'; else state.view = 'a_performing'; return json({ view: state.view }); }
+  if (/\/stage-request$/.test(url)) { const body = await readBody(req); state.calls.push({ answer: body.answer }); state.request = null; if (body.answer === 'handover') state.view = 'b_performing'; return json({ view: state.view }); }
   if (/\/go-live$/.test(url)) { state.calls.push({ goLive: true }); state.live = true; return json({ ok: true }); }
   if (/\/end$/.test(url)) { state.calls.push({ end: true }); state.ended = true; return json({ ok: true }); }
   if (/\/program$/.test(url) && req.method === 'POST') {
@@ -94,7 +96,7 @@ const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream',
 const t = (page, id) => page.locator(`[data-testid="${id}"]`);
 const PEOPLE = [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}]];
 const PAIRED = () => [{ id: 'pair-1', code: 'KX49PD', role: 'close', context: 'show', expiresAt: new Date(Date.now() + 600000).toISOString(), pairedAt: new Date(Date.now() - 600000).toISOString(), lastSeenAt: new Date().toISOString(), live: true, remote: null, device: { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, seq: 0 } }];
-const reset = (over = {}) => Object.assign(state, { program: null, look: null, calls: [], fail: false, live: true, ended: false, direction: normaliseDirection(DEFAULT_DIRECTION), prompt: null, pairings: PAIRED() }, over);
+const reset = (over = {}) => Object.assign(state, { versus: false, view: 'conversation', request: null, director: null, program: null, look: null, calls: [], fail: false, live: true, ended: false, direction: normaliseDirection(DEFAULT_DIRECTION), prompt: null, pairings: PAIRED() }, over);
 const open = async (w, h, name, hash) => {
   const page = await browser.newPage({ viewport: { width: w, height: h }, permissions: ['camera'] });
   page.on('pageerror', (e) => problems.push(`pageerror (${name}): ${String(e).slice(0, 300)}`));
@@ -183,6 +185,13 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.facing === 'front', `${name}: the lens can be changed to the front camera`);
   await t(page, 'remote-flip-pair-1').click(); await page.waitForTimeout(300);
   expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.flip === true, `${name}: and mirrored`);
+  // A move, done once by the phone's own lens.
+  await t(page, 'remote-push-pair-1').click(); await page.waitForTimeout(300);
+  const push = state.calls.filter((c) => c.action === 'control').at(-1)?.change.move;
+  expect(push && push.type === 'zoom' && push.to > 1.5 && push.durationMs === 4000, `${name}: Push in asks for a moving zoom, got ${JSON.stringify(push)}`);
+  await t(page, 'remote-pan-left-pair-1').click(); await page.waitForTimeout(300);
+  await t(page, 'remote-bop-pair-1').click(); await page.waitForTimeout(300);
+  expect(state.calls.filter((c) => c.action === 'control').slice(-2).map((c) => c.change.move?.type).join() === 'pan,bop', `${name}: and a pan and a bop`);
   await t(page, 'board-add-camera').click(); await page.waitForTimeout(600);
   const invite = state.calls.find((c) => c.action === 'invite');
   expect(invite && invite.context === 'show' && invite.show_id === 'show-1' && invite.room === 'show-abc', `${name}: Add camera makes a code for this show, got ${JSON.stringify(invite)}`);
@@ -231,6 +240,42 @@ reset({ live: false });
   await page.screenshot({ path: path.join(OUT, 'studio-0-before.png') });
   await t(page, 'go-live-now').click(); await page.waitForTimeout(3600);
   expect(state.calls.some((c) => c.goLive) && (await t(page, 'board-live').innerText()).startsWith('LIVE'), 'before: Go live now starts the show and the board goes live');
+  await page.close();
+}
+// The director's next cut is due in 700 ms: the board sends a heartbeat then, not three seconds later.
+reset();
+{
+  const page = await open(1366, 800, 'due', { people: PEOPLE });
+  let ticks = 0; page.on('request', (r) => { if (/\/tick$/.test(r.url())) ticks += 1; });
+  state.director = { reason: 'holding', dueInMs: 700 };
+  const start = ticks;
+  for (let i = 0; i < 40 && ticks === start; i += 1) await page.waitForTimeout(100);   // the ordinary heartbeat that brings the due time
+  const heard = ticks; const t0 = Date.now();
+  for (let i = 0; i < 20 && ticks === heard; i += 1) await page.waitForTimeout(100);
+  const took = Date.now() - t0;
+  expect(ticks > heard && took < 1500, `due: a heartbeat was sent when the cut fell due, not three seconds later (after ${took} ms)`);
+  // The pretend server never makes the cut. The board must not ask again and again for it.
+  const after = ticks; await page.waitForTimeout(2000);
+  expect(ticks - after <= 1, `due: at most one extra heartbeat per shot, got ${ticks - after} more in two seconds`);
+  await page.close();
+}
+// A Versus: both artists on the stage, and the controls they share.
+reset({ versus: true, view: 'a_performing' });
+{
+  const page = await open(1366, 800, 'versus', { people: [['contestant-a-1', { mic: true }], ['contestant-b-1', { mic: true }]] });
+  expect(await t(page, 'board-stage').count() === 1 && await t(page, 'versus-controls').count() === 1, 'versus: the board has its Stage section');
+  expect((await t(page, 'board-on-air').innerText()).includes('KOFI PERFORMING'), `versus: the picture says who is performing, got ${await t(page, 'board-on-air').innerText()}`);
+  expect(await page.evaluate(() => document.querySelectorAll('[data-testid="board-program"] canvas, [data-testid="board-program"] video').length >= 1), 'versus: the stage is drawn');
+  expect(await t(page, 'board-feed-main').count() === 1 && await page.locator('[data-testid="board-feeds"] button').count() === 1, 'versus: the cameras listed are this artist\'s own');
+  expect(await t(page, 'perform').getAttribute('aria-pressed') === 'true', 'versus: artist A is on stage');
+  await t(page, 'conversation').click(); await page.waitForTimeout(400);
+  expect(state.calls.some((c) => c.versus === 'conversation') && (await t(page, 'board-on-air').innerText()).includes('CONVERSATION'), 'versus: Conversation is immediate');
+  state.request = { id: 'r1', from_slot: 'b', to_slot: 'a' };
+  await page.waitForTimeout(3400);
+  expect(await t(page, 'stage-request').count() === 1 && (await t(page, 'stage-request').innerText()).includes('Nia wants to perform'), 'versus: the other artist\'s request is shown');
+  await t(page, 'handover').click(); await page.waitForTimeout(400);
+  expect(state.calls.some((c) => c.answer === 'handover') && await t(page, 'stage-request').count() === 0, 'versus: handing over answers it');
+  await page.screenshot({ path: path.join(OUT, 'studio-3-versus.png') });
   await page.close();
 }
 // A phone is performing: this computer is the controller only.

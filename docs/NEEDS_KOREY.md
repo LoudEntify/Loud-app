@@ -856,13 +856,19 @@ Minutes 8 to 10. Prompts, sound, end.
 
 What to tell me afterwards: any black or frozen frame at a cut; any Take that took more than a second or two to show; the director cutting while on Manual; the phone not following a control, or taking much longer than four seconds; anything on the board you had to hunt for.
 
+**Added later on 8 Dec (your message of 20:17): four of the limits are gone. Install the newest phone build again before the test.**
+
+- [ ] **Phone control is now near instant.** Press Zoom in under Devices: the phone should move within about a second, not four. If it still takes four seconds, tell me: it means the quick signal is not reaching the phone and it is falling back to the old way.
+- [ ] **Moves.** Under Devices, on the phone's row, press Push in: the phone zooms in slowly over four seconds. Pull out brings it back. Pan left, Pan right and Bop each run once. A pan needs room to move, so push in first.
+- [ ] **The director's moves.** On Auto, watch the Close camera when the director cuts to it. On some visits (about four in ten) it pushes in, pans or bops while on air. After a push in it is back at its starting zoom the next time it comes round. Switch a move off under Direction ("Moving zoom", "Pan", "Bop") and the director stops using it.
+- [ ] **Cuts on time.** On Lively the cuts should feel regular, not bunched or late.
+- [ ] **A Versus on the board.** Book a Versus with a second artist account in another browser. Both open the show: each sees the board with a Stage section. One presses Perform while the other is on stage: the other gets "wants to perform" with Hand over and Not yet. Conversation puts you both side by side at once. Only the first artist has End show and the cuts between cameras.
+
 Known limits, so they are not mistaken for faults:
-- **Viewers still get one camera at a time, not the finished stream,** until the LiveKit plan is changed (see "Viewers receive one finished stream" below). The board's VIEWERS SEE window shows the cuts, looks and transitions as they are meant to go out.
-- A control sent to the phone arrives within about four seconds, not at once. If that feels too slow in the test, say so: there is a faster way that needs a change to what a camera's pass can do.
-- The director cuts between cameras. Its moves inside a shot (moving zoom, pan, bop) and B-roll inserts are not in yet.
-- A cut by the director lands on the heartbeat, so it can be a second or two after it is due. A Take by you is immediate.
-- A Versus show still opens the older console.
-- The phone's own controller has not been brought up to the board's sections, and the layouts for fold phones and tablets are not built yet. That is the next piece, after this test, because what the test shows will change the board.
+- **Viewers still get one camera at a time, not the finished stream,** until the LiveKit plan is changed (see "Viewers receive one finished stream" below). The board's VIEWERS SEE window shows the cuts, looks and transitions as they are meant to go out. Viewers do see the camera moves, because the phone performs them.
+- **B-roll inserts are not in.** A clip can only be put in where the show is composed, and that picture reaches viewers only as the finished stream. It will be built with the finished stream.
+- The laptop's own camera has no lens to move, so moves are for paired phones.
+- The phone's own controller has not been brought up to the board's sections, and the layouts for fold phones and tablets are not built yet. That is the next piece, after this test.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
