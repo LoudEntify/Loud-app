@@ -39,6 +39,7 @@ A safety guard fails the build on purpose if any Preview build, or any `staging`
 - **20261023120000_direction_settings_show_look.sql** (PR: Direction settings). New table `direction_settings` with row-level security (an artist reads only their own row; writes go through the audited route) and a new `shows.look` column. Risk, in plain English: low. The policy is a single owner check; a mistake would show an artist their own settings only or nothing. Verification queries are in the migration file; run them on staging after the pipeline applies it and paste the results on the PR before promoting.
 Protected-path changes under `docs/CLAUDE.md` §2 (money, identity, permissions/RLS, the audit log) that `.github/workflows/promote.yml` refuses to promote to production until each is ticked here, with Ugo or Korey's name next to it.
 
+- [ ] `20261208190000_camfeed_remote.sql`, `app/api/camfeed/pair/route.js`, `app/api/camfeed/session/route.js` (PR #118, controlling a paired phone's camera, 8 Dec). Two new columns on `camfeed_pairings`: what the controller asked of a camera, and what the phone reports. The table stays closed to every key a browser holds (row-level security on, no policies), so only the two routes reach it. `control` is a new action on the pairing route: it sets only a camera the signed-in artist paired, and only zoom, lens, mirror and turn. The check-in route, which hands a paired phone its pass, now also stores the phone's report of its own camera, taken only after the device secret has been checked. Risk, in plain English: low; the worst a mistake could do is change the zoom or lens of a camera, never who can send a picture. The thing to check is that another artist cannot set your camera (tested: answered as if the camera did not exist). Reviewer: _____
 - [ ] `components/AccountSettings.jsx`, `app/settings/account/page.js` (PR #115, Settings on the website, 7 Dec). The account page, which holds data export, sign out everywhere and close my account, moved from `/settings` to `/settings/account`. None of those controls or their routes changed. The file gained two named parts (`#youtube`, `#your-data`), a jump to them once the page has loaded, and a link back to Settings. Risk, in plain English: very low; the thing to check is that the three controls still work at the new address. Reviewer: _____
 - [ ] `20261130120000_storage_buckets.sql` (PR: audio, 30 Nov). Creates the `recordings` bucket (private) and the `avatars` bucket (public) where they are missing. On production both already exist, so it changes nothing there. Risk, in plain English: low, with one thing to look at by hand. This file never makes `recordings` public, but it cannot see how that bucket was set in the production dashboard. Before promoting, open Supabase, Production, Storage, `recordings`, and confirm it does not say Public. If it does, the migration prints a warning in the promote log and every recording and unreleased track is readable by link until it is switched to private. Reviewer: _____
 - [ ] Organisation/role model, and the genesis migration that captures `shows`/`show_slots`/`participants` creation and RLS as versioned SQL for the first time — risk if wrong: a permission bug here is the classic breach between two users' data, and `participants` holds raw email PII. Reviewer: _____
@@ -803,6 +804,65 @@ The website now reads the vocal settings your phone saves, and has its own Audio
 - [ ] Press Back to the preset on the laptop. The phone shows the preset next time you open Audio.
 
 One thing to know: a knob you move on the sound desk during Kit Check or a show changes that show only. It is not saved as your setting. To change what every show starts with, use Settings, Audio.
+
+**Piece 5: the studio board, the director on Auto, and controlling the phone from the desktop (your message of 8 Dec, 18:38).**
+
+What changed on the website:
+- After Kit Check, a solo show opens the **studio board**: the controller on one page, in sections (Picture, Direction, Colour, Sound, Prompts, Devices, Audience). The computer is the controller. It also performs the show unless a phone already is.
+- **The director now cuts on Auto.** Until now Auto only followed a backing track's cue sheet and otherwise cut nothing. Take a camera and it stops; press Auto and it carries on.
+- **A paired phone's camera can be set from the board** (zoom, back or front lens, mirror, upside down).
+- A show performed from the website now takes its paired phones into the show. They were being left behind.
+
+**You need a new install of the phone app for this test.** Controlling the phone from the desktop has a part in the app. The build is the `android` run on the newest staging commit (GitHub, Actions, android, artifact `loudentify-release-apk`). Install it on the phone you will use as the camera.
+
+**The test show: ten minutes, one laptop and one phone.** Use Chrome on the laptop, signed in to your artist account (not the viewer one). Have a second browser or device ready as a viewer if you want to see what viewers get.
+
+Before you start (5 minutes):
+1. On the laptop: Schedule, book a solo show a few minutes ahead.
+2. Open Kit Check from the show and walk the six steps. On step 2 press Add camera and pair the phone (in the app: Join as a camera, scan the square). Its picture appears on step 2.
+3. On step 6 press Looks good, then Open the console. The studio board opens. It says NOT LIVE YET with a countdown.
+
+Minute 0. Go live.
+- [ ] Press Go live now. The board says LIVE with a clock, and DELIVERING.
+- [ ] Within about ten seconds the Main tile appears under Cameras. The phone's tile (Close) follows a few seconds after: the phone is moving from rehearsal into the show.
+- [ ] The line under the show's name says this computer is sending your main camera and sound and is the controller.
+
+Minutes 0 to 2. Automatic cuts.
+- [ ] Leave it on Auto, Pace Balanced. VIEWERS SEE cuts from Main to Close and back, every 5 to 10 seconds, with no black frame and no frozen frame.
+- [ ] Press Lively. The cuts come faster (every 3 to 5 seconds). Press Calm. They slow right down.
+- [ ] Note anything that looks wrong at the moment of a cut.
+
+Minutes 2 to 4. Manual override.
+- [ ] Click the Close tile. It goes to PREVIEW and nothing changes for viewers. Press Take Close. VIEWERS SEE changes at once.
+- [ ] The switch now shows Manual and the line says you are cutting. Wait 30 seconds. The director makes no cut.
+- [ ] Double-click Main: it is taken straight away. Press 2 then Enter on the keyboard: Close is taken.
+- [ ] Press Auto. Within a few seconds the director is cutting again.
+
+Minutes 4 to 6. Colour and transitions.
+- [ ] Click Close, then Mono under Colour. Only the PREVIEW goes black and white. Press Use on Close. Now it is black and white for viewers when Close is on air, and Main is not.
+- [ ] Choose Crossfade under Transition and set How long to about half a second. The next cuts fade.
+- [ ] Choose Stage warm and press Use on every camera.
+
+Minutes 6 to 8. Control the phone from the laptop.
+- [ ] Under Devices, find Close camera. Press Zoom in twice. The line says Sent. Within about four seconds the phone's picture zooms and the board shows the new zoom.
+- [ ] Press Back camera. It changes to Front camera and the phone switches lens. Press it again to go back.
+- [ ] Press Mirror, then Upside down, and watch the tile.
+- [ ] On the phone itself, change the zoom. Within about five seconds the board shows the phone's own value.
+
+Minutes 8 to 10. Prompts, sound, end.
+- [ ] Under Prompts type a question and two options and press Push to viewers. A viewer sees it. Press Close it.
+- [ ] Under Sound, play a backing track and move a vocal control.
+- [ ] Hold "Hold to end show" for a second and a half. A tap does nothing. The after-show screen opens.
+
+What to tell me afterwards: any black or frozen frame at a cut; any Take that took more than a second or two to show; the director cutting while on Manual; the phone not following a control, or taking much longer than four seconds; anything on the board you had to hunt for.
+
+Known limits, so they are not mistaken for faults:
+- **Viewers still get one camera at a time, not the finished stream,** until the LiveKit plan is changed (see "Viewers receive one finished stream" below). The board's VIEWERS SEE window shows the cuts, looks and transitions as they are meant to go out.
+- A control sent to the phone arrives within about four seconds, not at once. If that feels too slow in the test, say so: there is a faster way that needs a change to what a camera's pass can do.
+- The director cuts between cameras. Its moves inside a shot (moving zoom, pan, bop) and B-roll inserts are not in yet.
+- A cut by the director lands on the heartbeat, so it can be a second or two after it is due. A Take by you is immediate.
+- A Versus show still opens the older console.
+- The phone's own controller has not been brought up to the board's sections, and the layouts for fold phones and tablets are not built yet. That is the next piece, after this test, because what the test shows will change the board.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

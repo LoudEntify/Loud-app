@@ -42,6 +42,8 @@ const DEFAULT_TIMERS = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => cl
  * @param makeSession  (options) => CameraSession-like: start(), stop(), setZoom(z), setTurned(t), zoomLimits(), shot
  * @param storage      { get(), set(credential), clear() } — async
  * @param rules        lib/cameraLink.js: cleanPairCode, credentialFrom, cameraLinkStep
+ *                     and, optionally, lib/cameraRemote.js: remoteSteps, reportOf.
+ *                     With them this camera can be set from the controller.
  * @param flipFor      (facing, flipped) => 'auto' | 'on' | 'off'   (lib/camera/facing.js)
  * @param timers       { set(fn, ms), clear(id) }
  * @param pollMs       how often to ask the server, until it says otherwise
@@ -54,6 +56,7 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
   let pass = null;            // the newest { token, url, room, role, context, generation }
   let timer = null;
   let polling = false;
+  let appliedSeq = 0;         // the last request from the controller this camera carried out
   let run = 0;                // counts stops, so an overtaken join gives up
   let queue = Promise.resolve();
   const listeners = new Set();
@@ -125,19 +128,43 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     const mine = run;
     try {
       let answer;
-      try { answer = await api('/api/camfeed/session', { method: 'POST', body: credential }); } catch { answer = null; }
+      // The check-in carries this camera's own state up (zoom, lens,
+      // mirror, turn and the zoom it can reach), so the controller shows
+      // what the phone is really doing, and brings the controller's
+      // request down (lib/cameraRemote.js).
+      const report = rules.reportOf && state.phase === 'live' ? rules.reportOf(state, appliedSeq) : null;
+      try { answer = await api('/api/camfeed/session', { method: 'POST', body: report ? { ...credential, state: report } : credential }); } catch { answer = null; }
       if (mine !== run) return;
       const step = rules.cameraLinkStep(link, answer);
-      if (step.action === 'stay') { pass = step.pass; return; }
+      if (step.action === 'stay') { pass = step.pass; await followController(answer, mine); return; }
       if (step.action === 'move') {
         pass = step.pass;
         set({ sending: false });
         await inTurn(() => openSession(step.pass, mine));
+        await followController(answer, mine);
         return;
       }
       if (step.action === 'stop') await stop({ forget: step.forget, line: step.line });
     } finally {
       polling = false;
+    }
+  }
+
+  /**
+   * Do what the controller asked, once. The request is marked as done
+   * before it is carried out: a lens that will not open must not be
+   * tried again every four seconds for the rest of the show.
+   */
+  async function followController(answer, mine) {
+    if (!rules.remoteSteps || state.phase !== 'live') return;
+    const { seq, steps } = rules.remoteSteps(answer?.data?.remote, appliedSeq, state);
+    if (seq === appliedSeq) return;
+    appliedSeq = seq;
+    for (const s of steps) {
+      if (mine !== run) return;
+      if (s.do === 'lens') await setLens({ facing: s.facing, flip: s.flip });
+      else if (s.do === 'turn') await setTurned(s.turned);
+      else if (s.do === 'zoom') await setZoom(s.zoom);
     }
   }
 

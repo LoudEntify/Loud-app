@@ -137,7 +137,7 @@ function rig(over = {}) {
       return s;
     },
     storage: { get: async () => stored.value, set: async (c) => { stored.value = c; }, clear: async () => { stored.value = null; } },
-    rules, flipFor: flipOverrideFor,
+    rules: over.rules || rules, flipFor: flipOverrideFor,
     timers: { set: (fn) => { const id = nextId++; timers.set(id, fn); return id; }, clear: (id) => timers.delete(id) },
   });
   return {
@@ -337,4 +337,68 @@ test('Add camera asks nothing, and the main device brings its cameras into the s
   const join = own.indexOf("'/api/performer/join-show'");
   const migrate = own.indexOf("action: 'migrate'");
   assert.ok(join > -1 && migrate > join, 'after the main device has been let into the show');
+});
+
+// ── Set from the controller (lib/cameraRemote.js), Korey 8 Dec 2026 ──
+// "the control of the mobile device from the desktop."
+import { remoteSteps, reportOf } from '../lib/cameraRemote.js';
+
+// The phone as it is built from 8 Dec: the link rules plus the two remote ones (native/src/pairedCamera.js).
+const remoteRig = (over = {}) => rig({ ...over, rules: { ...rules, remoteSteps, reportOf } });
+const plainRig = (over = {}) => rig(over);
+const withRemote = (remote, over = {}) => ({ ...pass(over), data: { ...pass(over).data, remote } });
+
+test('a paired camera reports what it is doing with each check-in, once it is sending', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234'); await r.tick();
+  const sent = r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').at(-1)[2];
+  assert.deepEqual(sent.state, { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 3 }, seq: 0 });
+  assert.equal(sent.pairingId, 'p1'); assert.equal(sent.deviceSecret, 's1', 'and still proves who it is');
+});
+
+test('the controller zooms the phone: applied at the next check-in, once, and a zoom moved on the phone afterwards is left alone', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  r.setAnswer(withRemote({ seq: 1, zoom: 2 }));
+  await r.tick();
+  assert.equal(r.cam.get().zoom, 2, 'the zoom asked for');
+  assert.equal(r.log.filter((l) => l[0] === 'open').length, 1, 'a zoom does not restart the camera');
+  await r.cam.setZoom(1.5);          // the person holding the phone moves it
+  await r.tick();                    // the same request arrives again
+  assert.equal(r.cam.get().zoom, 1.5, 'the request is not applied a second time');
+  const sent = r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').at(-1)[2];
+  assert.equal(sent.state.seq, 1, 'and the phone says which request it has carried out');
+  r.setAnswer(withRemote({ seq: 2, zoom: 9 }));
+  await r.tick();
+  assert.equal(r.cam.get().zoom, 3, 'a zoom past what the lens can do stops at its most');
+});
+
+test('the controller changes lens, mirror and turn: the camera restarts in the same room and keeps sending', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  r.setAnswer(withRemote({ seq: 1, facing: 'front', turned: true }));
+  await r.tick();
+  const s = r.cam.get();
+  assert.equal(s.facing, 'front'); assert.equal(s.turned, true); assert.equal(s.phase, 'live'); assert.equal(s.sending, true);
+  assert.equal(r.openCount(), 1, 'one camera open, not two');
+  assert.deepEqual(r.log.filter((l) => l[0] === 'open').at(-1).slice(1, 3), ['rehearsal-u1', 'front']);
+  assert.ok(r.log.some((l) => l[0] === 'turn' && l[1] === true));
+});
+
+test('a camera removed on the main device still stops, whatever the controller last asked', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  r.setAnswer({ ok: true, status: 200, data: { supported: true, revoked: true, remote: { seq: 5, zoom: 2 } } });
+  await r.tick();
+  assert.equal(r.cam.get().phase, 'idle'); assert.equal(r.openCount(), 0);
+});
+
+test('an app without these rules checks in exactly as before', async () => {
+  const r = plainRig();
+  await r.cam.join('ABC234');
+  r.setAnswer(withRemote({ seq: 1, zoom: 2 }));
+  await r.tick();
+  const sent = r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').at(-1)[2];
+  assert.deepEqual(sent, { pairingId: 'p1', deviceSecret: 's1' });
+  assert.equal(r.cam.get().zoom, 1);
 });

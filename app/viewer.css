@@ -320,6 +320,11 @@
 .v-live .v-board-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; background: #ffffff40; }
 .v-live .v-board-dot[data-state="connected"] { background: var(--v-teal); box-shadow: 0 0 0 4px #2ec4b626; }
 .v-live .v-board-dot[data-state="away"] { background: var(--orange); }
+.v-live .v-board-remote { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0 2px 22px; }
+.v-live .v-board-remote-zoom { display: inline-flex; align-items: center; gap: 6px; }
+.v-live .v-board-remote-zoom output { min-width: 48px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.v-live .v-board-remote .v-icon-btn { font-size: 22px; font-weight: 700; line-height: 1; }
+.v-live .v-board-remote .v-icon-btn:disabled { opacity: .4; }
 .v-live .v-board-comments { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; font-size: 15px; }
 .v-live .v-board-comments p { margin: 0; overflow-wrap: anywhere; }
 .v-live .v-board-comments strong { color: var(--v-teal-soft); }
