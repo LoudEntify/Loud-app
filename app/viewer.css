@@ -262,3 +262,73 @@
 .v-live .v-audio-control input[type="range"] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--v-teal); background: transparent; cursor: pointer; }
 .v-live .v-audio-control .v-icon-btn { font-size: 22px; font-weight: 700; line-height: 1; }
 .v-live .v-audio-control .v-icon-btn:disabled { opacity: .4; }
+
+/* ── The studio board (8 Dec) ──────────────────────────────────────
+   components/artist/StudioBoard.jsx. The board carries the live look
+   itself (.v-live.v-board), so everything here is under .v-live. */
+.v-live.v-board { min-height: 100dvh; background: var(--v-ground); color: var(--v-text); font-family: Arial, Helvetica, sans-serif; padding: 16px 20px 48px; display: flex; flex-direction: column; gap: 14px; }
+.v-live .v-board-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.v-live .v-board-show { font-size: 22px; font-weight: 700; margin: 0; }
+.v-live .v-board-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.v-live.v-board[data-layout="wide"] .v-board-grid { grid-template-columns: minmax(460px, 1.15fr) minmax(420px, 1fr); }
+.v-live .v-board-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.v-live.v-board[data-layout="wide"] .v-board-col[data-col="picture"] { position: sticky; top: 12px; }
+.v-live .v-board-card { background: var(--v-panel); border: 1px solid var(--v-line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; scroll-margin-top: 64px; }
+.v-live .v-board-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.v-live .v-board-title { font-size: 17px; font-weight: 700; margin: 0; }
+.v-live .v-board-label { font-size: 12px; font-weight: 700; letter-spacing: .09em; color: var(--v-muted); }
+/* The two windows are sized from the window's height, so on a laptop the
+   picture, its caption and Take are all on the first screen. */
+.v-live .v-board-windows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; max-width: clamp(300px, calc((100dvh - 350px) * 1.125 + 12px), 640px); }
+.v-live .v-board-stage { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #05090d; border: 3px solid #ffffff40; }
+.v-live .v-board-stage[data-tone="air"] { border-color: var(--red); }
+.v-live .v-board-stage[data-tone="next"] { border-color: var(--v-teal); }
+.v-live .v-board-take { min-height: 56px; border-radius: 12px; background: var(--red); color: #fff; font-size: 18px; font-weight: 700; max-width: clamp(300px, calc((100dvh - 350px) * 1.125 + 12px), 640px); }
+.v-live .v-board-take:disabled { opacity: .5; }
+.v-live .v-board-feeds { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.v-live .v-board-tile { flex: 0 0 auto; width: 112px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; background: transparent; color: var(--v-text); padding: 0; }
+.v-live .v-board-tile-picture { position: relative; display: block; width: 100%; border-radius: 10px; overflow: hidden; background: #05090d; border: 3px solid #ffffff40; }
+.v-live .v-board-tile[data-picked="yes"] .v-board-tile-picture { border-color: var(--v-teal); }
+.v-live .v-board-tile[data-air="yes"] .v-board-tile-picture { border-color: var(--red); }
+.v-live .v-board-tile-picture video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v-live .v-board-tile-name { font-size: 14px; font-weight: 700; text-align: center; }
+.v-live .v-board-flag { position: absolute; top: 4px; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+.v-live .v-board-flag[data-kind="air"] { left: 4px; background: var(--red); color: #fff; }
+.v-live .v-board-flag[data-kind="key"] { right: 4px; background: #05090dcc; color: var(--v-text); }
+.v-live .v-board-before { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.v-live .v-board-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .03em; background: #ffffff14; color: var(--v-text); white-space: nowrap; }
+.v-live .v-board-head .v-board-pill { min-width: 108px; justify-content: center; font-variant-numeric: tabular-nums; }
+.v-live .v-board-pill[data-tone="air"] { background: var(--red); color: #fff; }
+.v-live .v-board-pill[data-tone="ok"] { background: var(--v-teal); color: var(--v-on-teal); }
+.v-live .v-board-pill[data-tone="warn"] { background: var(--orange); color: var(--ink); }
+.v-live .v-board-seg { display: inline-flex; border: 1px solid var(--v-line-strong); border-radius: 12px; overflow: hidden; }
+.v-live .v-board-seg button { min-height: 48px; min-width: 96px; padding: 0 18px; font-size: 16px; font-weight: 700; color: var(--v-text); background: transparent; }
+.v-live .v-board-seg button[aria-pressed="true"] { background: var(--v-teal); color: var(--v-on-teal); }
+.v-live .v-board-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.v-live .v-board-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; color: var(--v-text); background: #ffffff10; border: 1px solid #ffffff1f; text-decoration: none; }
+.v-live .v-board-chip[aria-pressed="true"] { background: var(--v-teal); border-color: var(--v-teal); color: var(--v-on-teal); font-weight: 700; }
+.v-live .v-board-chip:disabled { opacity: .5; }
+.v-live .v-board-slider { display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 44px; }
+.v-live .v-board-slider span { width: 76px; }
+.v-live .v-board-slider input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--v-teal); background: transparent; }
+.v-live .v-board-slider output { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+.v-live .v-board-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.v-live .v-board-open-prompt { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--v-teal); background: #2ec4b612; }
+.v-live .v-board-devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.v-live .v-board-devices li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; }
+.v-live .v-board-devices li + li { border-top: 1px solid var(--v-line); }
+.v-live .v-board-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; background: #ffffff40; }
+.v-live .v-board-dot[data-state="connected"] { background: var(--v-teal); box-shadow: 0 0 0 4px #2ec4b626; }
+.v-live .v-board-dot[data-state="away"] { background: var(--orange); }
+.v-live .v-board-comments { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; font-size: 15px; }
+.v-live .v-board-comments p { margin: 0; overflow-wrap: anywhere; }
+.v-live .v-board-comments strong { color: var(--v-teal-soft); }
+.v-live .v-board-end { position: relative; overflow: hidden; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--red); background: #e71d3626; color: var(--v-text); font-size: 15px; font-weight: 700; }
+.v-live .v-board-end i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--red); }
+.v-live .v-board-end span { position: relative; }
+.v-live .v-board-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--orange); background: #ff9f1c14; }
+.v-live .v-board-jump { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; position: sticky; top: 0; z-index: 5; background: var(--v-ground); padding-top: 6px; }
+.v-live .v-board-jump .v-board-chip { flex: 0 0 auto; }
+.v-live .v-board-sound { max-height: 560px; overflow-y: auto; }
+.v-live .v-board-sound .control-btn { line-height: 42px; padding: 0 14px; border-radius: 8px; border: 1px solid #ffffff30; background: #ffffff0a; color: var(--v-text); }
+@media (max-width: 520px) { .v-live.v-board { padding: 12px 12px 40px; } .v-live .v-board-card { padding: 12px; } .v-live .v-board-tile { width: 96px; } }
