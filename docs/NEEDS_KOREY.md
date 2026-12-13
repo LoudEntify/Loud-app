@@ -870,6 +870,31 @@ Known limits, so they are not mistaken for faults:
 - The laptop's own camera has no lens to move, so moves are for paired phones.
 - The phone's own controller has not been brought up to the board's sections, and the layouts for fold phones and tablets are not built yet. That is the next piece, after this test.
 
+**Piece 6: the camera choice, the techniques, and 30 or 60 frames a second (your messages of 13 Dec, 15:31 and 15:55).**
+
+**You need a new install of the phone app.** The techniques, the dolly count, the phone's replies and the frame rate choice all have a part in the app. Use the `android` build on the newest staging commit. A phone on the older build still works as a camera, but the board will say "This phone has an older Loudentify app" under Techniques.
+
+- [ ] **Add camera offers a choice.** On the board (Devices, Add camera), in Kit Check and in Settings, Devices: you see Main, Close and Side above the code. On the laptop, Main is chosen first. Choose Side: the code changes and the panel says "This will be your Side camera". A camera that is already connected is marked "in use" and cannot be chosen.
+- [ ] **On the phone, Add camera offers the same three.** Close is chosen first there, because that phone is the main camera.
+- [ ] **A phone as the Main camera.** Add a phone as Main from the laptop and start a show. On the board the phone's tile is called Main and the laptop's own camera is called "Side · this device". Take Main: viewers see the phone. Take the laptop's tile: viewers see the laptop. This has not been seen on a real device yet, so tell me exactly what you see if it differs.
+- [ ] **Techniques section.** On the board, under Direction, there is a Techniques section. It acts on the phone camera you have lined up in the preview (or choose one under "On which camera").
+- [ ] **Shot size.** Press Medium close-up, Close-up, Extreme close-up, Wide: the phone's lens goes to 1.5x, 2x, 3x, 1x. A size the lens cannot reach is faint.
+- [ ] **Zoom.** Choose a zoom under "To" and a time under "Over", then press the button: the phone pushes in or pulls out over that time. The line beside the button says what will happen before you press.
+- [ ] **Pan.** Left, Right, Up and Down, a little or a lot, over 2, 3 or 5 seconds. If the camera is wider than 1.5x it moves in to 1.5x first and the board says so. Before this build a pan at 1x did nothing and said nothing, which is why it looked as though it was not built.
+- [ ] **Bop.** Choose Soft, Standard or Hard, a direction (six of them), a tempo (a preset or type the beats a minute) and how long. Standard is the bounce you tested on 21 October.
+- [ ] **Dolly.** Choose "Lens pushes in, walk away from the artist" or "Lens pulls back, walk towards the artist" and a time. Have someone hold the phone. The phone shows a large count, "Dolly in 3", then "Walk towards the artist now, steadily, for 5 s", and the lens moves at an even speed while they walk. This is the dolly as you agreed it on 15 October: the walk is real and the zoom is set beforehand. The simulated dolly, with you cut out and held, is still not on a live show: it needs graphics power the phones do not have spare.
+- [ ] **When the camera cannot do something, it says so.** Pan up twice at 1.5x until it reaches the edge of the frame: the board shows "The camera says: Not done: at frame edge". The phone that is the camera shows the same line.
+- [ ] **30 or 60 frames a second.** Three places. (1) Phone Kit Check, Camera step: 30 fps and 60 fps are always drawn now; if the lens has no 60, the 60 button is faint with "This lens does not offer 60 frames a second". (2) A phone that is a camera only has the same two buttons on its own screen. (3) On the board and in Settings, Devices, each paired camera's row has 30 fps and 60 fps. Choosing 60 restarts that camera for a second. If your phone shows 60 as faint on the back camera, tell me which phone it is: it means the lens does not advertise 60 to apps, and I will look at what it does advertise.
+- [ ] **The director's pans and bops.** I found the director was choosing a pan or a bop on cameras at 1x, where the phone refuses them, so two of its three moves did nothing. It now chooses them only on a camera that is at 1.5x or tighter, and it never moves a camera in by itself. To see them on Auto, set the Close camera to Medium close-up before the show.
+
+Known limits of this piece:
+- The laptop's own webcam has no lens to move and stays at 30 frames a second. Techniques and the frame rate choice are for phones.
+- The shot size zooms (1.5x, 2x, 3x) are starting values I chose. The 12 October decision names the sizes and not the numbers. Tell me the numbers you want and I will change them.
+- The phone's own controller page still has no Techniques section. That comes with the phone controller piece.
+- None of this has been seen on a real phone. The website side was walked in a real browser against a stand-in for the phone.
+
+Reviews needed before promotion (this piece): `app/api/camfeed/pair/route.js` gained one optional flag on `revoke` (`unused: true` withdraws a code and never a camera that paired; owner-scoped as before). `lib/cameraRemote.js` now stores a short line of text from the phone (`note`) in `camfeed_pairings.device_state`; it is taken only after the device has proved itself with its secret, stripped of markup, cut to 160 characters, and shown only to the artist who owns the camera. No migration.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

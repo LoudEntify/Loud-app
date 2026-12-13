@@ -61,12 +61,24 @@ test('the phone\'s report is checked as if a stranger wrote it, and written only
   assert.equal(cleanDeviceState('zoom'), null);
   assert.equal(sameDeviceState({ zoom: 1, facing: 'back' }, { facing: 'back', zoom: 1.04 }), true);
   assert.equal(sameDeviceState({ zoom: 1 }, { zoom: 2 }), false);
-  assert.deepEqual(reportOf(PHONE, 2), { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, seq: 2 });
+  assert.deepEqual(reportOf(PHONE, 2), { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, seq: 2, v: 2 });
 });
 
 test('the board shows what the phone is doing, and "sent" until the phone has done what was asked', () => {
   const settled = controlView({ device: { ...PHONE, zoom: 2, seq: 3 }, remote: { seq: 3, zoom: 2 } });
-  assert.deepEqual(settled, { supported: true, settled: true, zoom: 2, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, canZoom: true });
+  assert.deepEqual(settled, { supported: true, settled: true, zoom: 2, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, canZoom: true, fps: 30, canSmooth: false, techniques: false, note: null });
+  // 30 or 60 frames a second (13 Dec): asked like any other setting, and offered only where the phone says its lens has it
+  assert.deepEqual(cleanRemoteChange({ fps: 60 }), { fps: 60 }); assert.equal(cleanRemoteChange({ fps: 120 }), null);
+  const smooth = controlView({ device: { ...PHONE, fps: 30, rates: [30, 60], seq: 3, v: 2 }, remote: { seq: 4, fps: 60, fpsSeq: 4 } });
+  assert.deepEqual([smooth.fps, smooth.canSmooth, smooth.settled], [60, true, false]);
+  const asked60 = mergeRemote({ seq: 3 }, { fps: 60 }).remote;
+  assert.deepEqual(asked60, { fps: 60, seq: 4, fpsSeq: 4 });
+  assert.deepEqual(remoteSteps(asked60, 3, { ...PHONE, fps: 30 }).steps, [{ do: 'fps', fps: 60 }]);
+  assert.deepEqual(remoteSteps(mergeRemote({ seq: 3 }, { fps: 30 }).remote, 3, { ...PHONE, fps: 30 }).steps, [], 'already at that rate: the camera is not restarted');
+  // Changed back to 30 on the phone itself, then the controller asks for a zoom: the camera is not restarted to 60 again.
+  const later = mergeRemote(asked60, { zoom: 2 }).remote;
+  assert.deepEqual(remoteSteps(later, 4, { ...PHONE, fps: 30 }).steps, [{ do: 'zoom', zoom: 2 }]);
+  assert.equal(controlView({ device: { ...PHONE, fps: 30, rates: [30, 60], seq: 4, v: 2 }, remote: later }).fps, 30, 'and the board shows the rate the phone is at, not an old request');
   const waiting = controlView({ device: { ...PHONE, seq: 3 }, remote: { seq: 4, zoom: 2.5 } });
   assert.equal(waiting.settled, false); assert.equal(waiting.zoom, 2.5, 'the value asked for, marked as sent');
   const old = controlView({ device: null, remote: null });
@@ -107,9 +119,9 @@ test('the check-in: the report is taken only from a device that proved itself, c
 });
 
 test('the phone is built with the remote rules, and the board and Settings both offer the controls', () => {
-  assert.match(read('native/src/pairedCamera.js'), /rules: \{ cleanPairCode, credentialFrom, cameraLinkStep, remoteSteps, reportOf \}/);
+  assert.match(read('native/src/pairedCamera.js'), /rules: \{ cleanPairCode, credentialFrom, cameraLinkStep, remoteSteps, reportOf, dollyCue \}/);
   const controller = read('native/src/pairedCameraController.js');
-  assert.match(controller, /appliedSeq = seq;\s*for \(const s of steps\)/, 'marked as done before it is carried out, so a lens that will not open is not retried all show');
+  assert.match(controller, /appliedSeq = seq;[\s\S]{0,160}for \(const s of steps\)/, 'marked as done before it is carried out, so a lens that will not open is not retried all show');
   for (const f of ['components/artist/StudioBoard.jsx', 'components/settings/DevicesSettingsScreen.jsx']) assert.match(read(f), /<CameraRemote pairing=/, f);
   const remote = read('components/artist/board/CameraRemote.jsx');
   assert.match(remote, /action: 'control', id: pairing\.id, change/);

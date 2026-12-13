@@ -48,8 +48,13 @@ test('the director moves a camera only if it can, only with moves the artist lef
   assert.equal(directorMove({ settings: settings({ zoom: false, pan: false, bop: false }), seed: 'show-1', cutSeq: n, device: PHONE }), null);
   const only = (t) => directorMove({ settings: settings({ zoom: false, pan: false, bop: false, ...t }), seed: 'show-1', cutSeq: n, device: PHONE, holdMs: 6000 });
   assert.deepEqual(only({ zoom: true }), { move: { type: 'zoom', to: 1.3, durationMs: 4800 }, home: 1 }, `a push in to ${PUSH_IN} of where it started, over most of the shot`);
-  assert.equal(only({ pan: true }).move.type, 'pan'); assert.ok(['left', 'right'].includes(only({ pan: true }).move.direction));
-  assert.deepEqual(only({ bop: true }).move, { type: 'bop', direction: 'left-right', bpm: 120, durationMs: 4800 });
+  // 13 Dec: a pan and a bop need 1.5x to have room to move in. At 1x the phone refuses them, so the director does not choose them there.
+  assert.equal(only({ pan: true }), null, 'no pan on a camera at 1x: it would sit still');
+  assert.equal(only({ bop: true }), null, 'no bop on a camera at 1x either');
+  const tight = (t) => directorMove({ settings: settings({ zoom: false, pan: false, bop: false, ...t }), seed: 'show-1', cutSeq: n, device: { ...PHONE, zoom: 1.5 }, holdMs: 6000 });
+  assert.equal(tight({ pan: true }).move.type, 'pan'); assert.ok(['left', 'right'].includes(tight({ pan: true }).move.direction));
+  assert.deepEqual(tight({ bop: true }).move, { type: 'bop', direction: 'left-right', bpm: 120, durationMs: 4800 });
+  assert.equal(tight({ pan: true }).move.prepare, undefined, 'the director never moves a camera in by itself to make room');
   assert.equal(directorMove({ settings: settings({ pan: false, bop: false }), seed: 'show-1', cutSeq: n, device: { ...PHONE, zoom: 5 } }), null, 'already at the lens\'s most: nothing to push into');
   const made = Array.from({ length: 200 }, (_, i) => directorMove({ settings: settings(), seed: 'show-1', cutSeq: i + 1, device: PHONE })).map(Boolean);
   const share = made.filter(Boolean).length / made.length;
@@ -89,5 +94,5 @@ test('a request to a camera is followed by a tap on the shoulder, and the phone 
   assert.match(nudge, /Promise\.race\(/, 'never waits long for the camera service');
   assert.match(read('native/src/cameraSession.js'), /RoomEvent\.ParticipantMetadataChanged[\s\S]{0,260}this\.onEvent\('nudge', null\)/);
   assert.match(read('native/src/pairedCameraController.js'), /else if \(kind === 'nudge'\) poll\(\);/);
-  assert.match(read('native/src/cameraSession.js'), /async move\(m\) \{[\s\S]*bopPlan\(\{[\s\S]*panPlan\(\{[\s\S]*LoudCamera\.move\(m\.type, plan\.mode, plan\.steps/, 'pan and bop are the spike\'s proven plans and native call');
+  assert.match(read('native/src/cameraSession.js'), /async move\(m, onPhase = \(\) => \{\}\) \{[\s\S]*bopPlan\(\{[\s\S]*panPlan\(\{[\s\S]*LoudCamera\.move\(m\.type, plan\.mode, plan\.steps/, 'pan and bop are the spike\'s proven plans and native call');
 });

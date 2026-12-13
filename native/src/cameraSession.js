@@ -33,7 +33,8 @@ import { normaliseProfile } from '@loud/lib/camera/survey.js';
 import { facingCapability, describeFacing, mirrorRule, FACINGS } from '@loud/lib/camera/facing.js';
 import { resolveFrameRate, frameRateWarnings, smoothChoices, steadyFps, FRAME_RATE_DEFAULT } from '@loud/lib/camera/frameRate.js';
 import { orientationPlan, normaliseOrientation, physicalOrientation, orientationMismatch } from '@loud/lib/camera/orientation.js';
-import { capsFor, zoomPlan, panPlan, bopPlan, chooseZoomMode, SHOT_HOME } from '@loud/lib/camera/zoomPlan.js';
+import { capsFor, zoomPlan, panPlan, bopPlan, chooseZoomMode, SHOT_HOME, MIN_PAN_ZOOM, EASINGS } from '@loud/lib/camera/zoomPlan.js';
+import { dollyRange } from '@loud/lib/techniques.js';
 import { wantsTrack } from '@loud/lib/roomSubscriptions.js';
 
 const APP_VERSION = '0.1.0';
@@ -266,14 +267,14 @@ export class CameraSession {
    * press while the lens is moving waits for the first, so two plans
    * never start from the same shot.
    */
-  async setZoom(target, durationMs = 220) {
+  async setZoom(target, durationMs = 220, easing = 'ease-out') {
     const want = Number(target);
     if (!Number.isFinite(want) || want < 1) return { ok: false, zoom: this.shot.zoom, clamped: false, reason: 'that is not a zoom' };
     if (!this.track) return { ok: false, zoom: this.shot.zoom, clamped: false, reason: 'the camera is not running yet' };
     const run = async () => {
       const profile = this.facingProfile();
       const caps = capsFor(profile, this.lastState || LoudCamera.getState() || {});
-      const plan = zoomPlan({ profile, caps, shot: this.shot, target: want, durationMs, easing: 'ease-out', stepMs: 1000 / (this.fps || FRAME_RATE_DEFAULT) });
+      const plan = zoomPlan({ profile, caps, shot: this.shot, target: want, durationMs, easing: EASINGS.includes(easing) ? easing : 'ease-out', stepMs: 1000 / (this.fps || FRAME_RATE_DEFAULT) });
       const r = await LoudCamera.move('zoom', plan.mode, plan.steps, want);
       const applied = Number.isFinite(r?.stepsApplied) ? r.stepsApplied : plan.steps.length;
       this.shot = r?.cancelled && applied < plan.steps.length ? (plan.shots[Math.max(0, applied - 1)] || this.shot) : plan.to;
@@ -293,26 +294,70 @@ export class CameraSession {
    *
    * Resolves { ok, zoom, refused, reason }. A pan with no room to move
    * is refused by its plan and nothing is sent to the lens.
+   *
+   * Since 13 Dec a move carries its options (lib/techniques.js): how far
+   * a pan goes, how hard a bop hits, the easing of a zoom, and
+   * `prepare`, which moves a camera that is wider than 1.5x in to 1.5x
+   * first, because below that a pan or a bop is refused for having no
+   * room. A dolly is a zoom set beforehand that runs while the person
+   * holding the phone walks; `onPhase` tells the screen when to say so.
    */
-  async move(m) {
+  async move(m, onPhase = () => {}) {
     if (!this.track) return { ok: false, zoom: this.shot.zoom, refused: true, reason: 'the camera is not running yet' };
-    if (m?.type === 'zoom') { const r = await this.setZoom(m.to, m.durationMs); return { ...r, refused: !r.ok }; }
+    if (m?.type === 'zoom') { const r = await this.setZoom(m.to, m.durationMs, m.easing); return { ...r, refused: !r.ok }; }
+    if (m?.type === 'dolly') return this.dolly(m, onPhase);
+    let madeRoom = null;
+    if (m?.prepare && this.shot.zoom < MIN_PAN_ZOOM - 1e-6) {
+      const lim = this.zoomLimits();
+      if (lim.digital || lim.max < MIN_PAN_ZOOM - 1e-6) return { ok: false, zoom: this.shot.zoom, refused: true, reason: `A ${m.type} needs ${MIN_PAN_ZOOM}x and this lens stops at ${lim.max.toFixed(1)}x.` };
+      const z = await this.setZoom(MIN_PAN_ZOOM, 500);
+      if (!z.ok || z.zoom < MIN_PAN_ZOOM - 0.01) return { ok: false, zoom: this.shot.zoom, refused: true, reason: `A ${m.type} needs ${MIN_PAN_ZOOM}x and this camera reached ${this.shot.zoom.toFixed(1)}x.` };
+      madeRoom = `Moved in to ${MIN_PAN_ZOOM}x first, to have room for the ${m.type}.`;
+    }
     const run = async () => {
       const profile = this.facingProfile();
       const caps = capsFor(profile, this.lastState || LoudCamera.getState() || {});
       const stepMs = 1000 / (this.fps || FRAME_RATE_DEFAULT);
       const plan = m?.type === 'bop'
-        ? bopPlan({ direction: m.direction, bpm: m.bpm, durationMs: m.durationMs, shot: this.shot, caps, stepMs })
-        : panPlan({ direction: m.direction, durationMs: m.durationMs, shot: this.shot, caps, stepMs });
+        ? bopPlan({ direction: m.direction, bpm: m.bpm, durationMs: m.durationMs, strength: m.strength, shot: this.shot, caps, stepMs })
+        : panPlan({ direction: m.direction, degree: m.degree, durationMs: m.durationMs, shot: this.shot, caps, stepMs });
       if (plan.refused) return { ok: false, zoom: this.shot.zoom, refused: true, reason: plan.reason || null };
       const r = await LoudCamera.move(m.type, plan.mode, plan.steps, m.type === 'bop' ? plan.amplitudeRequested : plan.travelRequested);
       const applied = Number.isFinite(r?.stepsApplied) ? r.stepsApplied : plan.steps.length;
       this.shot = r?.cancelled && applied < plan.steps.length ? (plan.shots[Math.max(0, applied - 1)] || this.shot) : plan.to;
-      return { ok: true, zoom: this.shot.zoom, refused: false, reason: r?.reason || plan.reason || null };
+      return { ok: true, zoom: this.shot.zoom, refused: false, reason: r?.reason || plan.reason || madeRoom || null };
     };
     const after = (this.zooming || Promise.resolve()).then(run, run);
     this.zooming = after.catch(() => {});
     return after;
+  }
+
+  /**
+   * The dolly as agreed (15 and 21 Oct): the lens runs a zoom set
+   * beforehand, at an even speed, while the person holding the phone
+   * walks, so the artist stays the same size and the room behind them
+   * moves. 'in' goes from the wide framing to 1.5x of it (walk away);
+   * 'out' is its reverse (walk towards). The camera is put on the
+   * starting framing, the screen counts down, then the lens moves.
+   *
+   * The simulated dolly, where the subject is cut out and held, is not
+   * this: it needs a GPU budget the live show does not have yet.
+   */
+  async dolly(m, onPhase = () => {}) {
+    const range = dollyRange(this.zoomLimits());
+    if (!range.ok) return { ok: false, zoom: this.shot.zoom, refused: true, reason: range.reason };
+    const [from, to] = m.direction === 'out' ? [range.tight, range.wide] : [range.wide, range.tight];
+    const start = await this.setZoom(from, 300);
+    if (!start.ok) return { ...start, refused: true };
+    const lead = Math.max(0, Math.round((Number(m.leadMs) || 0) / 1000));
+    for (let n = lead; n > 0; n -= 1) {
+      onPhase('count', n);
+      await new Promise((resolve) => { setTimeout(resolve, 1000); });
+    }
+    onPhase('go', 0);
+    const r = await this.setZoom(to, m.durationMs, 'linear');
+    onPhase('done', 0);
+    return { ...r, refused: !r.ok };
   }
 
   /**

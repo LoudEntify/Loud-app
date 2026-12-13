@@ -19,9 +19,9 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm,
 const board = strip(read('components/artist/StudioBoard.jsx'));
 
 test('one dashboard, separated by function, in the order a controller looks', () => {
-  assert.deepEqual(BOARD_KEYS, ['picture', 'stage', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience']);
-  assert.deepEqual(sectionsFor({ versus: false }).map((x) => x.key), ['picture', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience'], 'a solo show has no Stage section');
-  assert.equal(sectionsFor({ versus: true }).length, 8);
+  assert.deepEqual(BOARD_KEYS, ['picture', 'stage', 'direction', 'techniques', 'colour', 'sound', 'prompts', 'devices', 'audience']);
+  assert.deepEqual(sectionsFor({ versus: false }).map((x) => x.key), ['picture', 'direction', 'techniques', 'colour', 'sound', 'prompts', 'devices', 'audience'], 'a solo show has no Stage section');
+  assert.equal(sectionsFor({ versus: true }).length, 9);
   for (const s of BOARD_SECTIONS) {
     assert.ok(s.title && s.hint, `${s.key} says what it is for`);
     assert.ok(board.includes(`<Section id="${s.key}"`), `the ${s.key} section is drawn`);

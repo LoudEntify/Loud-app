@@ -11,13 +11,14 @@
 import { View, Text, Pressable } from 'react-native';
 import { color, face, size } from '../ui';
 import { zoomLabel } from '@loud/lib/kitSteps.js';
+import { SMOOTH_OFFER } from '@loud/lib/camera/frameRate.js';
 import { Pill, kitText, INK_CONTROL } from './KitChrome';
 
 /** Can this camera zoom at all, right now? */
 export const cameraCanZoom = (full, limits) => Boolean(full && limits && limits.max > limits.min + 0.001);
 
 /** Does this camera offer the artist a choice of frame rate? Only when it can hold 60. */
-export const cameraHasRates = (full, rates) => Boolean(full && rates && Array.isArray(rates.choices) && rates.choices.length > 1);
+export const cameraHasRates = (full, rates) => Boolean(full && rates && Array.isArray(rates.choices));
 
 export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, onTurn, onZoom, rates = null, onFps = null }) {
   const canZoom = cameraCanZoom(full, limits);
@@ -50,17 +51,21 @@ export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, on
           </View>
         </View>
 
-        {/* 30 or 60 frames a second. Drawn only on a camera that can
-            hold 60 (Korey, 1 Dec): on any other there is nothing to
-            choose, and a switch that does nothing is worse than none. */}
+        {/* 30 or 60 frames a second. Korey, 13 Dec: "bring back the choice
+            of 30 or 60 FPS on the devices." From 1 Dec it was drawn only
+            on a camera that holds 60 steadily, so on many phones it was
+            never seen. Now it is drawn on every camera that is running;
+            where the lens has no 60 to give, 60 is faint and the line
+            under it says why. */}
         {showRates ? (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }} accessibilityRole="radiogroup" accessibilityLabel="How smooth the picture is">
-            {rates.choices.map((f) => (
+            {SMOOTH_OFFER.map((f) => (
               <Pill
                 key={f}
                 kind={rates.now === f ? 'solid' : 'outline'}
                 selected={rates.now === f}
                 onPress={() => onFps(f)}
+                disabled={!rates.choices.includes(f)}
                 style={{ flex: 1 }}
                 accessibilityLabel={f === 60 ? '60 frames a second, smoother' : '30 frames a second, standard'}
                 testID={`kit-fps-${f}`}
@@ -70,6 +75,7 @@ export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, on
             ))}
           </View>
         ) : null}
+        {showRates && !rates.choices.includes(60) ? <Text style={kitText.small} testID="kit-fps-none">This lens does not offer 60 frames a second.</Text> : null}
     </View>
   );
 }
