@@ -46,7 +46,7 @@ import { getAudioHost, getAudioHostVersion, subscribeAudioHost } from '../../lib
 import { useShowRoom } from '../../lib/board/useShowRoom';
 import { useProgramme } from '../../lib/board/useProgramme';
 import { BOARD_SECTIONS, sectionsFor, boardLayout, boardPart, directorLine, clock } from '../../lib/board/sections.js';
-import { roleOfIdentity, slotOfIdentity, onAirCamera, stageFor } from '../../lib/player/liveRoomRules';
+import { roleOfIdentity, slotOfIdentity, onAirCamera, stageFor, rolesInRoom } from '../../lib/player/liveRoomRules';
 import { lookFor, lookIsOn, MAX_TRANSITION_MS } from '../../lib/program';
 import { LOOK_CHOICES, TRANSITION_CHOICES, TECHNIQUES, PACES, normaliseDirection } from '../../lib/direction';
 import { TRANSITIONS } from '../../lib/pipeline/transitions';
@@ -217,28 +217,35 @@ export default function StudioBoard({ showId }) {
   const cameras = useMemo(() => (isVersus ? roomCameras.filter((c) => (slotOfIdentity(c.identity) || 'a') === slot) : roomCameras), [isVersus, roomCameras, slot]);
   const versusView = tick?.versusView || show?.versus_view || 'conversation';
 
+  // Which cut each picture holds depends on who else is in the room: a
+  // phone added as Main is Main, and this computer's camera moves to a
+  // cut nobody holds (lib/player/liveRoomRules.js rolesInRoom).
+  const roles = useMemo(() => rolesInRoom(cameras), [cameras]);
+  const roleOf = useCallback((identity) => roles.get(identity) ?? roleOfIdentity(identity), [roles]);
   const onAirCam = onAirCamera(cameras, { cut: program.cut, slot });
-  const onAirRole = onAirCam ? roleOfIdentity(onAirCam.identity) : null;
+  const onAirRole = onAirCam ? roleOf(onAirCam.identity) : null;
   const pickedCam = cameras.find((c) => c.identity === picked) || null;
   const previewCam = pickedCam || onAirCam;
-  const previewRole = previewCam ? roleOfIdentity(previewCam.identity) : null;
+  const previewRole = previewCam ? roleOf(previewCam.identity) : null;
   const published = previewRole ? lookFor(program, previewRole, showLook) : (showLook || { lut: 'none', strength: 1 });
   const trying = draft || published;
   const changedLook = Boolean(draft) && (draft.lut !== published.lut || draft.strength !== published.strength);
   const previewIsOnAir = Boolean(previewCam && onAirCam && previewCam.identity === onAirCam.identity);
   useEffect(() => { setDraft(null); }, [previewCam?.identity]);
-  const lookOf = useCallback((identity) => lookFor(program, roleOfIdentity(identity), showLook), [program, showLook]);
+  const lookOf = useCallback((identity) => lookFor(program, roleOf(identity), showLook), [program, showLook, roleOf]);
 
   const take = useCallback(async (cam = previewCam, withDraft = true) => {
-    const role = cam ? roleOfIdentity(cam.identity) : null;
+    const role = cam ? roleOf(cam.identity) : null;
     if (!role || busy) return;
+    // Every cut is held by a phone: this computer's camera is the spare.
+    if (role === 'spare') { say('Your phones hold every cut, so this camera is the spare. It goes on air only if the others stop.'); return; }
     setBusy('take');
     const what = { take: role };
     if (withDraft && changedLook && cam.identity === previewCam?.identity) what.look = { camera: role, ...trying };
     const r = await change(what);
     setBusy(null);
     if (r.ok) setDraft(null);
-  }, [previewCam, busy, changedLook, trying, change]);
+  }, [previewCam, busy, changedLook, trying, change, roleOf, say]);
   const applyLook = async (everyCamera = false) => {
     if (busy || (!everyCamera && (!previewRole || !changedLook))) return;
     setBusy('look');
@@ -412,7 +419,7 @@ export default function StudioBoard({ showId }) {
             <span className="v-board-label">CAMERAS</span>
             <div className="v-board-feeds" data-testid="board-feeds">
               {cameras.map((cam, i) => (
-                <FeedTile key={cam.identity} camera={cam} number={layout === 'wide' ? i + 1 : null} landscape={landscape} air={onAirCam?.identity === cam.identity} picked={previewCam?.identity === cam.identity}
+                <FeedTile key={cam.identity} camera={cam} role={roleOf(cam.identity)} number={layout === 'wide' ? i + 1 : null} landscape={landscape} air={onAirCam?.identity === cam.identity} picked={previewCam?.identity === cam.identity}
                   onPick={() => setPicked(cam.identity)} onTake={() => take(cam, false)} />
               ))}
               {!cameras.length ? <span className="v-muted" style={{ fontSize: 15, padding: '8px 0' }}>{linkState === 'live' ? 'No camera is sending yet. Yours appears here a moment after the show starts.' : 'Connecting to the show'}</span> : null}

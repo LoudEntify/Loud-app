@@ -40,7 +40,7 @@ import { CUTS, directorLabel } from '@loud/lib/liveCuts.js';
 
 const STRENGTHS = [0.5, 0.75, 1];
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
-const labelOf = (role) => CUTS.find((c) => c.role === role)?.label || role;
+const labelOf = (role) => (role === 'spare' ? 'Spare' : CUTS.find((c) => c.role === role)?.label || role);
 
 function Chip({ on, label, onPress, disabled = false, testID, wide = false }) {
   return (
@@ -74,13 +74,13 @@ const Heading = ({ children }) => <Text style={{ fontFamily: face.bold, fontWeig
 export function ControllerPage({ room, slot = 'a', program, showLook = null, change, rows = [], width, topInset = 96, bottomInset = 24, onDone = null, by = 'artist', showId = null }) {
   const cameras = camerasInRoom(room).filter((c) => !c.slot || c.slot === slot);
   const onAirCam = cameraForCut(cameras, program.cut, slot);
-  const onAirRole = onAirCam ? roleOfIdentity(onAirCam.identity) : null;
+  const onAirRole = onAirCam ? onAirCam.role : null;
 
   // The camera in the preview: the one picked, or whatever is on air.
   const [picked, setPicked] = useState(null);
   const pickedCam = cameras.find((c) => c.identity === picked) || null;
   const previewCam = pickedCam || onAirCam;
-  const previewRole = previewCam ? roleOfIdentity(previewCam.identity) : null;
+  const previewRole = previewCam ? previewCam.role : null;
   useEffect(() => { if (picked && !pickedCam) setPicked(null); }, [picked, pickedCam]);
 
   // The look being tried on it. It starts as the look that camera has.
@@ -94,10 +94,14 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
   const [said, setSaid] = useState(null);
   const say = (s) => { setSaid(s); if (s) setTimeout(() => setSaid((cur) => (cur === s ? null : cur)), 4000); };
 
-  const lookOf = useMemo(() => (identity) => lookFor(program, roleOfIdentity(identity), showLook), [program, showLook]);
+  const roleKey = cameras.map((c) => `${c.identity}:${c.role}`).join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lookOf = useMemo(() => (identity) => lookFor(program, cameras.find((c) => c.identity === identity)?.role || roleOfIdentity(identity), showLook), [program, showLook, roleKey]);
 
   async function take() {
     if (!previewRole || busy) return;
+    // Paired cameras hold every cut: this device's camera is the spare.
+    if (previewRole === 'spare') { say('Your other cameras hold every cut, so this one is the spare. It goes on air only if they stop.'); return; }
     setBusy('take');
     const what = { take: previewRole };
     if (changedLook) what.look = { camera: previewRole, ...trying };
@@ -209,7 +213,7 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
         <Heading>CAMERAS</Heading>
         <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
           {cameras.map((cam) => {
-            const role = roleOfIdentity(cam.identity);
+            const role = cam.role;
             const air = onAirCam?.identity === cam.identity;
             const inPreview = previewCam?.identity === cam.identity;
             return (

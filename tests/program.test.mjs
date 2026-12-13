@@ -278,12 +278,12 @@ test('the website keeps every camera playing and cuts by changing which is on to
   // (tests/program-feed.test.mjs). A viewer's player draws one picture.
   const composer = read('components/ProgramFeedPage.jsx');
   assert.match(composer, /createProgramStage\(/);
-  assert.match(composer, /look: lookFor\(state, roleOfIdentity\(L\.camera\.identity\), state\.look \|\| null\)/, 'each picture has its own camera\'s look');
+  assert.match(composer, /look: lookFor\(state, roles\.get\(L\.camera\.identity\) \|\| roleOfIdentity\(L\.camera\.identity\), state\.look \|\| null\)/, 'each picture has its own camera\'s look');
   assert.match(composer, /transition: state\.transition/);
   assert.match(composer, /new Room\(\{ adaptiveStream: false, dynacast: false \}\)/, 'cameras not on air are kept arriving, so a cut opens sharp');
   assert.match(read('lib/player/liveRoom.js'), /createProgramStage\(/, 'and a viewer\'s screen holds its picture on the same stage');
   // The fallback (one camera at a time) still carries the look and the transition.
   const session = read('lib/player/feedSession.js');
-  assert.match(session, /look: lookFor\(note, roleOfIdentity\(L\.camera\.identity\), showLook\)/);
+  assert.match(session, /look: lookFor\(note, roles\.get\(L\.camera\.identity\) \|\| roleOfIdentity\(L\.camera\.identity\), showLook\)/);
   assert.match(session, /transition = st\.note\.transition/);
 });
