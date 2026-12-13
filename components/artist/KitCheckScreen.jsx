@@ -349,7 +349,7 @@ export default function KitCheckScreen({ showId = null }) {
     return [...own, ...livePairings.map((p, i) => ({ key: `pairing-${p.id}`, own: false, title: `Camera ${own.length + i + 1}`, sub: cameraTitle(p.role).replace(' camera', ''), role: p.role, videoTrack: null }))];
   }, [roomState, remote, picture, livePairings]);
   const camerasReady = tiles.length;
-  const sendingRoles = useMemo(() => livePairings.map((p) => p.role).filter((r) => r && r !== 'main' && r !== 'wide'), [livePairings]);
+  const sendingRoles = useMemo(() => livePairings.map((p) => p.role).filter((r) => r && r !== 'director'), [livePairings]);
   const pairingFor = (tile) => livePairings.find((p) => (tile.role || tile.camera?.role) && p.role === (tile.role || tile.camera?.role)) || null;
   const [removing, setRemoving] = useState(null);
   const removeCamera = async (tile) => {

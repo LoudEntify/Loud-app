@@ -31,7 +31,7 @@ import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { createProgramStage } from '../lib/player/programStage';
-import { parseRoomState, stageFor, isPerformerIdentity, roleOfIdentity } from '../lib/player/liveRoomRules';
+import { parseRoomState, stageFor, isPerformerIdentity, roleOfIdentity, rolesInRoom } from '../lib/player/liveRoomRules';
 import { lookFor } from '../lib/program';
 import { initHealthLog, logHealthEvent } from '../lib/healthLog';
 
@@ -97,8 +97,9 @@ export default function ProgramFeedPage() {
         orientation: window.innerWidth > window.innerHeight ? 'landscape' : 'portrait',
       });
       stage.setFeeds(cameras);
+      const roles = rolesInRoom(cameras);
       stage.setProgram({
-        layers: layers.map((L) => ({ identity: L.camera.identity, role: L.role, rect: L.rect, look: lookFor(state, roleOfIdentity(L.camera.identity), state.look || null) })),
+        layers: layers.map((L) => ({ identity: L.camera.identity, role: L.role, rect: L.rect, look: lookFor(state, roles.get(L.camera.identity) || roleOfIdentity(L.camera.identity), state.look || null) })),
         transition: state.transition,
       });
     }

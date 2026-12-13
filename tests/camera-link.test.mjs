@@ -27,6 +27,7 @@ import { createPairedCamera } from '../native/src/pairedCameraController.js';
 
 const {
   ADDED_CAMERA_ROLES, MAX_CAMERAS, nextCameraRole, CAMERAS_FULL_LINE, cameraTitle, cleanPairCode,
+  CAMERA_JOBS, cameraChoices, firstCameraChoice, MAIN_MOVES_LINE,
   spacedCode, credentialFrom, cameraLinkStep, cameraBadge,
 } = rules;
 
@@ -37,7 +38,32 @@ const code = (p) => readFileSync(resolve(ROOT, p), 'utf8')
   .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-test('nobody is asked which camera this is: the next device gets the next free job', () => {
+test('the person chooses which camera a device becomes: Main, Close or Side', () => {
+  assert.deepEqual(CAMERA_JOBS.map((j) => j.role), ['wide', 'close', 'side']);
+  assert.deepEqual(CAMERA_JOBS.map((j) => j.label), ['Main', 'Close', 'Side']);
+  // nothing connected: all three can be chosen
+  assert.deepEqual(cameraChoices([]).map((c) => c.taken), [false, false, false]);
+  // a connected camera's job is marked and cannot be chosen again
+  assert.deepEqual(cameraChoices(['close']).map((c) => [c.role, c.taken]), [['wide', false], ['close', true], ['side', false]]);
+  // the room calls a Main camera 'main'; the pairing calls it 'wide'. Both mark Main as held
+  assert.equal(cameraChoices(['main'])[0].taken, true);
+  assert.equal(cameraChoices(['wide'])[0].taken, true);
+  assert.equal(cameraChoices(['wide'])[0].title, 'Main camera');
+  assert.deepEqual(cameraChoices(undefined).map((c) => c.taken), [false, false, false]);
+  // On a phone, which is the main camera itself: Close, then Side, then Main.
+  assert.equal(firstCameraChoice([], { mainHere: true }), 'close');
+  assert.equal(firstCameraChoice(['close'], { mainHere: true }), 'side');
+  assert.equal(firstCameraChoice(['close', 'side'], { mainHere: true }), 'wide');
+  assert.equal(firstCameraChoice([]), 'close', 'a phone unless told otherwise');
+  // On a computer, which is the controller's desk: the first phone is offered as Main.
+  assert.equal(firstCameraChoice([], { mainHere: false }), 'wide');
+  assert.equal(firstCameraChoice(['wide'], { mainHere: false }), 'close');
+  assert.equal(firstCameraChoice(['main', 'close'], { mainHere: false }), 'side');
+  assert.equal(firstCameraChoice(['wide', 'close', 'side'], { mainHere: false }), null, 'every camera is held');
+  assert.match(MAIN_MOVES_LINE, /second angle/);
+});
+
+test('the older rule still stands for callers that do not ask: the next free of Close, Side', () => {
   assert.deepEqual([...ADDED_CAMERA_ROLES], ['close', 'side']);
   assert.equal(MAX_CAMERAS, 3);
   assert.equal(nextCameraRole([]), 'close');
@@ -46,7 +72,7 @@ test('nobody is asked which camera this is: the next device gets the next free j
   assert.equal(nextCameraRole(['close', 'side']), null);
   assert.equal(nextCameraRole(undefined), 'close');
   assert.equal(nextCameraRole([null, 'main']), 'close', 'the main device is never one of these');
-  assert.match(CAMERAS_FULL_LINE, /^You have 3 cameras/);
+  assert.match(CAMERAS_FULL_LINE, /^You have a Main, a Close and a Side camera/);
   assert.equal(cameraTitle('close'), 'Close camera');
   assert.equal(cameraTitle('side'), 'Side camera');
   assert.equal(cameraTitle(null), 'Camera');
@@ -327,12 +353,14 @@ test('the camera-only screen has the picture, four controls and one way out', ()
   assert.equal((code('native/src/pairedCamera.js').match(/createPairedCamera\(/g) || []).length, 1);
 });
 
-test('Add camera asks nothing, and the main device brings its cameras into the show', () => {
+test('Add camera offers Main, Close and Side, and the main device brings its cameras into the show', () => {
   const add = code('native/src/kit/AddCamera.js');
-  assert.match(add, /nextCameraRole\(rolesSending\)/);
+  assert.match(add, /firstCameraChoice\(rolesSending, \{ mainHere: true \}\)/, 'this phone is the main camera, so Close is chosen first');
+  assert.match(add, /cameraChoices\(rolesSending\)/);
+  assert.match(add, /testID=\{`kit-add-choice-\$\{c\.role\}`\}/);
   assert.match(add, /action: 'invite', role, context: 'rehearsal'/);
-  assert.ok(!/Where is this camera|Chip/.test(add), 'no question about where the camera is');
-  assert.match(add, /\(rolesSending \|\| \[\]\)\.includes\(role\)/, 'it closes by itself when the camera arrives');
+  assert.match(add, /action: 'revoke', id: old\.id, unused: true/, 'changing the choice withdraws the unused code, never a camera');
+  assert.match(add, /\(rolesSending \|\| \[\]\)\.includes\(role === 'wide' \? 'main' : role\)/, 'it closes by itself when the camera arrives');
   assert.match(code('native/app/artist/kit-check.js'), /<AddCamera accessToken=\{accessToken\} rolesSending=\{rolesSending\} onDone=\{backToSteps\} \/>/);
 
   // Until 1 December nothing in the app pointed paired cameras at the show.

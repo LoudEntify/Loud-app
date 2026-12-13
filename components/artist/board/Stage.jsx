@@ -12,7 +12,7 @@ import { roleOfIdentity } from '../../../lib/player/liveRoomRules';
 import { CUTS } from '../../../lib/liveCuts';
 
 export const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
-export const cameraLabel = (role) => CUTS.find((c) => c.role === role)?.label || role || 'Camera';
+export const cameraLabel = (role) => (role === 'spare' ? 'Spare' : CUTS.find((c) => c.role === role)?.label || role || 'Camera');
 
 /** A stage in a box, kept in step with what it should show. */
 export function StageBox({ cameras, layers, transition, testid, tone = 'plain', landscape = false }) {
@@ -30,7 +30,7 @@ export function StageBox({ cameras, layers, transition, testid, tone = 'plain', 
 }
 
 /** One camera in the list: its own <video>, attached once. Click to line it up, double-click to take it. */
-export function FeedTile({ camera, air, picked, number, onPick, onTake, landscape = false }) {
+export function FeedTile({ camera, role: given = null, air, picked, number, onPick, onTake, landscape = false }) {
   const video = useRef(null);
   useEffect(() => {
     const el = video.current; const track = camera.track;
@@ -38,7 +38,10 @@ export function FeedTile({ camera, air, picked, number, onPick, onTake, landscap
     try { track.attach(el); el.play?.().catch(() => {}); } catch { /* a track that has gone */ }
     return () => { try { track.detach(el); } catch { /* gone */ } };
   }, [camera.track]);
-  const role = roleOfIdentity(camera.identity);
+  const role = given || roleOfIdentity(camera.identity);
+  // The artist's own device, when a phone has been given Main: say whose
+  // picture this is, since its name is no longer Main.
+  const own = camera.identity.startsWith('contestant-') && role !== 'main';
   return (
     <button type="button" className="v-board-tile" onClick={onPick} onDoubleClick={onTake} aria-pressed={picked} data-air={air ? 'yes' : 'no'} data-picked={picked ? 'yes' : 'no'} data-testid={`board-feed-${role}`}
       aria-label={`${cameraLabel(role)} camera${air ? ', on air' : ''}${picked ? ', in the preview' : ''}. Double-click to take.`}>
@@ -47,7 +50,7 @@ export function FeedTile({ camera, air, picked, number, onPick, onTake, landscap
         {air ? <span className="v-board-flag" data-kind="air">ON AIR</span> : null}
         {number ? <span className="v-board-flag" data-kind="key">{number}</span> : null}
       </span>
-      <span className="v-board-tile-name">{cameraLabel(role)}</span>
+      <span className="v-board-tile-name">{cameraLabel(role)}{own ? ' · this device' : ''}</span>
     </button>
   );
 }

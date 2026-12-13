@@ -86,6 +86,15 @@ test('Add camera on the web Kit Check opens a panel, and the panel links to the 
   assert.match(add, /`\$\{origin\}\/cam\/pair\?code=\$\{encodeURIComponent\(code\)\}`/);
   assert.ok(served('/cam/pair'));
   // the code is asked for the way the phone asks: one invite, for a rehearsal, with the next free job
-  assert.match(add, /\{ action: 'invite', role, context: 'rehearsal' \}/);
-  assert.match(add, /nextCameraRole\(sendingRoles\)/);
+  assert.match(add, /\{ action: 'invite', role: job, context: 'rehearsal' \}/);
+  // Korey, 13 Dec: the person chooses Main, Close or Side; one is chosen as the panel opens
+  assert.match(add, /firstCameraChoice\(sendingRoles, \{ mainHere \}\)/);
+  assert.match(add, /cameraChoices\(sendingRoles\)/);
+  assert.match(add, /data-testid=\{`\$\{testid\}-choice-\$\{c\.role\}`\}/);
+  assert.match(add, /disabled=\{c\.taken \|\| Boolean\(state\.busy\)\}/, 'a camera that is connected cannot be chosen again');
+  // changing the choice withdraws the unused code, and only the code
+  assert.match(add, /action: 'revoke', id: old\.id, unused: true/);
+  assert.match(read('app/api/camfeed/pair/route.js'), /if \(body\.unused === true\) pull = pull\.is\('used_at', null\)/);
+  // Kit Check tells the panel when a phone already is the Main camera
+  assert.match(kit, /livePairings\.map\(\(p\) => p\.role\)\.filter\(\(r\) => r && r !== 'director'\)/);
 });

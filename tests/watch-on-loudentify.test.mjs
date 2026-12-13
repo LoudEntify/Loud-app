@@ -8,7 +8,7 @@ import {
   OWN_DELIVERY, youtubeDeliveryOn, deliveryForNewShow, viewerDelivery, usesYouTube, rejoinVerdict,
 } from '../lib/delivery.js';
 import {
-  roleOfIdentity, slotOfIdentity, parseRoomState, roomStateFor, onAirCamera, isPerformerIdentity,
+  roleOfIdentity, slotOfIdentity, parseRoomState, roomStateFor, onAirCamera, isPerformerIdentity, rolesInRoom, roleInRoom,
   reconnectDelayMs, livePositionMs, viewerIdentity, createLiveLink, stageFor,
 } from '../lib/player/liveRoomRules.js';
 import { DELIVERY_KINDS } from '../lib/player/PlayerSource.js';
@@ -77,6 +77,47 @@ test('the room note says which camera is on air, and anything unreadable is the 
   assert.deepEqual(two(JSON.stringify({ cut: 7 })), { cut: 'main', versusView: null });
   // A note written by the server before 2 Dec still reads.
   assert.deepEqual(two('{"cut":"side","versusView":null}'), { cut: 'side', versusView: null });
+});
+
+test('a phone added as Main is the main camera, and the artist\'s own device moves to a cut nobody holds', () => {
+  const own = { identity: 'contestant-a-1' };
+  const wide = { identity: 'camfeed-a-wide-2' };
+  const close = { identity: 'camfeed-a-close-3' };
+  const side = { identity: 'camfeed-a-side-4' };
+  const role = (list, c) => rolesInRoom(list).get(c.identity);
+  // no paired Main: nothing changes
+  assert.equal(role([own, close], own), 'main');
+  assert.equal(role([own, close], close), 'close');
+  // a paired Main: it is Main whatever order the room lists them in, and the own device is Side
+  for (const list of [[own, wide], [wide, own]]) {
+    assert.equal(role(list, wide), 'main');
+    assert.equal(role(list, own), 'side');
+    assert.equal(onAirCamera(list, { cut: 'main', slot: 'a' }), wide);
+    assert.equal(onAirCamera(list, { cut: 'side', slot: 'a' }), own);
+    assert.equal(onAirCamera(list, { cut: 'close', slot: 'a' }), wide, 'no close camera: back to Main, which is the phone');
+  }
+  // Side is held by a phone too: the own device is Close
+  assert.equal(role([own, wide, side], own), 'close');
+  assert.equal(onAirCamera([own, wide, side], { cut: 'close', slot: 'a' }), own);
+  assert.equal(onAirCamera([own, wide, side], { cut: 'side', slot: 'a' }), side);
+  // phones hold all three: the own device is the spare, never cut to, still the last resort
+  assert.equal(role([own, wide, close, side], own), 'spare');
+  assert.equal(onAirCamera([own, wide, close, side], { cut: 'close', slot: 'a' }), close);
+  assert.equal(onAirCamera([own], { cut: 'main', slot: 'a' }), own);
+  // the Main phone drops mid-show: the own device is Main again at once
+  assert.equal(role([own, side], own), 'main');
+  // Versus: one artist's Main phone does not move the other artist's device
+  const theirs = { identity: 'contestant-b-9' };
+  assert.equal(role([own, wide, theirs], theirs), 'main');
+  assert.equal(role([own, wide, theirs], own), 'side');
+  assert.equal(roleInRoom('contestant-a-1', [own, wide]), 'side');
+  assert.equal(roleInRoom('viewer-x', [own, wide]), null);
+  assert.equal(rolesInRoom(null).size, 0);
+  // every screen that draws the show uses the one rule
+  assert.match(read('lib/player/feedSession.js'), /rolesInRoom\(inRoom\)/);
+  assert.match(read('components/ProgramFeedPage.jsx'), /rolesInRoom\(cameras\)/);
+  assert.match(read('native/src/ui/Stage.js'), /const roles = rolesInRoom\(out\);/);
+  assert.match(read('components/artist/StudioBoard.jsx'), /rolesInRoom\(cameras\)/);
 });
 
 test('a camera going away never leaves an empty screen', () => {

@@ -28,7 +28,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { View, Text } from 'react-native';
 import { color, space, face } from './tokens';
 import { MediaTile } from './Surface';
-import { roleOfIdentity, slotOfIdentity } from '@loud/lib/player/liveRoomRules.js';
+import { roleOfIdentity, slotOfIdentity, rolesInRoom } from '@loud/lib/player/liveRoomRules.js';
 
 import { ProgramStage } from '../player/ProgramStage';
 import { lookFor } from '@loud/lib/program.js';
@@ -66,6 +66,11 @@ export function camerasInRoom(room) {
   add(room.localParticipant);
   const remotes = room.remoteParticipants || room.participants;
   if (remotes?.forEach) remotes.forEach(add);
+  // Which cut each picture holds depends on who else is in the room: a
+  // paired camera given Main is Main, and the artist's own device moves
+  // to a cut nobody holds (lib/player/liveRoomRules.js rolesInRoom).
+  const roles = rolesInRoom(out);
+  for (const c of out) c.role = roles.get(c.identity) ?? c.role;
   return out;
 }
 
@@ -121,7 +126,7 @@ export function Stage({ room, cut = 'main', versus = false, slot = 'a', program 
 
   const cameras = camerasInRoom(room);
   const mine = cameraForCut(cameras, cut, slot);
-  const lookOf = (identity) => lookFor(program, roleOfIdentity(identity), showLook);
+  const lookOf = (identity) => lookFor(program, cameras.find((c) => c.identity === identity)?.role || roleOfIdentity(identity), showLook);
   const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
   const onLayout = (e) => { const { width, height } = e.nativeEvent.layout; setBox((b) => (b && b.w === width && b.h === height ? b : { w: width, h: height })); };
 

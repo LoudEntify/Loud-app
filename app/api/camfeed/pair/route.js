@@ -53,6 +53,8 @@ import {
 //   { action:'migrate', show_id, room }  point every live pairing at the
 //                                        show room. THIS IS PHASE 0b.
 //   { action:'revoke', id }              pull one camera.
+//   { action:'revoke', id, unused:true } withdraw a code nobody used; a
+//                                        camera that paired is left alone.
 //   { slot, show_id }  (no action)       legacy shape, unchanged: start +
 //                                        one invite in a single response.
 //
@@ -187,11 +189,16 @@ export async function POST(request) {
       // Scoped to the caller's own rows. A revoke of somebody else's
       // camera is not an error the caller gets to distinguish from a
       // no-op — it simply matches nothing.
-      await admin
+      // `unused: true` withdraws a CODE and never a camera: the Add
+      // camera panel sends it when the person chooses a different
+      // camera, and a phone may have used the old code a moment before.
+      let pull = admin
         .from('camfeed_pairings')
         .update({ revoked_at: new Date().toISOString() })
         .eq('id', body.id)
         .eq('created_by', userId);
+      if (body.unused === true) pull = pull.is('used_at', null);
+      await pull;
       return NextResponse.json({ ok: true });
     }
 
