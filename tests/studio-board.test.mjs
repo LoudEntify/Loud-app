@@ -19,9 +19,9 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm,
 const board = strip(read('components/artist/StudioBoard.jsx'));
 
 test('one dashboard, separated by function, in the order a controller looks', () => {
-  assert.deepEqual(BOARD_KEYS, ['picture', 'stage', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience']);
-  assert.deepEqual(sectionsFor({ versus: false }).map((x) => x.key), ['picture', 'direction', 'colour', 'sound', 'prompts', 'devices', 'audience'], 'a solo show has no Stage section');
-  assert.equal(sectionsFor({ versus: true }).length, 8);
+  assert.deepEqual(BOARD_KEYS, ['picture', 'stage', 'direction', 'techniques', 'colour', 'sound', 'prompts', 'devices', 'audience']);
+  assert.deepEqual(sectionsFor({ versus: false }).map((x) => x.key), ['picture', 'direction', 'techniques', 'colour', 'sound', 'prompts', 'devices', 'audience'], 'a solo show has no Stage section');
+  assert.equal(sectionsFor({ versus: true }).length, 9);
   for (const s of BOARD_SECTIONS) {
     assert.ok(s.title && s.hint, `${s.key} says what it is for`);
     assert.ok(board.includes(`<Section id="${s.key}"`), `the ${s.key} section is drawn`);
@@ -115,4 +115,15 @@ test('paired cameras follow the artist into the show when it is performed from t
   assert.match(board, /action: 'migrate', show_id: showId/);
   assert.match(board, /if \(!live \|\| !accessToken\) return;/, 'only once the show is live');
   assert.match(board, /r\.state === 'connected' && r\.kind === 'camera' && !r\.inShow/, 'and again for a camera paired after it started');
+});
+
+test('two changes pressed one after the other both land: the route writes only on the programme it read, and the board sends in order', () => {
+  // Found 13 Dec by the end-to-end suite: a transition chosen and Auto pressed straight after lost the transition.
+  const route = readFileSync(new URL('../app/api/artist/shows/[id]/program/route.js', import.meta.url), 'utf8');
+  assert.match(route, /Number\.isInteger\(base\?\.seq\) \? pending\.eq\('program->>seq', String\(base\.seq\)\) : pending\.is\('program', null\)/, 'written only if nobody changed it since it was read');
+  assert.match(route, /for \(let attempt = 0; attempt < 4 && !wrote; attempt \+= 1\)/, 'and when somebody did, read again and make the change on top');
+  assert.match(route, /result = applyProgramChange\(base, change, \{ now: Date\.now\(\), by \}\);/);
+  const hook = readFileSync(new URL('../lib/board/useProgramme.js', import.meta.url), 'utf8');
+  assert.match(hook, /const done = queue\.current\.then\(send, send\);/, 'one request at a time, in the order pressed');
+  assert.match(hook, /if \(ref\.current === local\.program\) \{ ref\.current = before; setProgram\(before\); \}/, 'a failure puts back only its own press');
 });

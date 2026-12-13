@@ -8,13 +8,13 @@ import { normaliseCameraPrefs, normaliseSetup } from '../lib/kitSetup.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('60 is offered only where the lens can really hold it', () => {
+test('60 is offered wherever the lens advertises it, and marked when it may dip', () => {
   // A fixed 60: offered, and it will not dip.
   assert.deepEqual(smoothChoices([[15, 30], [30, 30], [60, 60]]), { choices: [30, 60], floats: false });
   // 60 inside 30 to 60: offered, with a warning that it may dip.
   assert.deepEqual(smoothChoices([[15, 30], [30, 30], [30, 60]]), { choices: [30, 60], floats: true });
-  // 60 only inside 15 to 60: that is a camera that drops to 15 in the dark. Not offered.
-  assert.deepEqual(smoothChoices([[15, 30], [15, 60]]), { choices: [30], floats: false });
+  // 60 only inside 15 to 60: offered since 13 Dec ("bring back the choice of 30 or 60 FPS"), and marked as one that may dip.
+  assert.deepEqual(smoothChoices([[15, 30], [15, 60]]), { choices: [30, 60], floats: true });
   // Tops out at 30, reports nothing, or reports nonsense: 30 only.
   assert.deepEqual(smoothChoices([[15, 30], [30, 30]]), { choices: [30], floats: false });
   assert.deepEqual(smoothChoices(null), { choices: [30], floats: false });
@@ -27,7 +27,8 @@ test('a saved 60 is run as 60 only on a lens that offers it', () => {
   const back = [[30, 30], [60, 60]]; const front = [[15, 30], [30, 30]]; const wide = [[15, 60]];
   assert.equal(steadyFps(60, back), 60);
   assert.equal(steadyFps(60, front), 30, 'swapped to a lens that cannot: 30, not an error');
-  assert.equal(steadyFps(60, wide), 30, 'and not a floating "60" on a lens the screen never offered it for');
+  assert.equal(steadyFps(60, wide), 60, 'since 13 Dec a lens that advertises 60 inside a wide range is offered it, marked as one that may dip, so it is run');
+  assert.equal(resolveFrameRate(steadyFps(60, wide), wide).exact, false);
   assert.equal(steadyFps(30, back), 30);
   assert.equal(steadyFps(undefined, back), 30);
   assert.equal(steadyFps(24, back), 30, 'the artist chooses between two, not from a list');
@@ -53,7 +54,14 @@ test('the choice is saved with the rest of the camera settings, and anything odd
 
 test('it is wired from kit check through to the show, and drawn only when there is a choice', () => {
   const controls = read('native/src/kit/CameraControls.js');
-  assert.match(controls, /rates\.choices\.length > 1/);
+  // 13 Dec: the choice is drawn on every camera that is running; 60 is faint with the reason where the lens has none.
+  assert.match(controls, /SMOOTH_OFFER\.map\(\(f\) =>/);
+  assert.match(controls, /disabled=\{!rates\.choices\.includes\(f\)\}/);
+  assert.match(controls, /testID="kit-fps-none"/);
+  // and on a phone that is a camera only, and from the controller
+  assert.match(read('native/app/camera.js'), /onFps=\{\(fps\) => pairedCamera\.setFps\(fps\)\}/);
+  assert.match(read('native/src/pairedCameraController.js'), /frameRate: state\.fps, steadyRate: true,/);
+  assert.match(read('components/artist/board/CameraRemote.jsx'), /send\(\{ fps: f \}\)/);
   assert.match(controls, /const showRates = Boolean\(onFps\) && cameraHasRates\(full, rates\);/);
   assert.match(controls, /testID=\{`kit-fps-\$\{f\}`\}/);
   const session = read('native/src/cameraSession.js');

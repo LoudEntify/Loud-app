@@ -142,7 +142,7 @@ export default function CameraOnly() {
   const live = cam.phase === 'live' && pub?.track;
   const badge = cameraBadge({ context: cam.context, sending: cam.sending });
   // Rotate reads as "on" whenever the picture is not the plain upright one.
-  const prefs = { facing: cam.facing, flip: cam.flip, turned: cam.turned || cam.orientation !== 'portrait' };
+  const prefs = { facing: cam.facing, flip: cam.flip, turned: cam.turned || cam.orientation !== 'portrait', fps: cam.fps };
 
   return (
     <View style={{ flex: 1, backgroundColor: color.ink }} testID="camera-only">
@@ -169,6 +169,23 @@ export default function CameraOnly() {
               <Text style={[kitText.small, { color: color.orange }]}>Keep Loudentify in front. The camera stops in the background.</Text>
             </View>
           ) : null}
+          {cam.cue ? (
+            // A dolly needs the person holding this phone to walk on time:
+            // the count and the instruction, large enough to read at arm's length.
+            <View style={{ alignSelf: 'stretch', paddingHorizontal: 16, paddingVertical: 14, borderRadius: 16, backgroundColor: color.teal }} testID="camera-cue">
+              <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 24, lineHeight: 30, color: color.ink, textAlign: 'center' }} accessibilityLiveRegion="assertive">{cam.cue}</Text>
+            </View>
+          ) : null}
+          {live && cam.fps === 60 ? (
+            <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: INK_PANEL }} testID="camera-fps-note">
+              <Text style={kitText.small}>{cam.rates?.floats ? '60 fps uses more battery and data, and may dip in low light.' : '60 fps uses more battery and data.'}</Text>
+            </View>
+          ) : null}
+          {cam.note?.text ? (
+            <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: INK_PANEL }} testID="camera-note">
+              <Text style={[kitText.small, { color: color.porcelain }]} numberOfLines={3}>{cam.note.text}</Text>
+            </View>
+          ) : null}
           {cam.notes.length ? (
             <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: INK_PANEL, gap: 2 }}>
               {cam.notes.map((n, i) => <Text key={i} style={[kitText.small, { fontSize: 13 }]} numberOfLines={2}>{n}</Text>)}
@@ -192,6 +209,10 @@ export default function CameraOnly() {
               onFlip={() => pairedCamera.setLens({ flip: !cam.flip })}
               onTurn={pairedCamera.rotate}
               onZoom={(direction) => { if (cam.limits) pairedCamera.setZoom(nextZoom(cam.zoom, direction, cam.limits)); }}
+              // Korey, 13 Dec: "bring back the choice of 30 or 60 FPS on the devices."
+              // Shown when this lens can hold 60, as in Kit Check on the main device.
+              rates={cam.rates ? { ...cam.rates, now: cam.fps } : null}
+              onFps={(fps) => pairedCamera.setFps(fps)}
             />
           )}
 

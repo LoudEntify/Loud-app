@@ -13,6 +13,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cleanPairCode, credentialFrom, cameraLinkStep } from '@loud/lib/cameraLink.js';
 import { remoteSteps, reportOf } from '@loud/lib/cameraRemote.js';
+import { dollyCue } from '@loud/lib/techniques.js';
 import { flipOverrideFor } from '@loud/lib/camera/facing.js';
 import { api } from './api';
 import { CameraSession } from './cameraSession';
@@ -31,7 +32,7 @@ export const pairedCamera = createPairedCamera({
   api,
   makeSession: (options) => new CameraSession(options),
   storage,
-  rules: { cleanPairCode, credentialFrom, cameraLinkStep, remoteSteps, reportOf },
+  rules: { cleanPairCode, credentialFrom, cameraLinkStep, remoteSteps, reportOf, dollyCue },
   flipFor: flipOverrideFor,
 });
 

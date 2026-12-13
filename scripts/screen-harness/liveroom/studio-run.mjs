@@ -80,8 +80,8 @@ const server = http.createServer(async (req, res) => {
       row.remote = merged.remote;
       return json({ ok: true, remote: merged.remote });
     }
-    if (body.action === 'revoke') { state.pairings = state.pairings.filter((p) => p.id !== body.id); return json({ ok: true }); }
-    return json({ pairing: { code: 'ABC2K9', role: body.role, expiresAt: new Date(Date.now() + 600000).toISOString() } });
+    if (body.action === 'revoke') { if (!body.unused) state.pairings = state.pairings.filter((p) => p.id !== body.id); return json({ ok: true }); }
+    return json({ pairing: { id: `code-${body.role}`, code: 'ABC2K9', role: body.role, expiresAt: new Date(Date.now() + 600000).toISOString() } });
   }
   if (url === '/api/viewer/comments') return json({ comments: state.live ? [{ id: 1, author: 'kofi', body: 'Sounding good tonight' }] : [] });
   if (url === '/api/show-prompts') { const body = await readBody(req); state.calls.push({ prompt: body, method: req.method }); state.prompt = req.method === 'POST' ? { id: 'p1', body: body.body } : null; return json({ ok: true }); }
@@ -95,7 +95,7 @@ const expect = (ok, msg) => { if (!ok) problems.push(`EXPECT FAILED: ${msg}`); }
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const t = (page, id) => page.locator(`[data-testid="${id}"]`);
 const PEOPLE = [['contestant-a-1', { mic: true }], ['camfeed-a-close-2', {}]];
-const PAIRED = () => [{ id: 'pair-1', code: 'KX49PD', role: 'close', context: 'show', expiresAt: new Date(Date.now() + 600000).toISOString(), pairedAt: new Date(Date.now() - 600000).toISOString(), lastSeenAt: new Date().toISOString(), live: true, remote: null, device: { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, seq: 0 } }];
+const PAIRED = () => [{ id: 'pair-1', code: 'KX49PD', role: 'close', context: 'show', expiresAt: new Date(Date.now() + 600000).toISOString(), pairedAt: new Date(Date.now() - 600000).toISOString(), lastSeenAt: new Date().toISOString(), live: true, remote: null, device: { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 5 }, seq: 0, v: 2, fps: 30, rates: [30, 60] } }];
 const reset = (over = {}) => Object.assign(state, { versus: false, view: 'conversation', request: null, director: null, program: null, look: null, calls: [], fail: false, live: true, ended: false, direction: normaliseDirection(DEFAULT_DIRECTION), prompt: null, pairings: PAIRED() }, over);
 const open = async (w, h, name, hash) => {
   const page = await browser.newPage({ viewport: { width: w, height: h }, permissions: ['camera'] });
@@ -185,17 +185,68 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.facing === 'front', `${name}: the lens can be changed to the front camera`);
   await t(page, 'remote-flip-pair-1').click(); await page.waitForTimeout(300);
   expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.flip === true, `${name}: and mirrored`);
-  // A move, done once by the phone's own lens.
-  await t(page, 'remote-push-pair-1').click(); await page.waitForTimeout(300);
-  const push = state.calls.filter((c) => c.action === 'control').at(-1)?.change.move;
-  expect(push && push.type === 'zoom' && push.to > 1.5 && push.durationMs === 4000, `${name}: Push in asks for a moving zoom, got ${JSON.stringify(push)}`);
-  await t(page, 'remote-pan-left-pair-1').click(); await page.waitForTimeout(300);
-  await t(page, 'remote-bop-pair-1').click(); await page.waitForTimeout(300);
-  expect(state.calls.filter((c) => c.action === 'control').slice(-2).map((c) => c.change.move?.type).join() === 'pan,bop', `${name}: and a pan and a bop`);
+  // 30 or 60 frames a second, from the board (13 Dec).
+  await t(page, 'remote-fps-60-pair-1').click(); await page.waitForTimeout(300);
+  expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.fps === 60 && await attr('remote-fps-60-pair-1', 'aria-pressed') === 'true', `${name}: 60 fps is asked of the phone and shown as chosen`);
+  state.pairings[0].device = { ...state.pairings[0].device, fps: 60 };
+  // Techniques (13 Dec): one section, on the camera that is lined up, every option, and what the camera says.
+  state.pairings[0].device = { ...state.pairings[0].device, seq: state.pairings[0].remote.seq, facing: 'back', flip: false };
+  await page.waitForTimeout(5600);
+  const lastMove = () => state.calls.filter((c) => c.action === 'control').at(-1)?.change.move;
+  const settle = async () => { state.pairings[0].device = { ...state.pairings[0].device, seq: state.pairings[0].remote.seq }; await page.waitForTimeout(1500); };
+  expect(await t(page, 'board-techniques').count() === 1 && await attr('tech-camera-close', 'aria-pressed') === 'true', `${name}: Techniques is a section, acting on the paired phone`);
+  expect(await attr('tech-size-medium', 'aria-pressed') === 'true' && !(await t(page, 'tech-size-extreme').isDisabled()), `${name}: the shot size the camera is at is marked (1.5x is a medium close-up)`);
+  await t(page, 'tech-size-close').click(); await page.waitForTimeout(300);
+  expect(state.calls.filter((c) => c.action === 'control').at(-1)?.change.zoom === 2, `${name}: Close-up sets the lens to 2x`);
+  state.pairings[0].device = { ...state.pairings[0].device, zoom: 2 }; await settle();
+  // Zoom: how far and how long.
+  await t(page, 'tech-zoom-to-3').click(); await t(page, 'tech-zoom-over-6000').click();
+  expect((await t(page, 'tech-line').innerText()) === 'Push in from 2.0x to 3.0x over 6 s.', `${name}: the line says what the press will do, got ${await t(page, 'tech-line').innerText()}`);
+  await t(page, 'tech-do').click(); await page.waitForTimeout(300);
+  expect(JSON.stringify(lastMove()) === JSON.stringify({ type: 'zoom', to: 3, durationMs: 6000, easing: 'ease-in-out' }), `${name}: a push in to the chosen zoom over the chosen time, got ${JSON.stringify(lastMove())}`);
+  expect((await t(page, 'tech-status').innerText()).startsWith('Sent'), `${name}: and says it was sent`);
+  await settle();
+  // Pan: up and down as well, how far, how long.
+  await t(page, 'tech-tab-pan').click(); await t(page, 'tech-pan-up').click(); await t(page, 'tech-pan-size-large').click(); await t(page, 'tech-pan-over-5000').click();
+  await t(page, 'tech-do').click(); await page.waitForTimeout(300);
+  expect(JSON.stringify(lastMove()) === JSON.stringify({ type: 'pan', direction: 'up', degree: 0.2, durationMs: 5000, prepare: true }), `${name}: a pan up, a lot, over 5 s, got ${JSON.stringify(lastMove())}`);
+  // The phone could not do it, and says why: the board repeats it.
+  state.pairings[0].device = { ...state.pairings[0].device, seq: state.pairings[0].remote.seq, note: 'Not done: at frame edge: the picture cannot move up any further', noteSeq: state.pairings[0].remote.seq };
+  await page.waitForTimeout(1500);
+  expect((await t(page, 'tech-status').innerText()).includes('The camera says: Not done: at frame edge'), `${name}: what the camera could not do is said on the board, got ${await t(page, 'tech-status').innerText()}`);
+  // Bop: preset, direction, tempo, length.
+  await t(page, 'tech-tab-bop').click(); await t(page, 'tech-bop-hard').click(); await t(page, 'tech-bop-way-up-down').click(); await t(page, 'tech-bop-bpm-100').click(); await t(page, 'tech-bop-for-8000').click();
+  await t(page, 'tech-do').click(); await page.waitForTimeout(300);
+  expect(JSON.stringify(lastMove()) === JSON.stringify({ type: 'bop', direction: 'up-down', bpm: 100, strength: 1.5, durationMs: 8000, prepare: true }), `${name}: a hard bop, up and down, at 100, for 8 s, got ${JSON.stringify(lastMove())}`);
+  expect(!(await t(page, 'tech-status').innerText()).includes('camera says'), `${name}: the old note is not worn by the new request`);
+  await settle();
+  // Dolly: both directions, with the walk said.
+  await t(page, 'tech-tab-dolly').click(); await t(page, 'tech-dolly-out').click(); await t(page, 'tech-dolly-over-8000').click();
+  expect((await t(page, 'tech-line').innerText()).includes('walks towards the artist'), `${name}: the dolly says what whoever holds the phone does, got ${await t(page, 'tech-line').innerText()}`);
+  await t(page, 'tech-do').click(); await page.waitForTimeout(300);
+  expect(JSON.stringify(lastMove()) === JSON.stringify({ type: 'dolly', direction: 'out', durationMs: 8000, leadMs: 3000 }), `${name}: a dolly with the lens pulling back, got ${JSON.stringify(lastMove())}`);
+  await settle();
+  await t(page, 'board-techniques').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(OUT, `studio-4-techniques-${name}.png`) });
+  // An app from before 13 Dec is told apart and not offered what it would ignore.
+  const v = state.pairings[0].device.v; state.pairings[0].device = { ...state.pairings[0].device, v: 1 }; await page.waitForTimeout(5600);
+  expect(await t(page, 'tech-do').isDisabled() && (await t(page, 'tech-status').innerText()).includes('older Loudentify app'), `${name}: an older app on the phone is said, and the button is off`);
+  state.pairings[0].device = { ...state.pairings[0].device, v }; await page.waitForTimeout(5600);
+
+  // Add camera (13 Dec): a choice of Main, Close and Side, the connected one marked, a code for the one chosen.
   await t(page, 'board-add-camera').click(); await page.waitForTimeout(600);
   const invite = state.calls.find((c) => c.action === 'invite');
   expect(invite && invite.context === 'show' && invite.show_id === 'show-1' && invite.room === 'show-abc', `${name}: Add camera makes a code for this show, got ${JSON.stringify(invite)}`);
+  expect(invite && invite.role === 'wide', `${name}: on a computer the first phone is offered as the Main camera, got ${invite && invite.role}`);
   expect((await t(page, 'board-add-panel-code').innerText()).replace(/\s/g, '') === 'ABC2K9', `${name}: and shows it`);
+  expect(await t(page, 'board-add-panel-choice-close').isDisabled() && (await t(page, 'board-add-panel-choice-close').innerText()).includes('in use'), `${name}: Close is connected already, so it is marked and cannot be chosen`);
+  expect((await t(page, 'board-add-panel-role').innerText()) === 'Main camera', `${name}: the panel says which camera the phone will be`);
+  await t(page, 'board-add-panel-choice-side').click(); await page.waitForTimeout(600);
+  const invites = state.calls.filter((c) => c.action === 'invite');
+  expect(invites.at(-1).role === 'side' && (await t(page, 'board-add-panel-role').innerText()) === 'Side camera', `${name}: choosing Side makes a code for a Side camera, got ${invites.at(-1).role}`);
+  const withdrawn = state.calls.filter((c) => c.action === 'revoke').at(-1);
+  expect(withdrawn && withdrawn.unused === true && withdrawn.id === 'code-wide', `${name}: and withdraws the unused Main code, only as a code, got ${JSON.stringify(withdrawn)}`);
+  await page.screenshot({ path: path.join(OUT, `studio-5-add-camera-${name}.png`) });
   await t(page, 'board-add-panel-done').click();
 
   // A change the server refuses is put back and said.
@@ -213,7 +264,7 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
     await page.keyboard.press('a'); await page.waitForTimeout(300);
     expect(['auto', 'manual'].includes(program().at(-1)?.mode), 'laptop: the A key switches Auto and Manual');
   } else {
-    expect(await page.locator('.v-board-jump a').count() === 7, 'phone: a row of buttons jumps to each section');
+    expect(await page.locator('.v-board-jump a').count() === 8, 'phone: a row of buttons jumps to each section');
     const small = await page.evaluate(() => [...document.querySelectorAll('.v-board button, .v-board a, .v-board input[type=range]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5) && !e.closest('[data-testid="pretend-desk"]') && !e.closest('.v-board-feeds'); }).map((e) => `${e.tagName}:${(e.innerText || e.getAttribute('aria-label') || '').slice(0, 24)}:${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
     expect(small.length === 0, `phone: every control is at least 44px, got ${small.join(' | ')}`);
   }

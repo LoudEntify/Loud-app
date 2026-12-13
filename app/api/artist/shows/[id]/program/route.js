@@ -48,14 +48,39 @@ export async function POST(request, { params }) {
   // Who made it. Only a person's device may say 'artist' or
   // 'controller'; the phone following its cue sheet says 'cue'.
   const by = ['artist', 'controller', 'cue', 'director'].includes(body.by) ? body.by : 'artist';
-  const result = applyProgramChange(show.program, change, { now: Date.now(), by });
+  let result = applyProgramChange(show.program, change, { now: Date.now(), by });
   if (result.refused) return json({ error: result.refused, program: result.program }, 400, cid);
 
   if (result.changed) {
-    const update = { program: result.program };
-    // A look for the whole show is also the look the recorder draws.
-    if (result.showLook) update.look = result.showLook;
-    const { error } = await admin.from('shows').update(update).eq('id', show.id);
+    // ── TWO CHANGES AT ONCE MUST BOTH LAND ───────────────────────
+    // Found 13 Dec by the end-to-end suite: choose a transition and
+    // press Auto straight after, and the transition was lost. Each
+    // request read the programme, changed its own part and wrote the
+    // whole thing back, so the second to arrive undid the first. The
+    // heartbeat's director has always written only if the programme had
+    // not changed since it was read; this route now does the same, and
+    // when it has changed it reads again and makes its change on top.
+    let error = null; let wrote = false; let base = show.program;
+    for (let attempt = 0; attempt < 4 && !wrote; attempt += 1) {
+      if (attempt > 0) {
+        const { data: fresh } = await admin.from('shows').select('program, look, actual_ended_at').eq('id', show.id).maybeSingle();
+        if (!fresh || fresh.actual_ended_at) break;
+        base = fresh.program; show.look = fresh.look;
+        result = applyProgramChange(base, change, { now: Date.now(), by });
+        if (result.refused) return json({ error: result.refused, program: result.program }, 400, cid);
+        if (!result.changed) { wrote = true; break; }   // somebody else already made this change
+      }
+      const update = { program: result.program };
+      // A look for the whole show is also the look the recorder draws.
+      if (result.showLook) update.look = result.showLook;
+      const pending = admin.from('shows').update(update).eq('id', show.id);
+      // A programme that has been written has a count of its changes; one that has not is null.
+      const res = await (Number.isInteger(base?.seq) ? pending.eq('program->>seq', String(base.seq)) : pending.is('program', null)).select('id');
+      error = res.error || null;
+      if (error) break;
+      wrote = Boolean(res.data?.length);
+    }
+    if (!error && !wrote) error = { code: 'busy', message: 'changed underneath four times' };
     if (error) {
       // 42703: the column is not there yet (the website went out before
       // the migration). Said plainly; the picture stays as it is.
