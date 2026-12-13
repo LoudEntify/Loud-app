@@ -116,3 +116,14 @@ test('paired cameras follow the artist into the show when it is performed from t
   assert.match(board, /if \(!live \|\| !accessToken\) return;/, 'only once the show is live');
   assert.match(board, /r\.state === 'connected' && r\.kind === 'camera' && !r\.inShow/, 'and again for a camera paired after it started');
 });
+
+test('two changes pressed one after the other both land: the route writes only on the programme it read, and the board sends in order', () => {
+  // Found 13 Dec by the end-to-end suite: a transition chosen and Auto pressed straight after lost the transition.
+  const route = readFileSync(new URL('../app/api/artist/shows/[id]/program/route.js', import.meta.url), 'utf8');
+  assert.match(route, /Number\.isInteger\(base\?\.seq\) \? pending\.eq\('program->>seq', String\(base\.seq\)\) : pending\.is\('program', null\)/, 'written only if nobody changed it since it was read');
+  assert.match(route, /for \(let attempt = 0; attempt < 4 && !wrote; attempt \+= 1\)/, 'and when somebody did, read again and make the change on top');
+  assert.match(route, /result = applyProgramChange\(base, change, \{ now: Date\.now\(\), by \}\);/);
+  const hook = readFileSync(new URL('../lib/board/useProgramme.js', import.meta.url), 'utf8');
+  assert.match(hook, /const done = queue\.current\.then\(send, send\);/, 'one request at a time, in the order pressed');
+  assert.match(hook, /if \(ref\.current === local\.program\) \{ ref\.current = before; setProgram\(before\); \}/, 'a failure puts back only its own press');
+});
