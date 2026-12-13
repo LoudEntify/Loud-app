@@ -30,7 +30,11 @@ const IDLE = Object.freeze({
   orientation: 'portrait',
   zoom: 1,
   limits: null,
+  fps: 30,                  // frames a second asked for: 30, or 60 on a lens that can hold it
+  rates: null,              // { choices, floats }: what this lens can hold (lib/camera/frameRate.js smoothChoices)
   notes: [],
+  cue: null,                // what to tell whoever is holding the phone, during a dolly
+  note: null,               // { seq, text }: what this camera has to say about the last request it carried out
 });
 
 // Wrapped, not passed bare: a browser's setInterval refuses to be called
@@ -98,6 +102,8 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
       facing: state.facing, flip: flipFor(state.facing, state.flip),
       zoom: state.zoom, turned: state.turned,
       orientation: state.orientation,
+      // 60 only where this lens can really hold it; otherwise 30 (steadyFps).
+      frameRate: state.fps, steadyRate: true,
       // A camera on a stand sends no sound: the main device carries it.
       withAudio: false,
       onEvent,
@@ -114,7 +120,11 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     link = { room: p.room, generation: p.generation ?? 1 };
     let limits = null;
     try { limits = cam.zoomLimits(); } catch { limits = null; }
-    set({ phase: 'live', sending: true, error: null, role: p.role || state.role, context: p.context || 'rehearsal', limits, zoom: cam.shot?.zoom ?? state.zoom });
+    let rates = null;
+    try { const fr = cam.frameRates(); rates = { choices: fr.choices, floats: Boolean(fr.floats) }; } catch { rates = null; }
+    // A lens that cannot hold 60 runs at 30, and the screen says 30.
+    const fps = rates && !rates.choices.includes(state.fps) ? 30 : state.fps;
+    set({ phase: 'live', sending: true, error: null, role: p.role || state.role, context: p.context || 'rehearsal', limits, rates, fps, zoom: cam.shot?.zoom ?? state.zoom });
     return true;
   }
 
@@ -170,12 +180,19 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     const { seq, steps } = rules.remoteSteps(answer?.data?.remote, appliedSeq, state);
     if (seq === appliedSeq) return;
     appliedSeq = seq;
+    // What was said about an earlier request does not belong to this one.
+    if (state.note) set({ note: null });
     for (const s of steps) {
       if (mine !== run) return;
       if (s.do === 'lens') await setLens({ facing: s.facing, flip: s.flip });
       else if (s.do === 'turn') await setTurned(s.turned);
+      else if (s.do === 'fps') { const done = await setFps(s.fps); if (!done) set({ note: { seq, text: `Not done: this lens cannot hold ${s.fps} frames a second.` } }); }
       else if (s.do === 'zoom') await setZoom(s.zoom);
-      else if (s.do === 'move') await move(s.move);
+      // A move can run for many seconds (a dolly: a count of three and
+      // then up to fifteen). It is not waited for here, because this is
+      // inside the check-in and a camera that stops checking in reads as
+      // gone. It reports when it ends with a check-in of its own.
+      else if (s.do === 'move') move(s.move, seq).then(() => { if (mine === run) poll(); }, () => {});
     }
     // Say what was done straight away, so the controller is not left
     // showing "Sent" until the next turn of the timer: one more
@@ -183,13 +200,24 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     if (steps.length) again = true;
   }
 
-  /** A move asked for by the controller or the director: a moving zoom, a pan, a bop. */
-  async function move(m) {
+  /**
+   * A move asked for by the controller or the director: a moving zoom,
+   * a pan, a bop, a dolly.
+   *
+   * Until 13 Dec a move the camera could not do (a pan below 1.5x, most
+   * often) was dropped here without a word, and on the controller the
+   * button simply did nothing. What the camera has to say now goes up
+   * with its next check-in, marked with the request it is about.
+   */
+  async function move(m, seq = 0) {
     const s = session;
     if (!s || typeof s.move !== 'function') return;
+    const cue = (phase, n) => { if (session === s && rules.dollyCue) set({ cue: rules.dollyCue(m, phase, n) }); };
     let r;
-    try { r = await s.move(m); } catch { r = null; }
-    if (session === s) set({ zoom: r?.zoom ?? s.shot?.zoom ?? state.zoom });
+    try { r = await s.move(m, cue); } catch (e) { r = { refused: true, reason: String(e?.message || 'the camera could not do that') }; }
+    if (session !== s) return;
+    const said = r?.refused ? `Not done: ${r.reason || 'the camera could not do that'}` : (r?.reason || null);
+    set({ zoom: r?.zoom ?? s.shot?.zoom ?? state.zoom, cue: null, note: said && seq ? { seq, text: String(said).slice(0, 160) } : null });
   }
 
   /**
@@ -284,6 +312,22 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     await inTurn(() => openSession(pass, mine));
   }
 
+  /**
+   * 30 or 60 frames a second. Like a change of lens it restarts the
+   * camera in the same room. 60 is refused on a lens that cannot hold
+   * it. Resolves true when the camera is running at what was asked.
+   */
+  async function setFps(value) {
+    const fps = Number(value) === 60 ? 60 : 30;
+    if (fps === state.fps) return true;
+    if (state.rates && !state.rates.choices.includes(fps)) return false;
+    set({ fps, sending: false });
+    if (!pass || state.phase === 'idle') return true;
+    const mine = run;
+    await inTurn(() => openSession(pass, mine));
+    return state.fps === fps;
+  }
+
   async function setZoom(target) {
     const s = session;
     if (!s) return;
@@ -321,6 +365,6 @@ export function createPairedCamera({ api, makeSession, storage, rules, flipFor, 
     get: () => state,
     session: () => session,
     subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-    join, resume, retry, stop, setLens, setZoom, setTurned, rotate, poll,
+    join, resume, retry, stop, setLens, setZoom, setFps, setTurned, rotate, poll,
   };
 }

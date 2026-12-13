@@ -158,8 +158,9 @@ function rig(over = {}) {
         stop: async () => { await settle(); if (s.started) open -= 1; log.push(['close', o.room]); },
         setZoom: async (z) => { s.shot = { zoom: Math.min(3, z) }; return { ok: true, zoom: s.shot.zoom }; },
         setTurned: async (t) => { s.turned = t; log.push(['turn', t]); },
-        move: async (m) => { log.push(['move', m.type, m.direction ?? m.to]); if (m.type === 'zoom') s.shot = { zoom: Math.min(3, m.to) }; return { ok: true, zoom: s.shot.zoom, refused: false }; },
+        move: async (m, cue) => { log.push(['move', m.type, m.direction ?? m.to]); if (over.move) return over.move(m, cue, s); if (m.type === 'zoom') s.shot = { zoom: Math.min(3, m.to) }; return { ok: true, zoom: s.shot.zoom, refused: false }; },
         zoomLimits: () => ({ min: 1, max: 3, digital: false }),
+        frameRates: () => ({ choices: over.rates || [30, 60], floats: false, now: o.frameRate || 30 }),
       };
       const start = s.start; s.start = async () => { await start(); s.started = true; };
       sessions.push(s);
@@ -384,7 +385,7 @@ test('a paired camera reports what it is doing with each check-in, once it is se
   const r = remoteRig();
   await r.cam.join('ABC234'); await r.tick();
   const sent = r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').at(-1)[2];
-  assert.deepEqual(sent.state, { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 3 }, seq: 0 });
+  assert.deepEqual(sent.state, { zoom: 1, facing: 'back', flip: false, turned: false, limits: { min: 1, max: 3 }, seq: 0, fps: 30, rates: [30, 60], v: 2 });
   assert.equal(sent.pairingId, 'p1'); assert.equal(sent.deviceSecret, 's1', 'and still proves who it is');
 });
 
@@ -478,3 +479,58 @@ test('a tap that lands while a check-in is on its way is not lost: one more chec
   assert.equal(r.cam.get().zoom, 2, 'and brought the request');
 });
 
+
+// ── Techniques (lib/techniques.js), Korey 13 Dec 2026 ──
+import { dollyCue } from '../lib/techniques.js';
+
+test('a move the camera cannot do is said, with the request it belongs to, at the next check-in', async () => {
+  const r = rig({ rules: { ...rules, remoteSteps, reportOf, dollyCue }, move: async (m, cue, s) => (m.type === 'pan' ? { ok: false, zoom: s.shot.zoom, refused: true, reason: 'at frame edge: the picture cannot move left any further' } : { ok: true, zoom: s.shot.zoom, refused: false, reason: 'Moved in to 1.5x first, to have room for the bop.' }) });
+  await r.cam.join('ABC234');
+  r.setAnswer(withRemote({ seq: 1, move: { type: 'pan', direction: 'left', durationMs: 3000, prepare: true }, moveSeq: 1 }));
+  await r.tick(); await r.tick();
+  assert.deepEqual(r.cam.get().note, { seq: 1, text: 'Not done: at frame edge: the picture cannot move left any further' });
+  const sent = r.log.filter((l) => l[0] === 'api' && l[1] === '/api/camfeed/session').at(-1)[2];
+  assert.deepEqual([sent.state.note, sent.state.noteSeq, sent.state.seq], ['Not done: at frame edge: the picture cannot move left any further', 1, 1]);
+  // the next request clears what was said about the last one, and a move that made room says so
+  r.setAnswer(withRemote({ seq: 2, move: { type: 'bop', direction: 'left-right', bpm: 120, durationMs: 4000, prepare: true }, moveSeq: 2 }));
+  await r.tick(); await r.tick();
+  assert.deepEqual(r.cam.get().note, { seq: 2, text: 'Moved in to 1.5x first, to have room for the bop.' });
+});
+
+test('a dolly counts whoever is holding the phone in, tells them to walk, and clears the line when it ends', async () => {
+  const seen = [];
+  const r = rig({ rules: { ...rules, remoteSteps, reportOf, dollyCue }, move: async (m, cue, s) => { cue('count', 3); seen.push(r.cam.get().cue); cue('go', 0); seen.push(r.cam.get().cue); s.shot = { zoom: 1.5 }; return { ok: true, zoom: 1.5, refused: false }; } });
+  await r.cam.join('ABC234');
+  r.setAnswer(withRemote({ seq: 1, move: { type: 'dolly', direction: 'in', durationMs: 5000, leadMs: 3000 }, moveSeq: 1 }));
+  await r.tick(); await r.tick();
+  assert.deepEqual(seen, ['Dolly in 3. Get ready to walk away from the artist.', 'Walk away from the artist now, steadily, for 5 s.']);
+  assert.equal(r.cam.get().cue, null);
+  assert.equal(r.cam.get().zoom, 1.5);
+  assert.equal(r.cam.get().note, null, 'nothing to say about a move that went as asked');
+});
+
+test('30 or 60 frames a second: chosen on the phone or from the controller, restarting the camera, and refused on a lens without it', async () => {
+  const r = remoteRig();
+  await r.cam.join('ABC234');
+  assert.deepEqual([r.cam.get().fps, r.cam.get().rates], [30, { choices: [30, 60], floats: false }]);
+  assert.equal(await r.cam.setFps(60), true);
+  assert.equal(r.cam.get().fps, 60);
+  assert.equal(r.cam.session().o.frameRate, 60, 'the camera is reopened at the new rate');
+  assert.equal(r.cam.session().o.steadyRate, true);
+  assert.equal(r.openCount(), 1, 'one camera open, not two');
+  // From the controller: applied once, at the check-in.
+  r.setAnswer(withRemote({ seq: 1, fps: 30, fpsSeq: 1 }));
+  await r.tick();
+  assert.equal(r.cam.get().fps, 30);
+  assert.equal(r.cam.session().o.frameRate, 30);
+  // A lens with no 60: refused, said, and the camera is left running as it was.
+  const plain = remoteRig({ rates: [30] });
+  await plain.cam.join('ABC234');
+  const opens = plain.log.filter((l) => l[0] === 'open').length;
+  assert.equal(await plain.cam.setFps(60), false);
+  plain.setAnswer(withRemote({ seq: 1, fps: 60, fpsSeq: 1 }));
+  await plain.tick();
+  assert.equal(plain.cam.get().fps, 30);
+  assert.equal(plain.log.filter((l) => l[0] === 'open').length, opens, 'the camera was not restarted for a rate it cannot run');
+  assert.deepEqual(plain.cam.get().note, { seq: 1, text: 'Not done: this lens cannot hold 60 frames a second.' });
+});

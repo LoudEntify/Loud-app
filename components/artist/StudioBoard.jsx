@@ -60,6 +60,7 @@ import AudioDeckPanel from '../AudioDeckPanel';
 import AddCamera from './AddCamera';
 import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
 import CameraRemote from './board/CameraRemote';
+import Techniques from './board/Techniques';
 
 const PACE_LABEL = { calm: 'Calm', balanced: 'Balanced', lively: 'Lively' };
 const STATE_WORD = { connected: 'Connected', away: 'Not connected', waiting: 'Waiting', expired: 'Ran out' };
@@ -102,6 +103,7 @@ export default function StudioBoard({ showId }) {
   const [pairings, setPairings] = useState({ state: 'loading', list: [] });
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState(null);
+  const [techFor, setTechFor] = useState(null);   // the paired camera the Techniques section acts on, when chosen there
   const [prompt, setPrompt] = useState({ body: '', options: ['', ''] });
   const lastComment = useRef(0);
   const holdRef = useRef(null);
@@ -562,9 +564,42 @@ export default function StudioBoard({ showId }) {
     </Section>
   );
 
+  // ── techniques ──────────────────────────────────────────────
+  // Korey, 13 Dec: the techniques belong on the controller, each with
+  // its options. They are done by a phone's own lens, so they act on a
+  // paired phone: the one lined up in the preview when that is a phone,
+  // otherwise the one chosen here, otherwise the first.
+  const phoneCameras = rows.filter((r) => r.state === 'connected' && r.kind === 'camera');
+  const cutOfRow = (r) => (r.role === 'wide' ? 'main' : r.role);
+  const previewIsPhone = Boolean(previewCam && previewCam.identity.startsWith('camfeed-'));
+  const techRow = (previewIsPhone ? phoneCameras.find((r) => cutOfRow(r) === previewRole) : null) || phoneCameras.find((r) => r.id === techFor) || phoneCameras[0] || null;
+  const chooseTech = (row) => {
+    setTechFor(row.id);
+    // Line it up in the preview as well, so the move is seen as it happens.
+    const cam = cameras.find((c) => c.identity.startsWith('camfeed-') && roleOf(c.identity) === cutOfRow(row));
+    if (cam) setPicked(cam.identity);
+  };
+  const techniquesSection = (
+    <Section id="techniques">
+      {!phoneCameras.length ? (
+        <span className="v-muted" style={{ fontSize: 15 }} data-testid="tech-empty">Techniques are done by a phone's own lens. Add a phone as a camera, under Devices, and its shot sizes, zoom, pan, bop and dolly appear here.</span>
+      ) : (
+        <>
+          <div className="v-board-tech-row">
+            <span className="v-board-label">ON WHICH CAMERA</span>
+            <div className="v-board-chips" role="group" aria-label="On which camera" data-testid="tech-cameras">
+              {phoneCameras.map((r) => <button key={r.id} type="button" className="v-board-chip" aria-pressed={techRow.id === r.id} onClick={() => chooseTech(r)} data-testid={`tech-camera-${r.role}`}>{r.title.replace(' camera', '')}</button>)}
+            </div>
+          </div>
+          <Techniques key={techRow.id} pairing={pairings.list.find((p) => p.id === techRow.id) || { id: techRow.id }} title={techRow.title} accessToken={accessToken} onChanged={loadPairings} onError={say} />
+        </>
+      )}
+    </Section>
+  );
+
   const devicesSection = (
     <Section id="devices" extra={!pairings.degraded ? <button type="button" className="v-btn v-btn-teal" onClick={() => setAdding(true)} disabled={adding} data-testid="board-add-camera"><Plus /> Add camera</button> : null}>
-      {adding ? <AddCamera accessToken={accessToken} sendingRoles={connectedRoles(rows)} context={live ? 'show' : 'rehearsal'} showId={live ? showId : undefined} room={live ? show.room_name : undefined} slot={slot} onClose={() => { setAdding(false); loadPairings(); }} testid="board-add-panel" /> : null}
+      {adding ? <AddCamera accessToken={accessToken} sendingRoles={connectedRoles(rows)} mainHere={Boolean(publish.elsewhere)} context={live ? 'show' : 'rehearsal'} showId={live ? showId : undefined} room={live ? show.room_name : undefined} slot={slot} onClose={() => { setAdding(false); loadPairings(); }} testid="board-add-panel" /> : null}
       {pairings.state === 'loading' ? <Skeleton h={56} /> : null}
       {pairings.state === 'error' ? <span className="v-muted" style={{ fontSize: 15 }} role="alert">We could not read your paired cameras. The cameras already sending are not affected.</span> : null}
       {pairings.state === 'ready' && !rows.length ? <span className="v-muted" style={{ fontSize: 15 }} data-testid="board-devices-empty">No phone is paired as a camera. Add one and the director has a second angle to cut to.</span> : null}
@@ -583,7 +618,7 @@ export default function StudioBoard({ showId }) {
                   <button type="button" className="v-btn v-btn-ghost-light" onClick={() => setConfirm(null)}>Keep</button>
                 </span>
               ) : <button type="button" className="v-btn v-btn-ghost-light" onClick={() => setConfirm(row.id)} aria-label={`Remove ${row.title}`}>Remove</button>}
-              {row.state === 'connected' && row.kind === 'camera' ? <CameraRemote pairing={pairings.list.find((p) => p.id === row.id) || { id: row.id }} accessToken={accessToken} onChanged={loadPairings} onError={say} /> : null}
+              {row.state === 'connected' && row.kind === 'camera' ? <CameraRemote pairing={pairings.list.find((p) => p.id === row.id) || { id: row.id }} accessToken={accessToken} onChanged={loadPairings} onError={say} onTechniques /> : null}
             </li>
           ))}
         </ul>
@@ -634,7 +669,7 @@ export default function StudioBoard({ showId }) {
       ) : null}
       <div className="v-board-grid">
         <div className="v-board-col" data-col="picture">{picture}{layout === 'wide' ? audienceSection : null}</div>
-        <div className="v-board-col" data-col="desk">{stageSection}{directionSection}{colourSection}{soundSection}{promptsSection}{devicesSection}{layout === 'wide' ? null : audienceSection}</div>
+        <div className="v-board-col" data-col="desk">{stageSection}{directionSection}{techniquesSection}{colourSection}{soundSection}{promptsSection}{devicesSection}{layout === 'wide' ? null : audienceSection}</div>
       </div>
     </div>
   );

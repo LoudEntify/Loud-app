@@ -35,6 +35,7 @@ import { ErrorState, Skeleton, useOnline } from '../viewer/States';
 import { Back, Plus, Trash } from '../viewer/Icons';
 import AddCamera from '../artist/AddCamera';
 import CameraRemote from '../artist/board/CameraRemote';
+import Techniques from '../artist/board/Techniques';
 
 const LIST_EVERY_MS = 5000;
 const STATE_WORD = { connected: 'Connected', away: 'Not connected', waiting: 'Waiting', expired: 'Ran out' };
@@ -262,6 +263,13 @@ export default function DevicesSettingsScreen() {
                   <button type="button" className="v-btn v-btn-ghost-light" onClick={() => setConfirm(row.id)} aria-label={`Remove ${row.title}`} data-testid={`device-remove-${row.id}`}><Trash /> Remove</button>
                 )}
                 {row.state === 'connected' && row.kind === 'camera' ? <CameraRemote pairing={list.pairings.find((p) => p.id === row.id) || { id: row.id }} accessToken={accessToken} onChanged={load} onError={setActionError} /> : null}
+                {row.state === 'connected' && row.kind === 'camera' ? (
+                  // The same panel the studio board has, here to try a camera's moves before a show.
+                  <details className="v-devices-tech" data-testid={`devices-tech-${row.id}`}>
+                    <summary>Shot sizes and moves</summary>
+                    <Techniques pairing={list.pairings.find((p) => p.id === row.id) || { id: row.id }} title={row.title} accessToken={accessToken} onChanged={load} onError={setActionError} />
+                  </details>
+                ) : null}
               </li>
             ))}
           </ul>
