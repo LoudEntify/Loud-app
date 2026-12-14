@@ -61,6 +61,8 @@ import AddCamera from './AddCamera';
 import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
 import CameraRemote from './board/CameraRemote';
 import Techniques from './board/Techniques';
+import { useCueFollow } from '../../lib/board/useCueFollow';
+import { showCues, cueProgramChange } from '../../lib/cueTake';
 
 const PACE_LABEL = { calm: 'Calm', balanced: 'Balanced', lively: 'Lively' };
 const STATE_WORD = { connected: 'Connected', away: 'Not connected', waiting: 'Waiting', expired: 'Ran out' };
@@ -103,6 +105,9 @@ export default function StudioBoard({ showId }) {
   const [pairings, setPairings] = useState({ state: 'loading', list: [] });
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState(null);
+  const [cueSheet, setCueSheet] = useState(null);   // the sheet saved for the track loaded in the sound desk
+  const trackPlayer = useRef(null);                 // the sound desk's track player, for where the music is
+  const trackDelay = useRef(0);                     // the earphone delay the sound desk measured, in ms
   const [techFor, setTechFor] = useState(null);   // the paired camera the Techniques section acts on, when chosen there
   const [prompt, setPrompt] = useState({ body: '', options: ['', ''] });
   const lastComment = useRef(0);
@@ -114,7 +119,7 @@ export default function StudioBoard({ showId }) {
   const show = data?.show; const slot = data?.slot || 'a';
   const live = Boolean(tick?.live ?? (show?.actual_started_at && !show?.actual_ended_at));
   const landscape = show?.orientation === 'landscape';
-  const { program, showLook, setShowLook, hear, change, said, say } = useProgramme({ showId, accessToken });
+  const { program, programRef, showLook, setShowLook, hear, change, said, say } = useProgramme({ showId, accessToken });
 
   useEffect(() => { if (!loading && !session) router.replace('/signup?trigger=perform'); }, [loading, session, router]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -377,6 +382,41 @@ export default function StudioBoard({ showId }) {
   }
 
   // ── states ────────────────────────────────────────────────────
+  // ── the track's cue sheet ───────────────────────────────────
+  // Korey, 14 Dec: "is the techniques included in the cue sheet too?"
+  // A cue now carries a technique and a look with its cut, and this
+  // computer follows the sheet when it is the one playing the track
+  // (lib/board/useCueFollow.js says why it never did before). The sound
+  // desk says which sheet is saved for the loaded track, hands over the
+  // track's player, and says the earphone delay it measured.
+  const cueList = useMemo(() => showCues(cueSheet), [cueSheet]);
+  const camerasRef = useRef(cameras); camerasRef.current = cameras;
+  const followCue = useCallback((cue) => {
+    // A cut to a camera that is not sending is skipped, with its
+    // technique and its look: whatever is on air stays on air.
+    const cam = camerasRef.current.find((c) => slotOfIdentity(c.identity) === slot && roleOf(c.identity) === cue.slot_role);
+    if (!cam) return;
+    const ask = cueProgramChange(cue);
+    if (!ask) return;
+    if (programRef.current.cut === ask.take) delete ask.take;
+    if (ask.take || ask.look) change(ask, 'cue');
+    // The technique is done by a phone's own lens. This computer's
+    // camera has none, so a technique on its cue is left out. Not waited
+    // for, and never allowed to stop the show.
+    if (cue.technique && cam.identity.startsWith('camfeed-')) {
+      api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: cue.slot_role, technique: cue.technique } }).then(() => loadPairings(), () => {});
+    }
+  }, [slot, roleOf, change, programRef, accessToken, loadPairings]);
+  useCueFollow({
+    cues: cueList,
+    active: Boolean(live && !publish.elsewhere && nodes),
+    getPlayer: useCallback(() => trackPlayer.current, []),
+    getDelayMs: useCallback(() => trackDelay.current, []),
+    getMode: useCallback(() => programRef.current.mode, [programRef]),
+    onCue: followCue,
+  });
+  // (Hooks stay above the early returns below.)
+
   if (err && !data) return <div className="v-live v-board" style={{ padding: 24 }}><ErrorState title="We could not open the studio" body={err} onRetry={() => { setErr(null); load(); }} backHref="/profile" backLabel="Your profile" /></div>;
   if (loading || !data) return <div className="v-live v-board" style={{ padding: 24 }} role="status" aria-label="Loading the studio"><Skeleton h={56} /><div style={{ height: 12 }} /><Skeleton h={480} /></div>;
   if (show.actual_ended_at) { router.replace(`/artist/post-show/${showId}`); return null; }
@@ -533,7 +573,8 @@ export default function StudioBoard({ showId }) {
     <Section id="sound">
       {nodes ? (
         <div className="v-board-sound" data-testid="board-sound-desk">
-          <AudioDeckPanel nodes={nodes} audioContext={audioContext} showEnded={false} showPhase={live ? 'live' : 'soundcheck'} artistAccessToken={accessToken} artistEmail={session?.user?.email || null} sessionTarget={{ showId, slot }} canEditSetList={!live} />
+          <AudioDeckPanel nodes={nodes} audioContext={audioContext} showEnded={false} showPhase={live ? 'live' : 'soundcheck'} artistAccessToken={accessToken} artistEmail={session?.user?.email || null} sessionTarget={{ showId, slot }} canEditSetList={!live}
+            onCueSheetChange={setCueSheet} onBackingPlayerChange={(p) => { trackPlayer.current = p || null; }} onSyncDelayChange={(ms) => { trackDelay.current = Number(ms) || 0; }} />
         </div>
       ) : (
         <span className="v-muted" style={{ fontSize: 15 }} data-testid="board-sound-none">

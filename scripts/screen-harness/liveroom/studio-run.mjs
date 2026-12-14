@@ -10,6 +10,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { applyProgramChange, normaliseProgram, programNote } from '../../../lib/program.js';
+import { techniqueChange } from '../../../lib/techniques.js';
 import { DEFAULT_DIRECTION, normaliseDirection } from '../../../lib/direction.js';
 import { mergeRemote } from '../../../lib/cameraRemote.js';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -34,7 +35,7 @@ await build({
     b.onLoad({ filter: /^use-session$/, namespace: 'stub' }, () => stub('const S = { session: { user: { id: "u1", email: "ama@example.test" } }, loading: false, accessToken: "tok" }; export const useSession = () => S;'));
     b.onLoad({ filter: /^artist-publish$/, namespace: 'stub' }, () => stub('const noop = () => {}; export const useArtistPublish = () => ({ phase: globalThis.__publish.phase, elsewhere: globalThis.__publish.elsewhere, error: null, nodes: globalThis.__publish.elsewhere ? null : { pretend: true }, audioContext: null, room: null, start: noop, stop: noop, retry: noop, takeOver: () => { globalThis.__tookOver = true; } });'));
     b.onLoad({ filter: /^telemetry$/, namespace: 'stub' }, () => stub('export const track = () => {};'));
-    b.onLoad({ filter: /^audio-deck$/, namespace: 'stub' }, () => stub('export default function Deck({ showPhase }) { return <div data-testid="pretend-desk" data-phase={showPhase}>The sound desk</div>; }'));
+    b.onLoad({ filter: /^audio-deck$/, namespace: 'stub' }, () => stub('import { useEffect } from "react"; export default function Deck({ showPhase, onCueSheetChange, onBackingPlayerChange, onSyncDelayChange }) { useEffect(() => { globalThis.__track = globalThis.__track || { at: 0, playing: false }; onBackingPlayerChange && onBackingPlayerChange({ getElapsed: () => globalThis.__track.at, isPlaying: () => globalThis.__track.playing }); onSyncDelayChange && onSyncDelayChange(0); globalThis.__setSheet = onCueSheetChange || null; }, []); return <div data-testid="pretend-desk" data-phase={showPhase}>The sound desk</div>; }'));
   } }],
 });
 
@@ -73,8 +74,10 @@ const server = http.createServer(async (req, res) => {
     if (body.action === 'list') return json({ pairings: state.pairings });
     state.calls.push(body);
     if (body.action === 'control') {
-      const row = state.pairings.find((x) => x.id === body.id);
+      // By camera, for a cue: found by what it is, and the technique made for its lens (as the real route does).
+      const row = body.id ? state.pairings.find((x) => x.id === body.id) : state.pairings.find((x) => x.role === (body.role === 'main' ? 'wide' : body.role));
       if (!row) return json({ error: 'That camera is not paired.' }, 404);
+      if (body.technique) { const made = techniqueChange(body.technique, { limits: row.device.limits, zoom: row.device.zoom }); if (!made.change) return json({ ok: true, skipped: made.why }); body.change = made.change; }
       const merged = mergeRemote(row.remote, body.change);
       if (!merged.changed) return json({ error: 'That is not a camera setting.' }, 400);
       row.remote = merged.remote;
@@ -232,6 +235,36 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   const v = state.pairings[0].device.v; state.pairings[0].device = { ...state.pairings[0].device, v: 1 }; await page.waitForTimeout(5600);
   expect(await t(page, 'tech-do').isDisabled() && (await t(page, 'tech-status').innerText()).includes('older Loudentify app'), `${name}: an older app on the phone is said, and the button is off`);
   state.pairings[0].device = { ...state.pairings[0].device, v }; await page.waitForTimeout(5600);
+
+  // The track's cue sheet (14 Dec): this computer plays the track, so it follows the sheet: the cut, the look and the technique.
+  await t(page, 'board-auto').click(); await page.waitForTimeout(400);
+  const cutBefore = state.program.cut;
+  const cued = { cues: [
+    { timestamp_ms: 0, shot_type: 'wide', slot_role: 'main' },
+    { timestamp_ms: 2000, shot_type: 'closeUp', slot_role: 'close', technique: { kind: 'bop', preset: 'hard', direction: 'up-down', bpm: 96, durationMs: 8000 }, look: 'film' },
+    { timestamp_ms: 9000, shot_type: 'wide', slot_role: 'side', technique: { kind: 'size', size: 'close' } },
+  ] };
+  await page.evaluate((sheet) => { globalThis.__track = { at: 0.5, playing: true }; globalThis.__setSheet(sheet); }, cued);
+  await page.waitForTimeout(700);
+  expect(state.program.cut === 'main' && state.program.mode === 'auto', `${name}: the first cue cuts to Main and the show stays on Auto, got ${state.program.cut} ${state.program.mode} (was ${cutBefore})`);
+  const controlsBefore = state.calls.filter((c) => c.action === 'control').length;
+  await page.evaluate(() => { globalThis.__track.at = 2.3; });
+  await page.waitForTimeout(700);
+  const cueCall = program().at(-1);
+  expect(cueCall?.by === 'cue' && cueCall.take === 'close' && cueCall.look?.lut === 'film' && cueCall.look?.camera === 'close', `${name}: a cue asks for its cut and its look in one request, as a cue, got ${JSON.stringify(cueCall)}`);
+  expect(state.program.cut === 'close' && state.program.mode === 'auto' && state.program.looks.close?.lut === 'film', `${name}: the Close camera is on air in Film, still on Auto`);
+  const cueTech = state.calls.filter((c) => c.action === 'control').at(-1);
+  expect(state.calls.filter((c) => c.action === 'control').length === controlsBefore + 1 && cueTech.role === 'close' && cueTech.technique?.kind === 'bop' && !cueTech.id, `${name}: and its technique is asked of the Close camera by what it is, got ${JSON.stringify(cueTech)}`);
+  expect(state.pairings[0].remote.move?.type === 'bop' && state.pairings[0].remote.move.bpm === 96 && state.pairings[0].remote.move.strength === 1.5, `${name}: the phone is handed a hard bop at 96`);
+  // Each cue once: the track playing on does not ask again.
+  await page.evaluate(() => { globalThis.__track.at = 4; }); await page.waitForTimeout(700);
+  expect(state.calls.filter((c) => c.action === 'control').length === controlsBefore + 1, `${name}: a cue is followed once`);
+  // A cue for a camera that is not here is skipped, with its technique.
+  await page.evaluate(() => { globalThis.__track.at = 9.5; }); await page.waitForTimeout(700);
+  expect(state.program.cut === 'close' && state.calls.filter((c) => c.action === 'control').length === controlsBefore + 1, `${name}: a cue for a camera that is not sending changes nothing`);
+  // By hand means by hand: on Manual the sheet waits.
+  await page.evaluate(() => { globalThis.__track = { at: 0, playing: false }; globalThis.__setSheet(null); });
+  state.pairings[0].device = { ...state.pairings[0].device, seq: state.pairings[0].remote.seq };
 
   // Add camera (13 Dec): a choice of Main, Close and Side, the connected one marked, a code for the one chosen.
   await t(page, 'board-add-camera').click(); await page.waitForTimeout(600);

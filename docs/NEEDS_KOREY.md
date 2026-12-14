@@ -895,6 +895,27 @@ Known limits of this piece:
 
 Reviews needed before promotion (this piece): `app/api/camfeed/pair/route.js` gained one optional flag on `revoke` (`unused: true` withdraws a code and never a camera that paired; owner-scoped as before). `lib/cameraRemote.js` now stores a short line of text from the phone (`note`) in `camfeed_pairings.device_state`; it is taken only after the device has proved itself with its secret, stripped of markup, cut to 160 characters, and shown only to the artist who owns the camera. No migration.
 
+**Piece 7: techniques and looks in the cue sheet (your message of 14 Dec, 13:33).**
+
+**You need a new install of the phone app** (the `android` build on the newest staging commit).
+
+- [ ] **On the phone, cue a technique.** Kit Check, step 4, "Cue the cuts". Play the track and tap Close at a moment you like. In "Your cuts", the row has a sparkle button. Tap it: you see Technique (None, Shot size, Zoom, Pan, Bop, Dolly) and Look. Choose Bop, Hard, Up and down, 100 beats a minute, 8 s, and the look Film. The row now reads "Close" with "Hard bop, up and down, 100, 8 s · Film" under it. Save.
+- [ ] **On the website, cue a technique.** In the sound desk (Kit Check step 4, or the Sound section of the board before the show), open a cue in the cue editor. There is a Technique drop-down and a Look drop-down beside Shot and Role. The same options as the phone.
+- [ ] **A sheet made on one shows on the other.** Save a cue with a bop on the phone, then open the same track's sheet on the website: the bop is there. And the other way.
+- [ ] **In a show performed from the phone.** Start the show with that track and leave the director on Auto. When the track reaches the cue: the picture cuts to Close, the Close camera's picture turns to Film, and the Close phone does the bop. A cue for the phone in your hand moves that phone's own lens.
+- [ ] **In a show performed from the laptop.** The same, with the track played from the board's sound desk. Before this build the website did not follow a cue sheet at all in a show: no cut, nothing. That is fixed here as well.
+- [ ] **By hand still wins.** Tap a camera yourself: the show goes to Manual and the sheet waits. Press Auto: the sheet picks up from where the track is.
+- [ ] **A camera that is not there.** A cue for a camera that is not sending is skipped, with its technique and look. The show carries on.
+
+Known limits of this piece:
+- A technique is done by a phone's lens. A cue that cuts to the laptop's own webcam takes its look but not its technique.
+- A dolly on a cue still needs someone holding that phone. It counts them in when the cue fires.
+- The technique reaches a paired phone about a second after the cut, because it goes through the server. On the phone in your hand it is immediate.
+- The older "Shot" choices in the website's cue editor (pan, dolly and so on, from the pilot) are still listed there. They were the pilot's digital moves and do nothing in this build. I have left them in place so no saved sheet breaks, and will take them out when you have confirmed the new Technique drop-down covers what you need.
+- Not seen on a real phone. The website side was walked in a real browser: a cued track playing, the cut, the look and the bop reaching a stand-in phone.
+
+Reviews needed before promotion (this piece): `app/api/camfeed/pair/route.js` `control` can now be asked by camera (`role`) with a `technique`, as well as by pairing id. It looks only among the signed-in artist's own pairings, as before. `app/api/cue-sheets` accepts two new optional fields on a cue (`technique`, `look`), checked by `lib/cueSheetValidation.js`. No migration: cues are already stored as JSON.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

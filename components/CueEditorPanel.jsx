@@ -21,6 +21,37 @@
 import { useEffect, useState } from 'react';
 import { formatCueTime, NUDGE_STEPS_MS } from '../lib/audio/tracks.js';
 import { SHOT_TYPES, CUE_EDITOR_SHOT_KEYS, shotFamilyColor } from '../lib/shotTypes';
+import {
+  CUE_TECHNIQUE_TABS, CUE_ZOOM_STEPS, SHOT_SIZES, ZOOM_LENGTHS_MS, PAN_WAYS, PAN_SIZES, PAN_LENGTHS_MS,
+  BOP_PRESETS, BOP_WAYS, BOP_TEMPOS, BOP_LENGTHS_MS, DOLLY_WAYS, DOLLY_LENGTHS_MS, newTechnique, seconds,
+} from '../lib/techniques';
+import { CUE_LOOKS, cueExtras } from '../lib/cueTake';
+
+// The options each technique has, as this panel's drop-downs draw them.
+const opts = (list, value, label) => list.map((x) => ({ value: value(x), label: label(x) }));
+const lengths = (list) => opts(list, (ms) => ms, (ms) => seconds(ms));
+const TECHNIQUE_FIELDS = {
+  size: [{ key: 'size', label: 'Size', options: opts(SHOT_SIZES, (s) => s.key, (s) => s.label) }],
+  zoom: [
+    { key: 'to', label: 'To', number: true, options: opts(CUE_ZOOM_STEPS, (z) => z, (z) => `${z.toFixed(1)}x`) },
+    { key: 'durationMs', label: 'Over', number: true, options: lengths(ZOOM_LENGTHS_MS) },
+  ],
+  pan: [
+    { key: 'direction', label: 'Way', options: opts(PAN_WAYS, (w) => w.key, (w) => w.label) },
+    { key: 'size', label: 'How far', options: opts(PAN_SIZES, (z) => z.key, (z) => z.label) },
+    { key: 'durationMs', label: 'Over', number: true, options: lengths(PAN_LENGTHS_MS) },
+  ],
+  bop: [
+    { key: 'preset', label: 'Feel', options: opts(BOP_PRESETS, (x) => x.key, (x) => x.label) },
+    { key: 'direction', label: 'Way', options: opts(BOP_WAYS, (w) => w.key, (w) => w.label) },
+    { key: 'bpm', label: 'Beats a minute', number: true, options: opts(BOP_TEMPOS, (b) => b, (b) => String(b)) },
+    { key: 'durationMs', label: 'For', number: true, options: lengths(BOP_LENGTHS_MS) },
+  ],
+  dolly: [
+    { key: 'direction', label: 'Way', options: opts(DOLLY_WAYS, (w) => w.key, (w) => `${w.label}, ${w.walk}`) },
+    { key: 'durationMs', label: 'Over', number: true, options: lengths(DOLLY_LENGTHS_MS) },
+  ],
+};
 import { SLOT_ROLES, FALLBACK_BEHAVIOURS, MOTION_SCALE_CEILING } from '../lib/cueSheetValidation';
 import { getSupabase } from '../lib/supabaseClient';
 
@@ -213,6 +244,7 @@ export default function CueEditorPanel({
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, flexShrink: 0 }} />
                 <span style={{ fontSize: 12, color: '#fdfffc', fontVariantNumeric: 'tabular-nums' }}>{formatMs(cue.timestamp_ms)}</span>
                 <span style={{ fontSize: 12, color: '#B4B2A9' }}>{SHOT_TYPES[cue.shot_type]?.label || cue.shot_type}</span>
+                {cueExtras(cue) ? <span style={{ fontSize: 12, color: '#FDFFFC' }} data-testid="cue-extras-line">{cueExtras(cue)}</span> : null}
                 <span style={{ fontSize: 11, color: '#55544f' }}>· {cue.slot_role}</span>
               </div>
             );
@@ -342,6 +374,54 @@ export default function CueEditorPanel({
                   style={{ ...selectStyle, width: 60 }}
                 />
               </label>
+            )}
+
+            {/* ── TECHNIQUE AND LOOK ON THE CUE (14 Dec 2026) ─────────
+                Korey: "is the techniques included in the cue sheet too?"
+                What the camera does when this cue cuts to it, done by a
+                phone's own lens (lib/techniques.js, the same lists as the
+                studio board's Techniques section), and the colour grade
+                it wears. A clip from the library has neither. */}
+            {activeCue.slot_role !== 'broll' && (
+              <>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#B4B2A9' }}>
+                  Technique
+                  <select
+                    data-testid="cue-technique"
+                    value={activeCue.technique?.kind || ''}
+                    onChange={(e) => onUpdateCue(activeCue.id, { technique: e.target.value ? newTechnique(e.target.value) : undefined })}
+                    style={selectStyle}
+                  >
+                    <option value="">None</option>
+                    {CUE_TECHNIQUE_TABS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+                  </select>
+                </label>
+                {activeCue.technique && TECHNIQUE_FIELDS[activeCue.technique.kind].map((f) => (
+                  <label key={f.key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#B4B2A9' }}>
+                    {f.label}
+                    <select
+                      data-testid={`cue-technique-${f.key}`}
+                      value={String(activeCue.technique[f.key])}
+                      onChange={(e) => onUpdateCue(activeCue.id, { technique: { ...activeCue.technique, [f.key]: f.number ? Number(e.target.value) : e.target.value } })}
+                      style={selectStyle}
+                    >
+                      {f.options.map((o) => <option key={o.value} value={String(o.value)}>{o.label}</option>)}
+                    </select>
+                  </label>
+                ))}
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#B4B2A9' }}>
+                  Look
+                  <select
+                    data-testid="cue-look"
+                    value={activeCue.look || ''}
+                    onChange={(e) => onUpdateCue(activeCue.id, { look: e.target.value || undefined })}
+                    style={selectStyle}
+                  >
+                    <option value="">Leave as it is</option>
+                    {CUE_LOOKS.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+                  </select>
+                </label>
+              </>
             )}
 
             <button style={{ ...btnStyle, color: '#e71d36', borderColor: '#e71d36', marginLeft: 'auto' }} onClick={() => onDeleteCue(activeCue.id)}>
