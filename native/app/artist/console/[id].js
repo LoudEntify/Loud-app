@@ -32,7 +32,8 @@ import { CueFollower } from '../../../src/cueFollow';
 import { TrackReadout } from '../../../src/TrackReadout';
 import { showOrientation } from '@loud/lib/orientation.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
-import { cuesFromSheet } from '@loud/lib/cueTake.js';
+import { showCues, cueProgramChange } from '@loud/lib/cueTake.js';
+import { techniqueChange } from '@loud/lib/techniques.js';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
 import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, rigFromRoom } from '@loud/lib/liveCuts.js';
@@ -260,18 +261,47 @@ export default function Console() {
     if (!accessToken || !trackHash) return undefined;
     let stop = false;
     api(`/api/cue-sheets?track_hash=${trackHash}`, { accessToken }).then((r) => {
-      if (!stop && r.ok) setSheetCues(cuesFromSheet(r.data?.sheet).cues);
+      if (!stop && r.ok) setSheetCues(showCues(r.data?.sheet));
     }, () => {});
     return () => { stop = true; };
   }, [accessToken, trackHash]);
   const followRef = useRef(null);
-  followRef.current = (role) => {
-    if (mode !== 'auto') return;
+  followRef.current = (cue) => {
+    if (mode !== 'auto' || !cue) return;
+    const role = cue.slot_role;
     const r = resolveCut({ current: cut, requested: role, mode, cameras, brollCount, settings: data?.direction || null });
-    // Asked as a cue, so following the sheet does not leave Auto.
-    if (!r.refused && r.role !== cut) change({ take: r.role }, 'cue');
+    // A cut to a camera that is not there is skipped, and so are the
+    // technique and the look that went with it.
+    if (r.refused) return;
+    // Asked as a cue, so following the sheet does not leave Auto. The
+    // look goes in the same request as the cut (lib/cueTake.js).
+    const ask = cueProgramChange({ ...cue, slot_role: r.role });
+    if (r.role === cut) delete ask.take;
+    if (ask.take || ask.look) change(ask, 'cue');
+    // ── THE CUE'S TECHNIQUE (14 Dec) ───────────────────────────
+    // Done by the camera the cue cut to. This phone's own lens when the
+    // cue is for the camera in the artist's hand; otherwise the paired
+    // phone of that kind, asked through the server like any press on
+    // the controller. Never waited for and never allowed to stop the
+    // show: a move that cannot be done is simply not done.
+    if (!cue.technique) return;
+    // Which cut this phone's own camera holds: Main, unless a paired
+    // phone was added as Main (lib/player/liveRoomRules.js rolesInRoom).
+    const me = room?.localParticipant?.identity;
+    const ownRole = (room && me ? camerasInRoom(room).find((c) => c.identity === me)?.role : null) || 'main';
+    const own = r.role === ownRole;
+    if (own) {
+      const s = ownCamera.session;
+      if (!s || typeof s.move !== 'function') return;
+      let made = null;
+      try { made = techniqueChange(cue.technique, { limits: s.zoomLimits(), zoom: s.shot?.zoom ?? 1 }); } catch { made = null; }
+      if (made?.change?.move) s.move(made.change.move).catch(() => {});
+      else if (made?.change?.zoom) s.setZoom(made.change.zoom).catch(() => {});
+      return;
+    }
+    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: r.role, technique: cue.technique } }).catch(() => {});
   };
-  const followCue = useCallback((role) => followRef.current?.(role), []);
+  const followCue = useCallback((cue) => followRef.current?.(cue), []);
 
   async function goLive() {
     setBusy('live'); setErr(null);
@@ -468,7 +498,7 @@ export default function Console() {
         {/* Follows the playhead and takes each cue as the track reaches
             it. It draws nothing, and is its own component so the track's
             position does not redraw the console four times a second. */}
-        <CueFollower key={trackHash || 'none'} cues={sheetCues} mode={mode} onTake={followCue} delayMs={backing.delayMs} />
+        <CueFollower key={trackHash || 'none'} cues={sheetCues} mode={mode} onTake={() => {}} onCue={followCue} delayMs={backing.delayMs} />
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: mode === 'manual' }}

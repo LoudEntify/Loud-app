@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
 import { mergeRemote, cleanRemote, cleanDeviceState } from '../../../../lib/cameraRemote';
 import { nudgeCamera } from '../../../../lib/cameraNudge';
+import { techniqueChange } from '../../../../lib/techniques';
 import {
   CAMERA_ROLES,
   EXCLUSIVE_ROLES,
@@ -52,6 +53,9 @@ import {
 //   { action:'list' }                    the artist's live rig.
 //   { action:'migrate', show_id, room }  point every live pairing at the
 //                                        show room. THIS IS PHASE 0b.
+//   { action:'control', role, technique } the same, for a cue: the artist's
+//                                        camera of that kind, and a technique
+//                                        as lib/techniques.js saves it.
 //   { action:'revoke', id }              pull one camera.
 //   { action:'revoke', id, unused:true } withdraw a code nobody used; a
 //                                        camera that paired is left alone.
@@ -158,13 +162,40 @@ export async function POST(request) {
     // has been removed, is not a camera and cannot be set.
     if (action === 'control') {
       if (!caps.multiCamera) return NextResponse.json({ error: 'Paired cameras are not switched on here.' }, { status: 409 });
-      if (!body.id) return NextResponse.json({ error: 'Which camera?' }, { status: 400 });
-      const { data: row, error: readError } = await admin
-        .from('camfeed_pairings')
-        .select('id, remote, used_at, revoked_at, device_identity, target_room, context, slot, role, created_by')
-        .eq('id', body.id)
-        .eq('created_by', userId)
-        .maybeSingle();
+      // ── BY CAMERA, FOR A CUE (14 Dec 2026) ───────────────────────
+      // A cue sheet names a camera by what it is (Main, Close, Side),
+      // not by a pairing, and carries a technique as the artist chose
+      // it (lib/techniques.js). The device following the sheet may be a
+      // phone that has never listed the pairings. So a request may name
+      // `role` in place of `id`, and `technique` in place of `change`:
+      // the artist's own camera of that kind that is here now is found,
+      // and the technique becomes lens commands for THAT camera's zoom
+      // range and where it is zoomed at this moment. Owner-scoped
+      // exactly as before: only the signed-in artist's own cameras.
+      const COLS = 'id, remote, used_at, revoked_at, last_seen_at, device_state, device_identity, target_room, context, slot, role, created_by';
+      const byRole = !body.id && typeof body.role === 'string';
+      if (!body.id && !byRole) return NextResponse.json({ error: 'Which camera?' }, { status: 400 });
+      let row = null; let readError = null;
+      if (byRole) {
+        const role = body.role === 'main' ? 'wide' : body.role;
+        if (!['wide', 'close', 'side'].includes(role)) return NextResponse.json({ error: 'Which camera?' }, { status: 400 });
+        const found = await admin.from('camfeed_pairings').select(COLS).eq('created_by', userId).eq('role', role).is('revoked_at', null).not('used_at', 'is', null).order('last_seen_at', { ascending: false, nullsFirst: false }).limit(4);
+        readError = found.error || null;
+        row = (found.data || []).find((p) => isPresentPairing(p)) || null;
+        if (!readError && !row) return NextResponse.json({ error: 'That camera is not here.', skipped: 'absent' }, { status: 404 });
+      } else {
+        const found = await admin.from('camfeed_pairings').select(COLS).eq('id', body.id).eq('created_by', userId).maybeSingle();
+        row = found.data || null; readError = found.error || null;
+      }
+      if (body.technique !== undefined && !readError && row) {
+        const device = cleanDeviceState(row.device_state);
+        if (!device) return NextResponse.json({ error: 'That camera has not reported its lens yet.', skipped: 'unreported' }, { status: 409 });
+        const made = techniqueChange(body.technique, { limits: device.limits, zoom: device.zoom ?? 1 });
+        // Not an error the show should hear about: the camera is already
+        // there, or its lens cannot do it. Said back, and nothing is sent.
+        if (!made.change) return NextResponse.json({ ok: true, skipped: made.why || 'nothing to do' });
+        body.change = made.change;
+      }
       // No `remote` column yet (the migration has not been applied here):
       // say so plainly instead of pretending the change was sent.
       if (readError) return NextResponse.json({ error: 'Camera control is not available on this server yet.' }, { status: 409 });

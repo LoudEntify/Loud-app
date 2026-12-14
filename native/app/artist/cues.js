@@ -36,8 +36,9 @@ import { useBackingTrack, playheadNowMs } from '../../src/backingTrack';
 import { CueNowLine } from '../../src/cueFollow';
 import { TrackReadout } from '../../src/TrackReadout';
 import {
-  CUE_CAMERAS, cueFor, addCue, removeCue, cueClock, cueCountLine, cuesFromSheet, sheetBody, cuesDiffer, musicMs,
+  CUE_CAMERAS, cueFor, addCue, removeCue, editCue, cueExtras, cueClock, cueCountLine, cuesFromSheet, sheetBody, cuesDiffer, musicMs,
 } from '@loud/lib/cueTake.js';
+import { CueExtrasEditor } from '../../src/CueExtrasEditor';
 
 const NUDGE_S = 5;
 
@@ -54,6 +55,7 @@ export default function CueTheCuts() {
   const [phase, setPhase] = useState('loading'); // loading | ready | failed
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);        // { kind: 'ok' | 'bad', line }
+  const [open, setOpen] = useState(null);        // the cue whose technique and look are being set, by its moment and camera
   const changed = cuesDiffer(cues, saved);
   // The newest cues, for a tap that is answered a moment after it was made.
   const cuesRef = useRef(cues);
@@ -180,17 +182,38 @@ export default function CueTheCuts() {
               <Text style={text.supporting} testID="cues-empty">None yet. With no cuts the show stays on the camera you choose in the console.</Text>
             ) : (
               <View style={{ gap: space.s }}>
-                {cues.map((c, i) => (
-                  <View key={`${c.timestamp_ms}-${c.slot_role}`} style={{ minHeight: 56, borderRadius: radius.card, backgroundColor: surface.quiet, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, gap: space.sm }} testID={`cue-row-${i}`}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Go to ${cueClock(c.timestamp_ms)}`} onPress={() => backing.seek((c.timestamp_ms + (Number(backing.delayMs) || 0)) / 1000)} style={{ flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m }} testID={`cue-go-${i}`}>
-                      <Text style={[text.rowTitle, { width: 76, fontVariant: ['tabular-nums'] }]}>{cueClock(c.timestamp_ms)}</Text>
-                      <Text style={[text.body, { flex: 1 }]}>{CUE_CAMERAS.find((x) => x.role === c.slot_role)?.label}</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove the cut at ${cueClock(c.timestamp_ms)}`} onPress={() => { setCues(removeCue(cues, i)); setNote(null); }} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }} testID={`cue-remove-${i}`}>
-                      <Icon.Close size={20} color={color.ink} />
-                    </Pressable>
-                  </View>
-                ))}
+                {cues.map((c, i) => {
+                  // Korey, 14 Dec: a cue also carries a technique (a shot
+                  // size, a zoom, a pan, a bop, a dolly) and a look. The
+                  // row says what it has; the sparkle opens the choices.
+                  const key = `${c.timestamp_ms}-${c.slot_role}`;
+                  const extras = cueExtras(c);
+                  const isOpen = open === key;
+                  return (
+                    <View key={key} style={{ borderRadius: radius.card, backgroundColor: surface.quiet, paddingLeft: 14 }} testID={`cue-row-${i}`}>
+                      <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Go to ${cueClock(c.timestamp_ms)}`} onPress={() => backing.seek((c.timestamp_ms + (Number(backing.delayMs) || 0)) / 1000)} style={{ flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: 8 }} testID={`cue-go-${i}`}>
+                          <Text style={[text.rowTitle, { width: 76, fontVariant: ['tabular-nums'] }]}>{cueClock(c.timestamp_ms)}</Text>
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text style={text.body}>{CUE_CAMERAS.find((x) => x.role === c.slot_role)?.label}</Text>
+                            {extras ? <Text style={text.supporting} testID={`cue-extras-line-${i}`}>{extras}</Text> : null}
+                          </View>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel={`Technique and look for the cut at ${cueClock(c.timestamp_ms)}`} onPress={() => setOpen(isOpen ? null : key)} style={{ width: 48, height: 56, alignItems: 'center', justifyContent: 'center' }} testID={`cue-edit-${i}`}>
+                          <Icon.Sparkle size={20} color={color.ink} />
+                        </Pressable>
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Remove the cut at ${cueClock(c.timestamp_ms)}`} onPress={() => { setCues(removeCue(cues, i)); setNote(null); if (isOpen) setOpen(null); }} style={{ width: 48, height: 56, alignItems: 'center', justifyContent: 'center' }} testID={`cue-remove-${i}`}>
+                          <Icon.Close size={20} color={color.ink} />
+                        </Pressable>
+                      </View>
+                      {isOpen ? (
+                        <View style={{ paddingRight: 14 }}>
+                          <CueExtrasEditor cue={c} id={String(i)} onChange={(patch) => { setCues(editCue(cues, i, patch)); setNote(null); }} />
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
               </View>
             )}
           </Section>
@@ -200,7 +223,7 @@ export default function CueTheCuts() {
               {changed ? 'Save these cuts' : 'Saved'}
             </Button>
             <Text style={[text.supporting, { textAlign: 'center' }]}>
-              In the show, with the director on Auto, the picture follows these cuts while this track plays. Tap a camera in the console and it is yours until you go back to Auto.
+              In the show, with the director on Auto, the picture follows these cuts while this track plays, and each camera does the technique and wears the look you gave its cut. Tap a camera in the console and it is yours until you go back to Auto.
             </Text>
           </View>
         </View>

@@ -18,7 +18,7 @@ import { CUE_CAMERAS, cueIndexAt, cueToTake, musicMs } from '@loud/lib/cueTake.j
  * track starts from before its first cue. `delayMs` is the measured
  * Bluetooth earphone delay, or nothing.
  */
-export function CueFollower({ cues, mode, onTake, delayMs = 0 }) {
+export function CueFollower({ cues, mode, onTake, onCue = null, delayMs = 0 }) {
   const t = useTrackPosition();
   const last = useRef(-1);
   // Where the music is for viewers, not where the playhead is (musicMs).
@@ -27,8 +27,9 @@ export function CueFollower({ cues, mode, onTake, delayMs = 0 }) {
   useEffect(() => {
     const r = cueToTake({ cues, positionMs: at, playing, mode, last: last.current });
     last.current = r.index;
-    if (r.take) onTake(r.take);
-  }, [cues, at, playing, mode, onTake]);
+    // `onCue` gets the whole cue, with its technique and its look (14 Dec).
+    if (r.take) { if (onCue) onCue(r.cue); else onTake(r.take); }
+  }, [cues, at, playing, mode, onTake, onCue]);
   return null;
 }
 
