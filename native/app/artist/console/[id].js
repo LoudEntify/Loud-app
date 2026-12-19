@@ -299,7 +299,7 @@ export default function Console() {
       else if (made?.change?.zoom) s.setZoom(made.change.zoom).catch(() => {});
       return;
     }
-    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: r.role, technique: cue.technique } }).catch(() => {});
+    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: r.role, technique: cue.technique, via: 'cue' } }).catch(() => {});
   };
   const followCue = useCallback((cue) => followRef.current?.(cue), []);
 

@@ -203,6 +203,19 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   await A.page.click('[data-testid="board-auto"]');
   for (let i = 0; i < 20 && !(seen && seen.n > held.n); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
   assert.ok(seen.n > held.n && seen.by === 'director', `back on Auto the director cuts again, got ${JSON.stringify(seen)}`);
+  // Every one of those decisions is written down for training
+  // (lib/director/decisionLog.js): the director's cuts as the rules', the
+  // presses by hand as a person's, each with its place in the show and
+  // the cameras there were to choose from. Read from the real table.
+  const logged = await q(`select source, payload->>'label' as label, count(*)::int as n from director_decisions where session_id = $1 and payload->>'type' = 'programme' group by 1, 2`, [showId]);
+  const count = (label) => logged.filter((r) => r.label === label).reduce((a, r) => a + r.n, 0);
+  assert.ok(count('rules') >= 2 && logged.every((r) => (r.label === 'rules') === (r.source === 'rule')), `the director's cuts are logged as the rules', got ${JSON.stringify(logged)}`);
+  assert.ok(count('human-live') >= 2, `the presses by hand are logged as a person's, got ${JSON.stringify(logged)}`);
+  const lastCut = (await q(`select payload from director_decisions where session_id = $1 and payload->>'label' = 'rules' and payload->'cut' <> 'null'::jsonb order by id desc limit 1`, [showId]))[0].payload;
+  assert.ok(['main', 'close'].every((c) => lastCut.context.cameras.includes(c)), `a cut says which cameras there were to choose from, got ${JSON.stringify(lastCut.context)}`);
+  assert.ok(Number.isInteger(lastCut.offset_ms) && lastCut.offset_ms > 0 && Number.isInteger(lastCut.held_ms) && lastCut.held_ms > 0, `and where in the show it fell and how long the last shot was held, got ${JSON.stringify(lastCut)}`);
+  const sess = await q(`select kind, show_id, ended_at from director_sessions where id = $1`, [showId]);
+  assert.ok(sess.length === 1 && sess[0].kind === 'show' && sess[0].ended_at === null, `one session for the show, open while it runs, got ${JSON.stringify(sess)}`);
   await q(`update camfeed_pairings set revoked_at = now() where code = 'E2ECAM'`);
   const s = await q(`select actual_started_at, delivery_state, state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_started_at && s[0].delivery_state === 'ok');
@@ -234,6 +247,7 @@ await step('End show (press and hold): egress stopped, recording row written, ke
   await A.page.waitForSelector('[data-testid="post-show"]', { timeout: 20000 });
   const s = await q(`select actual_ended_at, ended_by, delivery_state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_ended_at && s[0].ended_by === 'artist');
+  assert.ok((await q(`select ended_at from director_sessions where id = $1`, [showId]))[0]?.ended_at, 'the record of the show\'s decisions is closed with the show');
   const bc = await q(`select state, key_rotated_at from broadcasts where show_id = $1`, [showId]);
   assert.equal(bc[0].state, 'complete'); assert.ok(bc[0].key_rotated_at);
   const keys = await q(`select rotated_at, key_enc from identity.stream_keys where broadcast_id = (select id from broadcasts where show_id = $1)`, [showId]);

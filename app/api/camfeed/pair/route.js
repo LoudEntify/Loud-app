@@ -5,6 +5,8 @@ import { verifySession } from '../../../../lib/verifyArtistAuth';
 import { mergeRemote, cleanRemote, cleanDeviceState } from '../../../../lib/cameraRemote';
 import { nudgeCamera } from '../../../../lib/cameraNudge';
 import { techniqueChange } from '../../../../lib/techniques';
+import { cameraDecision, sourceFor } from '../../../../lib/director/decisionLog';
+import { logDecision } from '../../../../lib/director/decisionStore';
 import {
   CAMERA_ROLES,
   EXCLUSIVE_ROLES,
@@ -208,6 +210,20 @@ export async function POST(request) {
       // up to four seconds (lib/cameraNudge.js). Best effort: the request
       // is already stored, and the phone's own check-in finds it either way.
       const nudge = await nudgeCamera({ room: roomForPairing(row), identity: row.device_identity, seq: merged.remote.seq });
+      // Written down for training when it is a move or a shot size in a
+      // show (lib/director/decisionLog.js): a press on the controller and
+      // a cue's technique are a person's decisions. A rehearsal, and a
+      // change of lens or mirror, are not directing and are left out.
+      if (row.context === 'show' && row.target_room) {
+        const payload = cameraDecision({ role: row.role, change: body.change, technique: body.technique || null, via: body.via === 'cue' ? 'cue' : 'controller', device: cleanDeviceState(row.device_state) });
+        if (payload) {
+          const { data: show } = await admin.from('shows').select('id, room_name, artist_id, actual_started_at').eq('room_name', row.target_room).eq('artist_id', userId).maybeSingle();
+          if (show?.actual_started_at) {
+            payload.offset_ms = Math.max(0, Date.now() - Date.parse(show.actual_started_at));
+            await logDecision(admin, { show, slot: row.slot || null, deviceId: row.device_identity, source: sourceFor(payload.by), payload });
+          }
+        }
+      }
       return NextResponse.json({ ok: true, remote: merged.remote, nudged: nudge.ok });
     }
 

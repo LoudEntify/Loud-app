@@ -312,7 +312,7 @@ test('the device that plays the track follows the sheet: the phone, and now the 
   const phone = read('native/app/artist/console/[id].js');
   assert.match(phone, /setSheetCues\(showCues\(r\.data\?\.sheet\)\)/);
   assert.match(phone, /techniqueChange\(cue\.technique, \{ limits: s\.zoomLimits\(\), zoom: s\.shot\?\.zoom \?\? 1 \}\)/);
-  assert.match(phone, /body: \{ action: 'control', role: r\.role, technique: cue\.technique \}/);
+  assert.match(phone, /body: \{ action: 'control', role: r\.role, technique: cue\.technique, via: 'cue' \}/);
   assert.match(phone, /camerasInRoom\(room\)\.find\(\(c\) => c\.identity === me\)\?\.role/, 'which cut is this phone\'s own, when a paired phone is Main');
   assert.match(read('native/src/cueFollow.js'), /if \(r\.take\) \{ if \(onCue\) onCue\(r\.cue\); else onTake\(r\.take\); \}/);
   // the phone's cue screen: a technique and a look on each cut

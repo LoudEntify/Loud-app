@@ -404,7 +404,7 @@ export default function StudioBoard({ showId }) {
     // camera has none, so a technique on its cue is left out. Not waited
     // for, and never allowed to stop the show.
     if (cue.technique && cam.identity.startsWith('camfeed-')) {
-      api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: cue.slot_role, technique: cue.technique } }).then(() => loadPairings(), () => {});
+      api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: cue.slot_role, technique: cue.technique, via: 'cue' } }).then(() => loadPairings(), () => {});
     }
   }, [slot, roleOf, change, programRef, accessToken, loadPairings]);
   useCueFollow({
