@@ -17,6 +17,9 @@ import { loadOwnedShow } from '../../../../../../lib/artistShow';
 import { recordAuditEvent } from '../../../../../../lib/audit';
 import { applyProgramChange, normaliseProgram } from '../../../../../../lib/program';
 import { pushRoomState } from '../../../../../../lib/roomNote';
+import { directorInputs, cutsPresent } from '../../../../../../lib/director/inputs';
+import { programmeDecision, contextOf, sourceFor } from '../../../../../../lib/director/decisionLog';
+import { logDecision } from '../../../../../../lib/director/decisionStore';
 
 const json = (body, status, cid) => withCorrelation(NextResponse.json(body, { status }), cid);
 
@@ -39,7 +42,7 @@ export async function GET(request, { params }) {
 export async function POST(request, { params }) {
   const c = await owned(request, params);
   if (c.fail) return c.fail;
-  const { cid, admin, auth, show } = c;
+  const { cid, admin, auth, show, slot } = c;
   if (show.actual_ended_at) return json({ error: 'The show has ended.' }, 409, cid);
   let body; try { body = await request.json(); } catch { body = {}; }
 
@@ -48,6 +51,7 @@ export async function POST(request, { params }) {
   // Who made it. Only a person's device may say 'artist' or
   // 'controller'; the phone following its cue sheet says 'cue'.
   const by = ['artist', 'controller', 'cue', 'director'].includes(body.by) ? body.by : 'artist';
+  let before = show.program;   // the programme this change was made on top of, for the record
   let result = applyProgramChange(show.program, change, { now: Date.now(), by });
   if (result.refused) return json({ error: result.refused, program: result.program }, 400, cid);
 
@@ -61,11 +65,12 @@ export async function POST(request, { params }) {
     // not changed since it was read; this route now does the same, and
     // when it has changed it reads again and makes its change on top.
     let error = null; let wrote = false; let base = show.program;
+    before = base;
     for (let attempt = 0; attempt < 4 && !wrote; attempt += 1) {
       if (attempt > 0) {
         const { data: fresh } = await admin.from('shows').select('program, look, actual_ended_at').eq('id', show.id).maybeSingle();
         if (!fresh || fresh.actual_ended_at) break;
-        base = fresh.program; show.look = fresh.look;
+        base = fresh.program; show.look = fresh.look; before = base;
         result = applyProgramChange(base, change, { now: Date.now(), by });
         if (result.refused) return json({ error: result.refused, program: result.program }, 400, cid);
         if (!result.changed) { wrote = true; break; }   // somebody else already made this change
@@ -96,6 +101,21 @@ export async function POST(request, { params }) {
   // a second press of the same button is how a person says "it did not
   // take", and the room may have been told something else since.
   const showLook = result.showLook || show.look || null;
+  // ── WRITTEN DOWN FOR TRAINING (19 Dec 2026) ───────────────────
+  // Every change a director would call a decision: who made it, what
+  // changed, how long the last shot was held, and the cameras there were
+  // to choose from (lib/director/decisionLog.js). Until now the cut
+  // overwrote the last one and nothing kept the record. Started before
+  // the room is told and collected after, so it costs the cut no time,
+  // and it can never fail the cut (lib/director/decisionStore.js).
+  const logging = result.changed ? (async () => {
+    const inputs = await directorInputs(admin, show).catch(() => null);
+    return logDecision(admin, {
+      show, slot, source: sourceFor(by),
+      payload: programmeDecision({ before: normaliseProgram(before), after: result.program, by, startedAtMs: Date.parse(show.actual_started_at), context: contextOf({ cameras: cutsPresent(inputs), settings: inputs?.settings, show }) }),
+    });
+  })().catch(() => null) : null;
   const noted = await pushRoomState(show.room_name, { program: result.program, versusView: show.versus_view, showLook, now: true });
+  if (logging) await logging;
   return json({ ok: true, program: result.program, look: showLook, changed: result.changed, roomTold: Boolean(noted?.ok) }, 200, cid);
 }

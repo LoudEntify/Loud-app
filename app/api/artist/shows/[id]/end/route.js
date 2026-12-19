@@ -8,6 +8,7 @@ import { correlationFrom, withCorrelation } from '../../../../../../lib/correlat
 import { loadOwnedShow } from '../../../../../../lib/artistShow';
 import { endShow } from '../../../../../../lib/pipeline/lifecycle';
 import { supabaseLifecycleStore, egressFor, forgetEgress } from '../../../../../../lib/pipeline/store';
+import { closeSession } from '../../../../../../lib/director/decisionStore';
 import { computeInsights } from '../../../../../../lib/insights';
 
 export async function POST(request, { params }) {
@@ -23,6 +24,8 @@ export async function POST(request, { params }) {
   const { data: followersBefore } = await admin.from('follows').select('follower_id', { count: 'exact', head: true }).eq('artist_id', show.artist_id).lt('created_at', show.actual_started_at || new Date().toISOString());
   const r = await endShow(supabaseLifecycleStore(admin), egressFor(show.id), { showId: show.id, correlationId: cid });
   forgetEgress(show.id);
+  // The record of this show's decisions is closed, so the last shot's length is known (lib/director/decisionStore.js).
+  await closeSession(admin, show);
   let recordingId = null;
   if (r.recording) {
     const { data: consent } = await admin.from('consent_records').select('granted').eq('user_id', show.artist_id).eq('consent_type', 'training_data').order('recorded_at', { ascending: false }).limit(1);

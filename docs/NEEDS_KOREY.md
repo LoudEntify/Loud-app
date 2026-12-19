@@ -916,6 +916,19 @@ Known limits of this piece:
 
 Reviews needed before promotion (this piece): `app/api/camfeed/pair/route.js` `control` can now be asked by camera (`role`) with a `technique`, as well as by pairing id. It looks only among the signed-in artist's own pairings, as before. `app/api/cue-sheets` accepts two new optional fields on a cue (`technique`, `look`), checked by `lib/cueSheetValidation.js`. No migration: cues are already stored as JSON.
 
+**Piece 8: the record of each decision, for training (your message of 19 Dec, 17:40).**
+
+Nothing to install and nothing new on any screen. From this build, every cut and every camera move in a show is written down: who made it (you live, your cue sheet, or the rules director), what changed, how long the last shot was held, and which cameras there were to choose from.
+
+- [ ] **Run any show** from the laptop or the phone, with at least one cut by hand and one stretch on Auto. Then tell me the show has ended. I will count the rows for that show on staging and tell you how many were yours and how many were the director's. That is the check.
+
+What this does not do yet:
+- It does not record sound facts (level, voice, beat) beside each cut. That comes with the audio awareness piece.
+- It does not ask you whether a cut was good. A thumbs up or down on each cut after the show is the next thing the training needs.
+- A show run on a phone that still has an older app installed is recorded too, but with less detail.
+
+For the solicitor: each artist's choice about training is already recorded in the app (asked at sign-up, changeable in Settings, Account). What is still open is the wording of that clause in the artist terms.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)
