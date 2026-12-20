@@ -936,7 +936,7 @@ Three things the director's training needs, and a handover for Ugo (`docs/DIRECT
 1. Sound facts beside each decision. Needs the new install on the phone (the website needs nothing).
 - [ ] **Run a show of five minutes or more**, sing for some of it and stay quiet for some of it, and cut by hand a few times. Tell me when it has ended. I will read the show's rows on staging and tell you whether the sound facts are there and whether "voice" matches when you sang. No sound is recorded or sent: only numbers (level, voice or not, how busy).
 
-2. A thumbs up or down on each cut. Website only for now.
+2. A thumbs up or down on each cut. Website only for now. Since Piece 10 the buttons are only there during a performance.
 - [ ] **During a show on the board:** under the stage there is "THIS CUT" with Good cut and Bad cut. Press Bad cut: a row of reasons appears (too early, too late, wrong camera and so on). Press one. When the next cut happens the buttons clear.
 - [ ] **After the show:** on the page you land on after End show there is a card, "Mark the cuts". Open it: every cut is listed with its time, the cameras, and who made it. Mark a few.
 - The phone's own console does not have the thumbs yet. It comes with the phone controller piece.
@@ -948,6 +948,26 @@ Three things the director's training needs, and a handover for Ugo (`docs/DIRECT
 - [ ] **The first show after switching it on:** tell me when it ends. I will check there is one finished row per camera on staging and one file each in storage.
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261220120000_director_audio_and_camera_recordings.sql` (two new tables, closed to every key a browser holds; only the server writes them). `app/api/artist/shows/[id]/decisions/route.js` (new: an artist reads the cuts of their own show and writes a verdict; it refuses a cut that is not that show's). `lib/pipeline/cameraRecordings.js` (starts paid exports at LiveKit when switched on: at most six cameras a show, stopped when the show ends). `lib/pipeline/livekitEgress.js` (the check "is the show's picture running" no longer counts a camera's own recording).
+
+**Piece 10: Perform and End performance (your message of 20 Dec, 13:05).**
+
+A show is the whole broadcast. A performance is one song inside it. Needs the new install on the phone. A phone with the older app has no Perform button, so a show run from it records nothing and the director does not cut.
+
+- [ ] **Go live and do not tap Perform.** Talk for a minute. The director does not cut. You can still tap a camera yourself. Nothing is recorded for training.
+- [ ] **Tap Perform.** On the laptop it is under the Take button. On the phone it is beside the DESK tab at the top. It asks one thing: who cuts this performance. Choose **Auto director**. The bar says "PERFORMANCE 1" with a clock, and the director starts cutting.
+- [ ] **Tap End performance.** The picture goes back to the main camera and the director stops. The show stays live. This is not End show.
+- [ ] **Second song, by hand.** Perform, then **By hand**. Cut it yourself. End performance.
+- [ ] **Third song, with saved cuts.** Load a track that has saved cuts, then Perform. **My saved cuts** can now be chosen (without such a track it is faint and says why). Press play on the track. The sheet cuts it. End performance.
+- [ ] **Thumbs.** "THIS CUT" with Good cut and Bad cut is only there during a performance.
+- [ ] **Tell me when the show has ended.** I will read the rows on staging: three performances with their start, end and who was cutting, and the cuts and sound facts only inside them.
+
+Things I decided that you may want different:
+- Perform does not start the backing track. You press Perform, then play. Say if you want one button to do both.
+- End performance always returns to the main camera.
+- Between performances nobody cuts unless you tap a camera.
+- A Versus show has its own Perform (who is on stage) and is not part of this. It records nothing for training for now.
+
+Reviews needed before promotion (this piece): `supabase/migrations/20261220140000_director_performances.sql` (a new table closed to every key a browser holds, and one new column on two director tables). `app/api/artist/shows/[id]/program/route.js` accepts two new fields (`perform`, `direction`) from the show's own artist, as it does a cut. `lib/program.js` (the programme has a new part, `perf`).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

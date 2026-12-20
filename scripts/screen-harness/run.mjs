@@ -727,6 +727,51 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
   await bad.context.close();
 }
 
+// ── P2: Perform, and End performance, on the phone (20 Dec) ──────
+// Korey: "let us have an active perform button ... when the performance
+// ends the artist can tap end performance ... This is different from
+// end show." And the choice of saved cuts, the director, or by hand.
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const { page, context } = await openScreen('console', { w, h, phone: { params: { id: 'show1' }, rig: {}, remotes: ['camfeed-a-close-x1'] } });
+  const tag = `perform ${w}`;
+  const programCalls = async () => (await calls(page, 'api')).filter((c) => c[1] === 'POST' && /\/program$/.test(c[2])).map((c) => c[3]);
+  const boxOf = async (id) => t(page, id).boundingBox();
+  const onScreen = (r) => r && r.height >= 43.5 && r.x >= 0 && r.x + r.width <= w + 0.5 && r.y >= 0 && r.y + r.height <= h + 0.5;
+  const clear = (a, b) => !a || !b || a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  expect(await t(page, 'perform-go').count() === 1, `${tag}: a live solo show has a Perform button`);
+  const go = await boxOf('perform-go');
+  expect(onScreen(go), `${tag}: Perform is at least 44 high and on screen, got ${JSON.stringify(go)}`);
+  for (const other of ['director', 'open-controller', 'console-chat', 'cuts', 'end-show']) expect(clear(go, await boxOf(other)), `${tag}: Perform does not sit on "${other}"`);
+  { const label = await page.getByText('ON AIR').first().boundingBox(); expect(clear(go, label), `${tag}: Perform does not cover the on-air label, got ${JSON.stringify(go)} and ${JSON.stringify(label)}`); }
+  await shot(page, `P2-perform-${w}`);
+  await t(page, 'perform-go').click(); await page.waitForTimeout(250);
+  for (const id of ['perform-cue', 'perform-auto', 'perform-manual', 'perform-cancel']) expect(onScreen(await boxOf(id)), `${tag}: "${id}" is at least 44 high and on screen, got ${JSON.stringify(await boxOf(id))}`);
+  expect(/Load a track with saved cuts first/.test(await t(page, 'perform-cue').innerText()) && await t(page, 'perform-cue').getAttribute('aria-disabled') === 'true', `${tag}: saved cuts cannot be chosen with no track loaded, and it says why`);
+  await shot(page, `P2-perform-ask-${w}`);
+  await t(page, 'perform-cancel').click(); await page.waitForTimeout(200);
+  expect((await programCalls()).length === 0 && await t(page, 'perform-go').count() === 1, `${tag}: Not yet starts nothing`);
+  await t(page, 'perform-go').click(); await page.waitForTimeout(200);
+  await t(page, 'perform-auto').click(); await page.waitForTimeout(400);
+  let sent = await programCalls();
+  expect(sent.length === 1 && sent[0].perform === 'start' && sent[0].direction === 'auto' && sent[0].by === 'artist', `${tag}: Perform, then Auto director, is asked of the server, got ${JSON.stringify(sent)}`);
+  expect((await t(page, 'perform-status').innerText()).includes('PERFORMANCE 1') && (await page.locator('body').innerText()).includes('Director: Auto'), `${tag}: the phone says performance 1 is on, with the director`);
+  const endBox = await boxOf('perform-end');
+  expect(onScreen(endBox), `${tag}: End performance is at least 44 high and on screen, got ${JSON.stringify(endBox)}`);
+  for (const other of ['director', 'open-controller', 'console-chat', 'cuts', 'end-show']) expect(clear(await boxOf('perform-bar'), await boxOf(other)), `${tag}: the performance bar does not sit on "${other}"`);
+  { const label = await page.getByText('ON AIR').first().boundingBox(); const bar = await boxOf('perform-bar'); expect(clear(bar, label), `${tag}: the performance bar does not cover the on-air label, got ${JSON.stringify(bar)} and ${JSON.stringify(label)}`); }
+  expect((await t(page, 'perform-status').innerText()).replace(/\s+/g, ' ').includes('PERFORMANCE 1 0:0'), `${tag}: with its clock`);
+  await shot(page, `P2-performing-${w}`);
+  // Somebody else ends it (the laptop): the room says so, and this phone follows without sending anything.
+  await t(page, 'perform-end').click(); await page.waitForTimeout(400);
+  sent = await programCalls();
+  expect(sent.length === 2 && sent[1].perform === 'end', `${tag}: End performance is asked of the server, got ${JSON.stringify(sent[1])}`);
+  expect(await t(page, 'perform-go').count() === 1 && await t(page, 'end-show').count() === 1, `${tag}: the show is still on, and Perform is offered again`);
+  await page.evaluate(() => { const r = globalThis.__room; r.metadata = JSON.stringify({ cut: 'main', mode: 'manual', seq: 40, cutSeq: 3, at: Date.now(), perf: { on: true, n: 2, since: Date.now() - 5000, until: 0, direction: 'manual' } }); r._emit('roomMetadataChanged'); });
+  await page.waitForTimeout(300);
+  expect((await t(page, 'perform-status').innerText()).includes('PERFORMANCE 2') && (await programCalls()).length === 2, `${tag}: a performance started on another device shows here, and nothing is sent back`);
+  await context.close();
+}
+
 // ── Q: the stage on a phone: no black frame, looks, and the way back ──
 {
   // The artist's console. Two cameras, both drawing, the one on air on top.

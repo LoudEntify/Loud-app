@@ -132,17 +132,39 @@ test('the sound is beside the decision, and left out cleanly when the device tha
   assert.ok(!('audio' in cameraDecision({ role: 'close', change: { zoom: 2 } })));
 });
 
-test('a chunk is written with the server\'s times, and a failed write keeps nothing so the device sends it again', async () => {
+test('a chunk is written with the server\'s times, only where it fell inside a performance, and a failed write keeps nothing so the device sends it again', async () => {
   const calls = [];
-  const admin = (fail) => ({ from: (table) => ({ upsert: async () => ({ error: null }), insert: async (row) => { calls.push({ table, row }); return { error: fail ? { message: 'no' } : null }; } }) });
+  // `perfs` is what director_performances holds for the show.
+  const admin = ({ fail = false, perfs = [], failRead = false } = {}) => ({ from: (table) => {
+    if (table === 'director_performances') { const q = { select: () => q, eq: () => q, lte: () => q, then: (res) => res(failRead ? { error: { message: 'no' } } : { data: perfs }) }; return q; }
+    return { upsert: async () => ({ error: null }), insert: async (row) => { calls.push({ table, row }); return { error: fail ? { message: 'no' } : null }; } };
+  } });
   const show = { id: 'b1111111-1111-4111-8111-111111111111', room_name: 'show-x', actual_started_at: new Date(1_000_000).toISOString() };
   const bins = cleanSoundBins({ v: 1, bin_ms: 500, from_ago_ms: 20000, n: 2, b: [[-54, 0, 0], [-21, 1, 2]] });
-  assert.deepEqual(await logAudio(admin(false), { show, slot: 'a', bins, track: null, now: 1_100_000 }), { ok: true, kept: 2 });
-  const row = calls.at(-1).row;
+  const iso = (ms) => new Date(ms).toISOString();
+  // A performance that covers the whole chunk: every bin is written, with its number.
+  const during = [{ n: 1, started_at: iso(1_050_000), ended_at: null }];
+  assert.deepEqual(await logAudio(admin({ perfs: during }), { show, slot: 'a', bins, track: null, now: 1_100_000 }), { ok: true, kept: 2, stored: 2 });
+  const row = calls.at(-1).row[0];
   assert.equal(calls.at(-1).table, 'director_audio');
-  assert.deepEqual([row.session_id, row.slot, row.bin_ms, row.bins, row.started_at, row.offset_ms], [show.id, 'a', 500, [[-54, 0, 0], [-21, 1, 2]], new Date(1_080_000).toISOString(), 80_000]);
-  assert.deepEqual(await logAudio(admin(true), { show: { ...show, id: 'b2222222-1111-4111-8111-111111111111' }, bins, now: 1_100_000 }), { ok: false, kept: 0 });
-  assert.deepEqual(await logAudio(admin(false), { show, bins: null }), { ok: false, kept: 0 });
+  assert.deepEqual([row.session_id, row.slot, row.bin_ms, row.bins, row.started_at, row.offset_ms, row.performance], [show.id, 'a', 500, [[-54, 0, 0], [-21, 1, 2]], iso(1_080_000), 80_000, 1]);
+  // Korey, 20 Dec: the data "only fires ... when the perform button is tapped". Talking: nothing is written, and the device may forget the bins.
+  const before = calls.length;
+  assert.deepEqual(await logAudio(admin({ perfs: [] }), { show, bins, now: 1_100_000 }), { ok: true, kept: 2, stored: 0 });
+  assert.equal(calls.length, before);
+  // A performance that started half way through the chunk: only the bins from its start.
+  assert.deepEqual(await logAudio(admin({ perfs: [{ n: 2, started_at: iso(1_080_500), ended_at: null }] }), { show, bins, now: 1_100_000 }), { ok: true, kept: 2, stored: 1 });
+  assert.deepEqual([calls.at(-1).row[0].bins, calls.at(-1).row[0].started_at, calls.at(-1).row[0].performance], [[[-21, 1, 2]], iso(1_080_500), 2]);
+  // One that ended half way through: only the bins before its end. Its tail arrives after End performance was pressed, and is still kept.
+  assert.deepEqual(await logAudio(admin({ perfs: [{ n: 3, started_at: iso(1_000_000), ended_at: iso(1_080_500) }] }), { show, bins, now: 1_100_000 }), { ok: true, kept: 2, stored: 1 });
+  assert.deepEqual([calls.at(-1).row[0].bins, calls.at(-1).row[0].performance], [[[-54, 0, 0]], 3]);
+  // The programme says a performance is on and its row has not been read back yet: the programme is believed.
+  assert.deepEqual(await logAudio(admin({ perfs: [] }), { show, bins, perf: { on: true, n: 4, since: 1_000_000 }, now: 1_100_000 }), { ok: true, kept: 2, stored: 2 });
+  assert.equal(calls.at(-1).row[0].performance, 4);
+  // A write or a read that fails keeps nothing, so the device sends the chunk again.
+  assert.deepEqual(await logAudio(admin({ fail: true, perfs: during }), { show: { ...show, id: 'b2222222-1111-4111-8111-111111111111' }, bins, now: 1_100_000 }), { ok: false, kept: 0, stored: 0 });
+  assert.deepEqual(await logAudio(admin({ failRead: true }), { show, bins, now: 1_100_000 }), { ok: false, kept: 0, stored: 0 });
+  assert.deepEqual(await logAudio(admin(), { show, bins: null }), { ok: false, kept: 0, stored: 0 });
 });
 
 test('both devices measure, send on the heartbeat and with each cut, and no audio is sent', () => {

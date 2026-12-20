@@ -15,7 +15,7 @@ import { CUT_ROLES } from '../../../../../../lib/liveCuts';
 import { lookPlan } from '../../../../../../lib/pipeline/lut';
 import { viewerCount, openPrompt } from '../../../../../../lib/showPayload';
 import { pushRoomState } from '../../../../../../lib/roomNote';
-import { applyProgramChange, normaliseProgram } from '../../../../../../lib/program';
+import { applyProgramChange, normaliseProgram, directing } from '../../../../../../lib/program';
 import { nextAutoCut } from '../../../../../../lib/director/autoCut';
 import { directorMove, homeMove } from '../../../../../../lib/director/moves';
 import { mergeRemote, cleanDeviceState } from '../../../../../../lib/cameraRemote';
@@ -24,7 +24,7 @@ import { roomForPairing } from '../../../../../../lib/camfeedPairing';
 import { directorInputs, cutsPresent } from '../../../../../../lib/director/inputs';
 import { programmeDecision, cameraDecision, contextOf, sourceFor } from '../../../../../../lib/director/decisionLog';
 import { logDecision, logAudio, ensureSession } from '../../../../../../lib/director/decisionStore';
-import { cameraRecordingsOn, dueForCameraCheck, keepCameraRecordings, trainingAllowedFor, within, CAMERA_RECORDINGS_TIMEOUT_MS } from '../../../../../../lib/pipeline/cameraRecordings';
+import { cameraRecordingsOn, dueForCameraCheck, keepCameraRecordings, finishCameraRecordings, trainingAllowedFor, within, CAMERA_RECORDINGS_TIMEOUT_MS } from '../../../../../../lib/pipeline/cameraRecordings';
 import { cleanSoundReport, soundBeside } from '../../../../../../lib/audio/soundFacts';
 
 // After a cut by the director: a move for the camera now on air, and the
@@ -44,7 +44,7 @@ async function directCamera(admin, { inputs, show, program, cutTo, left, holdMs 
     const { error } = await admin.from('camfeed_pairings').update({ remote: merged.remote }).eq('id', row.id);
     if (!error) {
       await nudgeCamera({ room: roomForPairing(row), identity: row.device_identity, seq: merged.remote.seq });
-      await logDecision(admin, { show, slot: row.slot || null, deviceId: row.device_identity, source: sourceFor('director'), payload: cameraDecision({ role, change, via: 'director', device: cleanDeviceState(row.device_state), startedAtMs: Date.parse(show.actual_started_at) }) });
+      await logDecision(admin, { show, slot: row.slot || null, deviceId: row.device_identity, source: sourceFor('director'), payload: cameraDecision({ role, change, via: 'director', device: cleanDeviceState(row.device_state), perf: program.perf.on ? program.perf.n : null, startedAtMs: Date.parse(show.actual_started_at) }) });
     }
   };
   await Promise.all([
@@ -95,7 +95,7 @@ export async function POST(request, { params }) {
         if (!saveError) {
           // Written down for training, like every other cut (lib/director/decisionLog.js).
           const who = auto ? 'cue' : 'artist';
-          await logDecision(admin, { show, slot, source: sourceFor(who), payload: programmeDecision({ before: program, after: legacy.program, by: who, startedAtMs: Date.parse(show.actual_started_at), context: contextOf({ cameras: ['main'], show }) }) });
+          if (legacy.program.perf.on) await logDecision(admin, { show, slot, source: sourceFor(who), payload: programmeDecision({ before: program, after: legacy.program, by: who, startedAtMs: Date.parse(show.actual_started_at), context: contextOf({ cameras: ['main'], show }) }) });
           program = legacy.program;
         }
       }
@@ -112,7 +112,8 @@ export async function POST(request, { params }) {
     // screen can send one heartbeat at that moment and the cut lands on
     // time instead of on whichever heartbeat comes next.
     const startedMs = Date.parse(show.actual_started_at);
-    if (show.performance_mode !== 'versus' && program.mode === 'auto') {
+    // Only in a performance it was asked to cut (lib/program.js `directing`): between performances the director rests.
+    if (show.performance_mode !== 'versus' && directing(program) === 'auto') {
       try {
         const inputs = await directorInputs(admin, show);
         const ask = () => nextAutoCut({ program, now: Date.now(), startedAt: startedMs, settings: inputs.settings, cameras: inputs.cameras.map((c) => c.role), seed: show.id });
@@ -172,14 +173,18 @@ export async function POST(request, { params }) {
   // The chunk of sound facts, if this heartbeat carried one. Written last
   // and bounded, so it can hold up nothing a show needs; the answer says
   // how many bins were kept, and the device forgets exactly those.
-  const audioKept = sound?.bins && show.actual_started_at && !show.actual_ended_at ? (await logAudio(admin, { show, slot, bins: sound.bins, track: sound.track })).kept : 0;
+  // Only the bins that fell inside a performance are written; the device is told it may forget the rest too (lib/director/decisionStore.js logAudio).
+  const audioKept = sound?.bins && show.actual_started_at && !show.actual_ended_at ? (await logAudio(admin, { show, slot, bins: sound.bins, track: sound.track, perf: program.perf })).kept : 0;
   // Each camera's own recording, where that is switched on: every half
   // minute, make what is being recorded match the cameras in the room
   // (lib/pipeline/cameraRecordings.js). Bounded, last, and its answer is
   // only for whoever is reading the heartbeat to find a fault.
   let cameraRecordings;
   if (show.actual_started_at && !show.actual_ended_at && cameraRecordingsOn().on && dueForCameraCheck(show.id)) {
-    const kept = await within(CAMERA_RECORDINGS_TIMEOUT_MS, (async () => keepCameraRecordings(admin, { show, trainingAllowed: await trainingAllowedFor(admin, show.artist_id), ensureSession }))());
+    // A camera is recorded for the length of a performance and no longer (20 Dec).
+    const kept = program.perf.on
+      ? await within(CAMERA_RECORDINGS_TIMEOUT_MS, (async () => keepCameraRecordings(admin, { show, performance: program.perf.n, trainingAllowed: await trainingAllowedFor(admin, show.artist_id), ensureSession }))())
+      : { ...(await within(CAMERA_RECORDINGS_TIMEOUT_MS, finishCameraRecordings(admin, { show }))), ok: false, reason: 'not_performing' };
     cameraRecordings = kept.ok ? kept.recording : kept.reason;
   }
   return withCorrelation(NextResponse.json({ audioKept, cameraRecordings, slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at), program, director, look: show.look || null }), cid);

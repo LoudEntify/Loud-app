@@ -157,7 +157,7 @@ test('there is a way in from kit check step 4, and the show follows the sheet', 
   assert.match(screen, /goBack\('\/artist\/kit-check'\)/, 'back goes to where the artist came from');
   assert.match(screen, /useEffect\(\(\) => \(\) => \{ pauseRef\.current\?\.\(\); \}, \[\]\)/, 'leaving stops the track');
   const consoleSrc = read('native/app/artist/console/[id].js');
-  assert.match(consoleSrc, /<CueFollower key=\{trackHash \|\| 'none'\} cues=\{sheetCues\} mode=\{mode\} onTake=\{\(\) => \{\}\} onCue=\{followCue\} delayMs=\{backing\.delayMs\} \/>/);
+  assert.match(consoleSrc, /<CueFollower key=\{trackHash \|\| 'none'\} cues=\{sheetCues\} mode=\{directing\(program\) === 'cue' \? 'auto' : 'manual'\} onTake=\{\(\) => \{\}\} onCue=\{followCue\} delayMs=\{backing\.delayMs\} \/>/);
   // Neither screen subscribes to the playhead; the two small followers do.
   assert.doesNotMatch(consoleSrc, /useTrackPosition/);
   assert.doesNotMatch(screen, /useTrackPosition|transport\.positionS/);
@@ -170,7 +170,7 @@ test('there is a way in from kit check step 4, and the show follows the sheet', 
   // cue, which is what keeps the director on Auto (lib/program.js).
   assert.match(follow, /if \(r\.refused\) return;/, 'a cut to a camera that is not there is skipped, with its technique and look');
   assert.match(follow, /if \(ask\.take \|\| ask\.look\) change\(ask, 'cue'\);/, 'asked as a cue');
-  assert.match(follow, /if \(mode !== 'auto' \|\| !cue\) return;/, 'and the sheet waits while a person is cutting');
+  assert.match(follow, /if \(directing\(program\) !== 'cue' \|\| !cue\) return;/, 'and the sheet waits while a person is cutting, and outside a performance that was given to it');
 });
 
 test('a cue is written in the music\'s time, so it lands on the beat whichever earphones are worn', () => {

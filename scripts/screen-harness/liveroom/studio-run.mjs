@@ -61,7 +61,7 @@ const server = http.createServer(async (req, res) => {
   if (/\/program$/.test(url) && req.method === 'POST') {
     const body = await readBody(req); state.calls.push(body);
     if (state.fail) return json({ error: 'We could not make that change. Try again.' }, 503);
-    const r = applyProgramChange(state.program, { take: body.take, mode: body.mode, look: body.look, transition: body.transition }, { by: body.by });
+    const r = applyProgramChange(state.program, { take: body.take, mode: body.mode, look: body.look, transition: body.transition, perform: body.perform, direction: body.direction }, { by: body.by });
     if (r.refused) return json({ error: r.refused }, 400);
     state.program = r.program; if (r.showLook) state.look = r.showLook;
     return json({ ok: true, program: r.program, look: state.look, note: programNote(r.program, { showLook: state.look }) });
@@ -136,6 +136,24 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   expect(await page.evaluate(() => [...document.querySelectorAll('[data-testid="board-feeds"] video')].every((v) => v.readyState >= 2 && v.videoWidth > 0)), `${name}: and each is a live picture`);
   if (name === 'laptop') for (const id of ['board-program', 'board-preview', 'board-take', 'board-auto']) { const r = await t(page, id).boundingBox(); expect(r && r.y >= 0 && r.y + r.height <= h + 0.5, `laptop: ${id} is on the first screen, got ${JSON.stringify(r)}`); }
   await page.screenshot({ path: path.join(OUT, `studio-1-${name}.png`), fullPage: name === 'phone' });
+
+  // Perform (20 Dec): a song inside the show. Until it is pressed nobody is asked to cut and nothing is judged.
+  const perfNow = () => normaliseProgram(state.program).perf;
+  expect(await attr('board-perform', 'data-on') === 'no' && (await t(page, 'board-perform-line').innerText()).startsWith('Tap Perform when a song starts'), `${name}: before a performance the board says to tap Perform`);
+  expect(await t(page, 'board-auto').isDisabled() && await t(page, 'board-manual').isDisabled() && (await t(page, 'board-director-line').innerText()).startsWith('Tap Perform'), `${name}: Auto and Manual wait for a performance`);
+  expect(await t(page, 'board-thumbs').count() === 0, `${name}: no thumbs while talking: a cut is only judged where it is recorded`);
+  { const r = await t(page, 'board-perform-go').boundingBox(); expect(r && r.height >= 44 && r.x >= 0 && r.x + r.width <= w + 0.5, `${name}: Perform is big enough to press and on screen, got ${JSON.stringify(r)}`); }
+  await t(page, 'board-perform-go').click(); await page.waitForTimeout(250);
+  expect(await t(page, 'board-perform-cue').isDisabled() && (await t(page, 'board-perform-cue').innerText()).includes('Load a track with saved cuts first'), `${name}: saved cuts cannot be chosen with no track loaded, and it says why`);
+  for (const id of ['board-perform-cue', 'board-perform-auto', 'board-perform-manual', 'board-perform-cancel']) { const r = await t(page, id).boundingBox(); expect(r && r.height >= 44 && r.x >= 0 && r.x + r.width <= w + 0.5, `${name}: ${id} is big enough to press and on screen, got ${JSON.stringify(r)}`); }
+  await t(page, 'board-perform-cancel').click(); await page.waitForTimeout(200);
+  expect(await t(page, 'board-perform-go').count() === 1 && !perfNow().on, `${name}: Not yet starts nothing`);
+  await t(page, 'board-perform-go').click(); await page.waitForTimeout(200);
+  await t(page, 'board-perform-auto').click(); await page.waitForTimeout(400);
+  expect(program().at(-1)?.perform === 'start' && program().at(-1)?.direction === 'auto' && perfNow().on && perfNow().n === 1, `${name}: Perform, then Auto director, starts performance 1 with the director, got ${JSON.stringify(program().at(-1))}`);
+  expect(await attr('board-perform', 'data-on') === 'yes' && (await t(page, 'board-perform-status').innerText()).includes('PERFORMANCE 1') && (await t(page, 'board-perform-line').innerText()).startsWith('The director is cutting this performance'), `${name}: the bar says which performance and who is cutting`);
+  { const r = await t(page, 'board-perform-end').boundingBox(); expect(r && r.height >= 44 && r.x + r.width <= w + 0.5, `${name}: End performance is big enough to press and on screen, got ${JSON.stringify(r)}`); }
+  await page.screenshot({ path: path.join(OUT, `studio-1b-performing-${name}.png`), fullPage: name === 'phone' });
 
   // Direction: Auto to start; a take by hand is Manual; Auto hands back.
   expect(await attr('board-auto', 'aria-pressed') === 'true', `${name}: the director starts on Auto`);
@@ -248,15 +266,27 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   const thumbBox = await t(page, 'board-thumb-good').boundingBox();
   expect(thumbBox && thumbBox.height >= 44, `${name}: the thumbs are big enough to press, got ${thumbBox && thumbBox.height}`);
 
+  // End performance (20 Dec): back to the main camera, nobody cutting, and the thumbs go.
+  await t(page, 'board-perform-end').click(); await page.waitForTimeout(400);
+  expect(program().at(-1)?.perform === 'end' && !perfNow().on && state.program.cut === 'main' && await attr('board-program', 'data-showing') === 'contestant-a-1', `${name}: End performance ends it on the main camera, got ${JSON.stringify(program().at(-1))} ${state.program.cut}`);
+  expect((await t(page, 'board-perform-line').innerText()).startsWith('Performance 1 has ended') && await t(page, 'board-thumbs').count() === 0 && await t(page, 'board-perform-go').count() === 1, `${name}: the board says it has ended and offers Perform again`);
+  expect((await t(page, 'board-live').innerText()).startsWith('LIVE') && !state.calls.some((c) => c.end), `${name}: ending a performance is not ending the show`);
+
   // The track's cue sheet (14 Dec): this computer plays the track, so it follows the sheet: the cut, the look and the technique.
-  await t(page, 'board-auto').click(); await page.waitForTimeout(400);
+  // Since 20 Dec the sheet cuts a performance that was given to it: load the track, Perform, My saved cuts.
   const cutBefore = state.program.cut;
   const cued = { cues: [
     { timestamp_ms: 0, shot_type: 'wide', slot_role: 'main' },
     { timestamp_ms: 2000, shot_type: 'closeUp', slot_role: 'close', technique: { kind: 'bop', preset: 'hard', direction: 'up-down', bpm: 96, durationMs: 8000 }, look: 'film' },
     { timestamp_ms: 9000, shot_type: 'wide', slot_role: 'side', technique: { kind: 'size', size: 'close' } },
   ] };
-  await page.evaluate((sheet) => { globalThis.__track = { at: 0.5, playing: true }; globalThis.__setSheet(sheet); }, cued);
+  await page.evaluate((sheet) => { globalThis.__track = { at: 0, playing: false }; globalThis.__setSheet(sheet); }, cued);
+  await page.waitForTimeout(400);
+  await t(page, 'board-perform-go').click(); await page.waitForTimeout(250);
+  expect(!(await t(page, 'board-perform-cue').isDisabled()), `${name}: with a cued track loaded, saved cuts can be chosen`);
+  await t(page, 'board-perform-cue').click(); await page.waitForTimeout(400);
+  expect(perfNow().on && perfNow().n === 2 && perfNow().direction === 'cue' && (await t(page, 'board-perform-line').innerText()).startsWith('Your saved cuts are cutting'), `${name}: performance 2 is given to the saved cuts, got ${JSON.stringify(perfNow())}`);
+  await page.evaluate(() => { globalThis.__track = { at: 0.5, playing: true }; });
   await page.waitForTimeout(700);
   expect(state.program.cut === 'main' && state.program.mode === 'auto', `${name}: the first cue cuts to Main and the show stays on Auto, got ${state.program.cut} ${state.program.mode} (was ${cutBefore})`);
   const controlsBefore = state.calls.filter((c) => c.action === 'control').length;
