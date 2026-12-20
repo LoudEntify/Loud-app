@@ -39,7 +39,9 @@ import { useSoundFacts } from '../../../src/soundFacts';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
 import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, rigFromRoom } from '@loud/lib/liveCuts.js';
-import { lookFor, LOOK_CAMERAS } from '@loud/lib/program.js';
+import { lookFor, LOOK_CAMERAS, directing } from '@loud/lib/program.js';
+import { cueChoiceBlocked, performLine } from '@loud/lib/director/performances.js';
+import { PerformBar, PerformChoices } from '../../../src/console/PerformBar';
 import { useProgram, useRoomRoles } from '../../../src/useProgram';
 import { camerasInRoom } from '../../../src/ui/Stage';
 import { ControllerPage } from '../../../src/console/ControllerPage';
@@ -291,7 +293,8 @@ export default function Console() {
   }, [accessToken, trackHash]);
   const followRef = useRef(null);
   followRef.current = (cue) => {
-    if (mode !== 'auto' || !cue) return;
+    // The sheet cuts only a performance that was given to it (20 Dec, lib/program.js `directing`).
+    if (directing(program) !== 'cue' || !cue) return;
     const role = cue.slot_role;
     const r = resolveCut({ current: cut, requested: role, mode, cameras, brollCount, settings: data?.direction || null });
     // A cut to a camera that is not there is skipped, and so are the
@@ -483,6 +486,7 @@ export default function Console() {
               rows={rows}
               width={screenW}
               onDone={() => goTo('perform')}
+              perform={live && !versus ? { cameras: Object.values(cameras).filter((c) => c?.live).length, cueBlocked: ownCamera.elsewhere ? null : cueChoiceBlocked({ cues: sheetCues.length, trackLoaded: Boolean(trackHash) }) } : null}
               showId={id}
             />
           ) : null}
@@ -522,7 +526,7 @@ export default function Console() {
         {/* Follows the playhead and takes each cue as the track reaches
             it. It draws nothing, and is its own component so the track's
             position does not redraw the console four times a second. */}
-        <CueFollower key={trackHash || 'none'} cues={sheetCues} mode={mode} onTake={() => {}} onCue={followCue} delayMs={backing.delayMs} />
+        <CueFollower key={trackHash || 'none'} cues={sheetCues} mode={directing(program) === 'cue' ? 'auto' : 'manual'} onTake={() => {}} onCue={followCue} delayMs={backing.delayMs} />
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: mode === 'manual' }}
@@ -550,6 +554,26 @@ export default function Console() {
         <Icon.Camera size={20} color={color.porcelain} />
         <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 10, color: color.porcelain }}>DESK</Text>
       </Pressable>
+
+      {/* Perform, and End performance (Korey, 20 Dec): a song inside the
+          show. Beside the desk tab, in the one row that is free between
+          the top bar and the on-air label on the smallest phone. Not in
+          a Versus, which has its own Perform; and not while this phone
+          is not the one performing (signed out, running on another
+          device, reconnecting, camera not up), when that row holds the
+          notice saying so: the desk page has the same button. */}
+      {live && !versus && !signedOut && !ownCamera.elsewhere && !ownCamera.rejoining && ownCamera.phase === OWN_CAMERA_LIVE ? (
+        <PerformBar
+          program={program}
+          cameras={Object.values(cameras).filter((c) => c?.live).length}
+          cueBlocked={cueChoiceBlocked({ cues: sheetCues.length, trackLoaded: Boolean(trackHash) })}
+          onAsk={() => setSheet('perform')}
+          onStart={(direction) => { clearRefused(); change({ perform: 'start', direction }); Haptics.selectionAsync().catch(() => {}); }}
+          onEnd={() => { change({ perform: 'end' }); Haptics.selectionAsync().catch(() => {}); }}
+          compact
+          style={{ position: 'absolute', left: 56, right: space.m, top: 104 }}
+        />
+      ) : null}
 
       {/* Your own camera — the real one. This tile used to be an empty
           MediaTile, and the artist's phone never joined the room at all,
@@ -710,15 +734,28 @@ export default function Console() {
         </View>
       </ScrollView>
 
+      {/* ── Who cuts this performance (20 Dec) ───────────────────────── */}
+      {sheet === 'perform' ? (
+        <Sheet dark label="Perform" onDismiss={() => setSheet(null)}>
+          <View style={{ gap: 4 }}>
+            <Text style={[textOnDark.sectionHeading]}>Who cuts this performance?</Text>
+            <Text style={textOnDark.supporting}>Tap one and the performance starts. Tap End performance when the song is over.</Text>
+          </View>
+          <PerformChoices
+            cueBlocked={cueChoiceBlocked({ cues: sheetCues.length, trackLoaded: Boolean(trackHash) })}
+            onStart={(direction) => { clearRefused(); change({ perform: 'start', direction }); setSheet(null); Haptics.selectionAsync().catch(() => {}); }}
+          />
+          <Button kind="quietDark" size="medium" onPress={() => setSheet(null)} testID="perform-cancel">Not yet</Button>
+        </Sheet>
+      ) : null}
+
       {/* ── The Cuts sheet ───────────────────────────────────────────── */}
       {sheet === 'cuts' ? (
         <Sheet dark label="Cuts" onDismiss={() => setSheet(null)}>
           <View style={{ gap: 4 }}>
             <Text style={[textOnDark.sectionHeading]}>Cuts</Text>
             <Text style={textOnDark.supporting}>
-              {mode === 'auto'
-                ? 'The director is cutting. Take one yourself and it hands over to you.'
-                : 'You are cutting. Director: Auto hands it back.'}
+              {versus ? (mode === 'auto' ? 'The director is cutting. Take one yourself and it hands over to you.' : 'You are cutting. Director: Auto hands it back.') : performLine(program, { cameras: Object.values(cameras).filter((c) => c?.live).length })}
             </Text>
           </View>
 

@@ -10,7 +10,10 @@ import { applyProgramChange, normaliseProgram } from '../lib/program.js';
 import { PACE_HOLD_MS, DEFAULT_DIRECTION } from '../lib/direction.js';
 
 const T0 = 1_800_000_000_000;
-const auto = (over = {}) => ({ ...normaliseProgram(null), ...over });
+// Since 20 Dec the director cuts only a performance it was asked to cut
+// (lib/program.js). These are the rules inside one.
+const PERF = Object.freeze({ on: true, n: 1, since: T0, until: 0, direction: 'auto' });
+const auto = (over = {}) => ({ ...normaliseProgram(null), perf: { ...PERF }, ...over });
 const settings = (over = {}) => ({ ...DEFAULT_DIRECTION, ...over, techniques: { ...DEFAULT_DIRECTION.techniques, ...(over.techniques || {}) } });
 const ask = (over = {}) => nextAutoCut({ program: auto(), now: T0 + 60_000, startedAt: T0, settings: settings(), cameras: ['close'], seed: 'show-1', ...over });
 
@@ -42,8 +45,9 @@ test('its own cuts keep the show on Auto, and it comes home after each shot away
   assert.deepEqual(seen, ['close', 'main', 'side', 'main', 'close', 'main', 'side', 'main'], 'out to each camera in turn, home in between');
 });
 
-test('the artist\'s direction decides: off, no cutting, no close-ups, and the pace', () => {
-  assert.equal(ask({ settings: settings({ autoDirector: false }) }).reason, 'off');
+test('the artist\'s direction decides: no cutting, no close-ups, and the pace', () => {
+  // Since 20 Dec the saved "director on or off" setting does not decide a performance the director was asked to cut.
+  assert.equal(ask({ settings: settings({ autoDirector: false }) }).reason, 'due');
   assert.equal(ask({ settings: settings({ techniques: { cut: false } }) }).reason, 'off');
   assert.equal(ask({ settings: settings({ techniques: { closeUp: false } }), cameras: ['close'] }).reason, 'one-camera', 'the only other camera is a close-up, and close-ups are off');
   assert.equal(ask({ settings: settings({ techniques: { closeUp: false } }), cameras: ['close', 'side'] }).take, 'side');
@@ -94,4 +98,28 @@ test('the heartbeat makes the cut once: only on Auto, only when due, and only if
   assert.match(tick, /\.eq\('program->>seq', String\(program\.seq\)\)/, 'written only over the programme it was decided from');
   assert.match(tick, /\.is\('program', null\)/);
   assert.match(tick, /catch \{[^}]*\}/, 'a director that fails never fails the heartbeat');
+});
+
+test('rule 0: the director cuts a performance it was asked to cut, and nothing else', () => {
+  const late = T0 + 10 * 60_000;
+  // No performance: it rests, however long the shot has been held.
+  assert.deepEqual(ask({ program: normaliseProgram(null), now: late }), { take: null, reason: 'resting', holdMs: null });
+  assert.equal(mayBeDue(normaliseProgram(null), late, T0), false, 'and a heartbeat looks nothing up');
+  // Perform, with the director: it cuts, and its first shot is timed from the start of the performance, not of the show.
+  const started = applyProgramChange(normaliseProgram(null), { perform: 'start', direction: 'auto' }, { by: 'artist', now: late }).program;
+  assert.equal(ask({ program: started, now: late + 1000 }).reason, 'holding');
+  assert.equal(ask({ program: started, now: late + 60_000 }).take, 'close');
+  // Asked by name for this performance, it cuts even when the saved "director on" setting is off.
+  assert.equal(ask({ program: started, now: late + 60_000, settings: settings({ autoDirector: false }) }).take, 'close');
+  // Given to the cue sheet, the performance is the sheet's alone.
+  const cued = applyProgramChange(normaliseProgram(null), { perform: 'start', direction: 'cue' }, { by: 'artist', now: late }).program;
+  assert.deepEqual(ask({ program: cued, now: late + 10 * 60_000 }), { take: null, reason: 'cue', holdMs: null });
+  // Given to a person, it is theirs; pressing Auto asks the director.
+  const hand = applyProgramChange(normaliseProgram(null), { perform: 'start', direction: 'manual' }, { by: 'artist', now: late }).program;
+  assert.equal(ask({ program: hand, now: late + 60_000 }).reason, 'manual');
+  const handed = applyProgramChange(hand, { mode: 'auto' }, { by: 'artist', now: late + 2000 }).program;
+  assert.equal(ask({ program: handed, now: late + 60_000 }).take, 'close');
+  // End performance: it rests again, on the main camera.
+  const ended = applyProgramChange(applyProgramChange(started, { take: 'close' }, { by: 'director', now: late + 9000 }).program, { perform: 'end' }, { by: 'artist', now: late + 12_000 }).program;
+  assert.deepEqual([ended.cut, ended.perf.on, ask({ program: ended, now: late + 10 * 60_000 }).reason], ['main', false, 'resting']);
 });

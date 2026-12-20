@@ -37,6 +37,7 @@ import { LOOK_CHOICES, TRANSITION_CHOICES } from '@loud/lib/direction.js';
 import { lookFor, lookIsOn } from '@loud/lib/program.js';
 import { roleOfIdentity } from '@loud/lib/player/liveRoomRules.js';
 import { CUTS, directorLabel } from '@loud/lib/liveCuts.js';
+import { PerformBar } from './PerformBar';
 
 const STRENGTHS = [0.5, 0.75, 1];
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
@@ -70,8 +71,9 @@ const Heading = ({ children }) => <Text style={{ fontFamily: face.bold, fontWeig
  * @param topInset  room to leave at the top for the screen's own bar
  * @param onDone    called to go back to the performer screen (null hides the button)
  * @param by        'artist' on the artist's own device, 'controller' on a device given the desk
+ * @param perform   { cameras, cueBlocked } when a performance can be started from here (a live solo show), or null
  */
-export function ControllerPage({ room, slot = 'a', program, showLook = null, change, rows = [], width, topInset = 96, bottomInset = 24, onDone = null, by = 'artist', showId = null }) {
+export function ControllerPage({ room, slot = 'a', program, showLook = null, change, rows = [], width, topInset = 96, bottomInset = 24, onDone = null, by = 'artist', showId = null, perform = null }) {
   const cameras = camerasInRoom(room).filter((c) => !c.slot || c.slot === slot);
   const onAirCam = cameraForCut(cameras, program.cut, slot);
   const onAirRole = onAirCam ? onAirCam.role : null;
@@ -141,8 +143,12 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
             testID="control-director"
             wide
           />
-          {onDone ? <Chip label="Perform" onPress={onDone} testID="control-done" wide /> : null}
+          {/* "Back", not "Perform": since 20 Dec Perform starts a performance. */}
+          {onDone ? <Chip label="Back" onPress={onDone} testID="control-done" wide /> : null}
         </View>
+        {/* Perform, and End performance (Korey, 20 Dec): a song inside the show. */}
+        {perform ? <PerformBar program={program} cameras={perform.cameras} cueBlocked={perform.cueBlocked} line
+          onStart={(direction) => change({ perform: 'start', direction }, by)} onEnd={() => change({ perform: 'end' }, by)} /> : null}
 
         {/* The two windows. */}
         <View style={{ flexDirection: 'row', gap }}>

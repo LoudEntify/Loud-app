@@ -7,8 +7,6 @@ import { verifyArtistAuth } from '../../../../../../lib/verifyArtistAuth';
 import { correlationFrom, withCorrelation } from '../../../../../../lib/correlation';
 import { loadOwnedShow } from '../../../../../../lib/artistShow';
 import { goLive } from '../../../../../../lib/pipeline/lifecycle';
-import { cameraRecordingsOn, dueForCameraCheck, keepCameraRecordings, within, CAMERA_RECORDINGS_TIMEOUT_MS } from '../../../../../../lib/pipeline/cameraRecordings';
-import { ensureSession } from '../../../../../../lib/director/decisionStore';
 import { supabaseLifecycleStore, egressFor } from '../../../../../../lib/pipeline/store';
 import { windowOpensAt, windowClosesAt } from '../../../../../../lib/showWindow';
 
@@ -48,13 +46,7 @@ export async function POST(request, { params }) {
   // the correlation id to find the rest.
   try {
     const r = await goLive(supabaseLifecycleStore(admin), egressFor(show.id), { showId: show.id, correlationId: cid, trainingAllowed });
-    // Each camera's own picture, from the first second, where that is
-    // switched on (lib/pipeline/cameraRecordings.js). Bounded, and never
-    // a reason a show does not start; the heartbeat asks again.
-    if (!r?.error && cameraRecordingsOn().on && dueForCameraCheck(show.id)) {
-      const { data: liveShow } = await admin.from('shows').select('id, room_name, artist_id, actual_started_at, actual_ended_at').eq('id', show.id).maybeSingle();
-      if (liveShow) await within(CAMERA_RECORDINGS_TIMEOUT_MS, keepCameraRecordings(admin, { show: liveShow, trainingAllowed, ensureSession }));
-    }
+    // Each camera's own picture is recorded from the start of a performance, not of the show (20 Dec: app/api/artist/shows/[id]/program).
     return withCorrelation(NextResponse.json(r), cid);
   } catch (e) {
     console.error('[go-live]', cid, e);

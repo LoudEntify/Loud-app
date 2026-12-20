@@ -52,7 +52,7 @@ export default function CutReview({ showId, accessToken }) {
                 <span style={{ width: 52, fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{c.at || '--:--'}</span>
                 <span style={{ flex: '1 1 160px', minWidth: 0 }}>
                   <span style={{ display: 'block' }}>{c.line}</span>
-                  <span className="v-muted" style={{ fontSize: 13 }}>{c.who}{c.held_ms ? ` · after ${Math.round(c.held_ms / 100) / 10} s` : ''}</span>
+                  <span className="v-muted" style={{ fontSize: 13 }}>{c.perf ? `Performance ${c.perf} · ` : ''}{c.who}{c.held_ms ? ` · after ${Math.round(c.held_ms / 100) / 10} s` : ''}</span>
                 </span>
                 <span role="group" aria-label={`The cut at ${c.at}`} style={{ display: 'inline-flex', gap: 6 }}>
                   <button type="button" className="v-chip v-chip-light" style={{ minHeight: 44, minWidth: 64 }} aria-pressed={c.verdict === 'good'} disabled={busy === c.decision_id} onClick={() => mark(c, 'good')} data-testid={`cut-review-good-${i}`}>Good</button>

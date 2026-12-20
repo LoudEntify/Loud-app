@@ -134,9 +134,9 @@ test('the show must never stop: a record that cannot be written never fails a cu
 
 test('every way a decision is made in a show writes it down', () => {
   const program = read('app/api/artist/shows/[id]/program/route.js');
-  assert.match(program, /const logging = result\.changed \? \(async \(\) => \{/, 'a press on the board or the phone, and a cue');
+  assert.match(program, /const logging = result\.changed && !result\.perform && perf\.on \? \(async \(\) => \{/, 'a press on the board or the phone, and a cue');
   assert.match(program, /programmeDecision\(\{ before: normaliseProgram\(before\), after: result\.program, by,/);
-  assert.match(program, /const noted = await pushRoomState\([\s\S]{0,160}\);\s*if \(logging\) await logging;/, 'started before the room is told and collected after: the cut is not held up');
+  assert.match(program, /const noted = await pushRoomState\([\s\S]{0,160}\);\s*if \(marking\) await marking;\s*if \(logging\) await logging;/, 'started before the room is told and collected after: the cut is not held up');
   assert.match(program, /base = fresh\.program; show\.look = fresh\.look; before = base;/, 'on a retry, the record is against the programme the change really landed on');
   const tick = read('app/api/artist/shows/[id]/tick/route.js');
   assert.match(tick, /source: sourceFor\('director'\), payload: programmeDecision\(\{ before: program, after: made\.program, by: 'director'/, 'the rules director\'s cut');

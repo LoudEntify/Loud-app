@@ -101,14 +101,15 @@ test('the cameras in the room are the performer\'s device and the paired cameras
 test('each camera gets one recording of its picture alone, written down with its job and its place in the show', async () => {
   const admin = fakeAdmin(); const lk = fakeLiveKit({ exports: [{ egressId: 'EG_show', request: { case: 'roomComposite', value: {} }, endedAt: 0n }] });
   const opened = [];
-  const r = await keepCameraRecordings(admin, { show: SHOW, env: ON, clients: lk, ensureSession: async (_a, s) => { opened.push(s.id); return true; }, now: T0 + 4000 });
+  const r = await keepCameraRecordings(admin, { show: SHOW, performance: 2, env: ON, clients: lk, ensureSession: async (_a, s) => { opened.push(s.id); return true; }, now: T0 + 4000 });
   assert.deepEqual(r, { ok: true, started: 3, adopted: 0, finished: 0, recording: 3 });
   assert.deepEqual(opened, [SHOW.id], 'the show\'s record is open before a row points at it');
   const starts = lk.calls.filter((c) => c[0] === 'start');
   assert.deepEqual(starts.map((c) => [c[1], c[3]]), [['show-1', 'TR_own'], ['show-1', 'TR_close'], ['show-1', 'TR_side']], 'one video track each: a track export carries that track and no other, so no sound');
   assert.ok(!starts.some((c) => c[3] === 'TR_mic'), 'never the microphone');
   const out = starts[1][2];
-  assert.equal(out.filepath, `training/cameras/${SHOW.id}/a-close-TR_close-${T0 + 4000}`);
+  assert.equal(out.filepath, `training/cameras/${SHOW.id}/p2-a-close-TR_close-${T0 + 4000}`, 'a file per camera per performance');
+  assert.ok(admin.rows.every((r) => r.performance === 2), 'and each row says which performance it is of');
   assert.deepEqual([out.output.case, out.output.value.bucket, out.output.value.endpoint, out.output.value.forcePathStyle], ['s3', 'recordings', 'https://s3.example', true]);
   assert.deepEqual(admin.rows.map((x) => [x.role, x.slot, x.device_identity, x.track_sid, x.egress_id, x.status, x.has_audio, x.started_offset_ms, x.bucket]), [
     ['main', 'a', 'contestant-a-1234', 'TR_own', 'EG_cam1', 'recording', false, 4000, 'recordings'],
@@ -117,7 +118,7 @@ test('each camera gets one recording of its picture alone, written down with its
   ]);
 
   // Asked again, by this process or another: the same cameras, nothing new.
-  const again = await keepCameraRecordings(admin, { show: SHOW, env: ON, clients: lk, now: T0 + 34000 });
+  const again = await keepCameraRecordings(admin, { show: SHOW, performance: 2, env: ON, clients: lk, now: T0 + 34000 });
   assert.deepEqual(again, { ok: true, started: 0, adopted: 0, finished: 0, recording: 3 });
   assert.equal(lk.calls.filter((c) => c[0] === 'start').length, 3);
 
@@ -125,7 +126,7 @@ test('each camera gets one recording of its picture alone, written down with its
   lk.exports.find((e) => e.egressId === 'EG_cam2').endedAt = 1n;
   const room = ROOM.map((p) => (p.identity.startsWith('camfeed-a-close') ? { ...p, tracks: [video('TR_close2')] } : p));
   lk.rooms.listParticipants = async () => room;
-  const back = await keepCameraRecordings(admin, { show: SHOW, env: ON, clients: lk, now: T0 + 64000 });
+  const back = await keepCameraRecordings(admin, { show: SHOW, performance: 2, env: ON, clients: lk, now: T0 + 64000 });
   assert.deepEqual(back, { ok: true, started: 1, adopted: 0, finished: 1, recording: 3 });
   assert.deepEqual(admin.rows.filter((x) => x.role === 'close').map((x) => [x.track_sid, x.status, x.started_offset_ms]), [['TR_close', 'complete', 4000], ['TR_close2', 'recording', 64000]]);
 });
@@ -133,7 +134,7 @@ test('each camera gets one recording of its picture alone, written down with its
 test('a recording LiveKit is running that nobody wrote down is written down, not started twice', async () => {
   const admin = fakeAdmin();
   const lk = fakeLiveKit({ exports: [{ egressId: 'EG_lost', request: { case: 'track', value: { trackId: 'TR_close', output: { case: 'file', value: { filepath: 'training/cameras/x/a-close-TR_close-1' } } } }, startedAt: BigInt(T0 + 9000) * 1000000n, endedAt: 0n }] });
-  const r = await keepCameraRecordings(admin, { show: SHOW, env: ON, clients: lk, now: T0 + 30000 });
+  const r = await keepCameraRecordings(admin, { show: SHOW, performance: 2, env: ON, clients: lk, now: T0 + 30000 });
   assert.deepEqual(r, { ok: true, started: 2, adopted: 1, finished: 0, recording: 3 });
   const lost = admin.rows.find((x) => x.egress_id === 'EG_lost');
   assert.deepEqual([lost.role, lost.device_identity, lost.object_path, lost.started_offset_ms], ['close', 'camfeed-a-close-9f8e7d6c', 'training/cameras/x/a-close-TR_close-1', 9000], 'with the time LiveKit says it began');
@@ -142,26 +143,29 @@ test('a recording LiveKit is running that nobody wrote down is written down, not
 
 test('consent, a show that is not live, a ceiling on the bill, and a LiveKit that is down', async () => {
   const lk = fakeLiveKit();
-  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, trainingAllowed: false, env: ON, clients: lk }), { ok: false, reason: 'no_consent' });
+  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, performance: 2, trainingAllowed: false, env: ON, clients: lk }), { ok: false, reason: 'no_consent' });
   assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: { ...SHOW, actual_started_at: null }, env: ON, clients: lk }), { ok: false, reason: 'not_live' });
+  // Korey, 20 Dec: the data "only fires ... when the perform button is tapped". No performance, no recording.
+  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, env: ON, clients: lk }), { ok: false, reason: 'not_performing' });
+  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, performance: 0, env: ON, clients: lk }), { ok: false, reason: 'not_performing' });
   assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: { ...SHOW, actual_ended_at: 'x' }, env: ON, clients: lk }), { ok: false, reason: 'not_live' });
-  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, env: ON, clients: lk, ensureSession: async () => false }), { ok: false, reason: 'no_session' });
+  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, performance: 2, env: ON, clients: lk, ensureSession: async () => false }), { ok: false, reason: 'no_session' });
   assert.equal(lk.calls.length, 0, 'none of those asked LiveKit anything');
 
   const many = Array.from({ length: 9 }, (_, i) => ({ identity: `camfeed-a-close-${i}`, tracks: [video(`TR_${i}`)] }));
   const big = fakeLiveKit({ participants: many });
-  assert.equal((await keepCameraRecordings(fakeAdmin(), { show: SHOW, env: ON, clients: big })).started, MAX_CAMERAS_RECORDED);
+  assert.equal((await keepCameraRecordings(fakeAdmin(), { show: SHOW, performance: 2, env: ON, clients: big })).started, MAX_CAMERAS_RECORDED);
 
   const down = fakeLiveKit(); down.rooms.listParticipants = async () => { throw new Error('503 from LiveKit'); };
-  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, env: ON, clients: down }), { ok: false, reason: '503 from LiveKit' }, 'reported, never thrown: the show must never stop');
+  assert.deepEqual(await keepCameraRecordings(fakeAdmin(), { show: SHOW, performance: 2, env: ON, clients: down }), { ok: false, reason: '503 from LiveKit' }, 'reported, never thrown: the show must never stop');
   const refuses = fakeLiveKit(); refuses.egress.startTrackEgress = async () => { throw new Error('concurrent egress limit reached'); };
-  const lim = await keepCameraRecordings(fakeAdmin(), { show: SHOW, env: ON, clients: refuses });
+  const lim = await keepCameraRecordings(fakeAdmin(), { show: SHOW, performance: 2, env: ON, clients: refuses });
   assert.deepEqual([lim.ok, lim.started, lim.lastError], [true, 0, 'concurrent egress limit reached'], 'on the free plan LiveKit says no, and that is all that happens');
 });
 
-test('at the end of the show every camera is stopped and its row closed with the file LiveKit wrote', async () => {
+test('at the end of a performance, or of the show, every camera is stopped and its row closed with the file LiveKit wrote', async () => {
   const admin = fakeAdmin(); const lk = fakeLiveKit();
-  await keepCameraRecordings(admin, { show: SHOW, env: ON, clients: lk, now: T0 + 1000 });
+  await keepCameraRecordings(admin, { show: SHOW, performance: 2, env: ON, clients: lk, now: T0 + 1000 });
   lk.exports[1].status = 4;   // one of them failed
   lk.exports[2].fileResults = [{ filename: `training/cameras/${SHOW.id}/a-side-TR_side-${T0 + 1000}.mp4` }];
   const r = await finishCameraRecordings(admin, { show: { ...SHOW, actual_ended_at: 'now' }, env: { ...LK, ...S3 }, clients: lk, now: T0 + 601000 });
@@ -201,19 +205,23 @@ test('a camera being recorded is not mistaken for the show\'s picture', async ()
   assert.deepEqual([started.ok, started.alreadyActive, started.egressId], [true, undefined, 'EG_show'], 'so it is started');
 });
 
-test('wired where a show starts, beats and ends; the table stays closed and refuses sound', () => {
+test('wired where a performance starts and ends, on the heartbeat and at the end of the show; the table stays closed and refuses sound', () => {
   const go = read('app/api/artist/shows/[id]/go-live/route.js');
-  assert.match(go, /if \(!r\?\.error && cameraRecordingsOn\(\)\.on && dueForCameraCheck\(show\.id\)\)/);
-  assert.match(go, /await within\(CAMERA_RECORDINGS_TIMEOUT_MS, keepCameraRecordings\(admin, \{ show: liveShow, trainingAllowed, ensureSession \}\)\)/);
+  assert.ok(!go.includes('keepCameraRecordings'), 'nothing is recorded from the start of the show: only from the start of a performance');
+  const prog = read('app/api/artist/shows/[id]/program/route.js');
+  assert.match(prog, /if \(cameraRecordingsOn\(\)\.on\) await within\(CAMERA_RECORDINGS_TIMEOUT_MS, \(async \(\) => keepCameraRecordings\(admin, \{ show, performance: perf\.n, trainingAllowed: await trainingAllowedFor\(admin, show\.artist_id\), ensureSession \}\)\)\(\)\);/, 'Perform starts them');
+  assert.match(prog, /await endPerformance\(admin, \{ show, n: perf\.n, until: perf\.until, by: who \}\);\n\s+await within\(CAMERA_RECORDINGS_TIMEOUT_MS, finishCameraRecordings\(admin, \{ show \}\)\);/, 'End performance stops them');
   const tick = read('app/api/artist/shows/[id]/tick/route.js');
   assert.match(tick, /if \(show\.actual_started_at && !show\.actual_ended_at && cameraRecordingsOn\(\)\.on && dueForCameraCheck\(show\.id\)\)/, 'switched off, the heartbeat does not even look up consent');
-  assert.match(tick, /trainingAllowed: await trainingAllowedFor\(admin, show\.artist_id\)/);
+  assert.match(tick, /const kept = program\.perf\.on\n\s+\? await within\(CAMERA_RECORDINGS_TIMEOUT_MS, \(async \(\) => keepCameraRecordings\(admin, \{ show, performance: program\.perf\.n,/, 'kept in step during a performance');
+  assert.match(tick, /: \{ \.\.\.\(await within\(CAMERA_RECORDINGS_TIMEOUT_MS, finishCameraRecordings\(admin, \{ show \}\)\)\), ok: false, reason: 'not_performing' \};/, 'and stopped between them');
   assert.match(read('app/api/artist/shows/[id]/end/route.js'), /await within\(CAMERA_RECORDINGS_TIMEOUT_MS, finishCameraRecordings\(admin, \{ show \}\)\);/);
   const sql = read('supabase/migrations/20261220120000_director_audio_and_camera_recordings.sql');
   assert.match(sql, /has_audio\s+boolean not null default false check \(has_audio = false\)/);
   assert.match(sql, /egress_id\s+text not null unique/);
   assert.match(sql, /alter table director_camera_recordings\s+enable row level security;/);
   assert.match(sql, /revoke all on director_audio, director_camera_recordings from anon, authenticated;/);
+  assert.match(read('supabase/migrations/20261220140000_director_performances.sql'), /alter table director_camera_recordings\s+add column if not exists performance integer;/);
 });
 
 test('consent: no record is yes, and the newest record is the answer', async () => {

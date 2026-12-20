@@ -44,6 +44,7 @@ import { TRANSITIONS } from '../../lib/pipeline/transitions';
 import { CUTS } from '../../lib/liveCuts';
 import { nextCameraRole } from '../../lib/cameraLink';
 import { Skeleton, ErrorState } from '../viewer/States';
+import PerformBar from './board/PerformBar';
 
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
 const labelOf = (role) => CUTS.find((c) => c.role === role)?.label || role || 'Camera';
@@ -386,6 +387,10 @@ export default function ControlScreen({ showId }) {
   return (
     <div style={{ padding: wide ? 20 : 12, display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--porcelain)', maxWidth: 1280, margin: '0 auto' }} data-testid="control-screen" data-wide={wide ? '1' : '0'}>
       {head}
+      {/* Perform, and End performance (Korey, 20 Dec): a song inside the show. The board's own bar and words. */}
+      {live && show.performance_mode !== 'versus' ? (
+        <div className="v-live"><PerformBar program={program} cameras={cameras.length} onStart={(direction) => change({ perform: 'start', direction })} onEnd={() => change({ perform: 'end' })} /></div>
+      ) : null}
       {linkState !== 'live' ? <div role="status" style={{ padding: '8px 12px', borderRadius: 10, background: 'rgba(253,255,252,0.12)', fontSize: 15 }}>{linkState === 'connecting' ? 'Connecting to the show' : 'Reconnecting to the show'}</div> : null}
       <div style={{ fontSize: 14 }} className="v-muted">This screen sends no picture and no sound. It changes what viewers see.</div>
       {wide ? (

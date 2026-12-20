@@ -19,7 +19,8 @@ import { applyProgramChange, normaliseProgram } from '../../../../../../lib/prog
 import { pushRoomState } from '../../../../../../lib/roomNote';
 import { directorInputs, cutsPresent } from '../../../../../../lib/director/inputs';
 import { programmeDecision, contextOf, sourceFor } from '../../../../../../lib/director/decisionLog';
-import { logDecision } from '../../../../../../lib/director/decisionStore';
+import { logDecision, startPerformance, endPerformance, ensureSession } from '../../../../../../lib/director/decisionStore';
+import { cameraRecordingsOn, keepCameraRecordings, finishCameraRecordings, trainingAllowedFor, within, CAMERA_RECORDINGS_TIMEOUT_MS } from '../../../../../../lib/pipeline/cameraRecordings';
 import { soundBeside } from '../../../../../../lib/audio/soundFacts';
 
 const json = (body, status, cid) => withCorrelation(NextResponse.json(body, { status }), cid);
@@ -48,7 +49,7 @@ export async function POST(request, { params }) {
   let body; try { body = await request.json(); } catch { body = {}; }
 
   const change = {};
-  for (const k of ['take', 'mode', 'look', 'transition']) if (body[k] !== undefined) change[k] = body[k];
+  for (const k of ['take', 'mode', 'look', 'transition', 'perform', 'direction']) if (body[k] !== undefined) change[k] = body[k];
   // Who made it. Only a person's device may say 'artist' or
   // 'controller'; the phone following its cue sheet says 'cue'.
   const by = ['artist', 'controller', 'cue', 'director'].includes(body.by) ? body.by : 'artist';
@@ -109,7 +110,25 @@ export async function POST(request, { params }) {
   // overwrote the last one and nothing kept the record. Started before
   // the room is told and collected after, so it costs the cut no time,
   // and it can never fail the cut (lib/director/decisionStore.js).
-  const logging = result.changed ? (async () => {
+  // ── WHAT IS WRITTEN DOWN FOR TRAINING ─────────────────────────
+  // Korey, 20 Dec: "the record/data flywheel only fires or takes effect
+  // when the perform button is tapped and performance starts." So:
+  //   - a performance starting or ending is its own row in
+  //     `director_performances` (the label), and is not a decision;
+  //   - any other change is a decision row only while a performance is
+  //     on. A camera taken while the artist is talking is not recorded.
+  const perf = result.program.perf;
+  const marking = !result.changed || !result.perform ? null : (async () => {
+    const who = by === 'controller' ? 'controller' : 'artist';
+    if (result.perform === 'start') {
+      await startPerformance(admin, { show, slot, perf, track: soundBeside(body.audio)?.track || null, by: who });
+      if (cameraRecordingsOn().on) await within(CAMERA_RECORDINGS_TIMEOUT_MS, (async () => keepCameraRecordings(admin, { show, performance: perf.n, trainingAllowed: await trainingAllowedFor(admin, show.artist_id), ensureSession }))());
+    } else {
+      await endPerformance(admin, { show, n: perf.n, until: perf.until, by: who });
+      await within(CAMERA_RECORDINGS_TIMEOUT_MS, finishCameraRecordings(admin, { show }));
+    }
+  })().catch(() => null);
+  const logging = result.changed && !result.perform && perf.on ? (async () => {
     const inputs = await directorInputs(admin, show).catch(() => null);
     return logDecision(admin, {
       show, slot, source: sourceFor(by),
@@ -117,6 +136,7 @@ export async function POST(request, { params }) {
     });
   })().catch(() => null) : null;
   const noted = await pushRoomState(show.room_name, { program: result.program, versusView: show.versus_view, showLook, now: true });
+  if (marking) await marking;
   if (logging) await logging;
   return json({ ok: true, program: result.program, look: showLook, changed: result.changed, roomTold: Boolean(noted?.ok) }, 200, cid);
 }

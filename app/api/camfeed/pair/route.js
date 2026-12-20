@@ -7,6 +7,7 @@ import { nudgeCamera } from '../../../../lib/cameraNudge';
 import { techniqueChange } from '../../../../lib/techniques';
 import { cameraDecision, sourceFor } from '../../../../lib/director/decisionLog';
 import { logDecision } from '../../../../lib/director/decisionStore';
+import { cleanPerf } from '../../../../lib/program';
 import { soundBeside } from '../../../../lib/audio/soundFacts';
 import {
   CAMERA_ROLES,
@@ -218,8 +219,13 @@ export async function POST(request) {
       if (row.context === 'show' && row.target_room) {
         const payload = cameraDecision({ role: row.role, change: body.change, technique: body.technique || null, via: body.via === 'cue' ? 'cue' : 'controller', device: cleanDeviceState(row.device_state), audio: soundBeside(body.audio) });
         if (payload) {
-          const { data: show } = await admin.from('shows').select('id, room_name, artist_id, actual_started_at').eq('room_name', row.target_room).eq('artist_id', userId).maybeSingle();
-          if (show?.actual_started_at) {
+          const { data: show } = await admin.from('shows').select('id, room_name, artist_id, actual_started_at, actual_ended_at, program').eq('room_name', row.target_room).eq('artist_id', userId).maybeSingle();
+          // Only inside a performance (Korey, 20 Dec: the data "only fires
+          // ... when the perform button is tapped"). A lens moved while the
+          // artist is talking is not directing a song.
+          const perf = cleanPerf(show?.program?.perf);
+          if (show?.actual_started_at && !show.actual_ended_at && perf.on) {
+            payload.perf = perf.n;
             payload.offset_ms = Math.max(0, Date.now() - Date.parse(show.actual_started_at));
             await logDecision(admin, { show, slot: row.slot || null, deviceId: row.device_identity, source: sourceFor(payload.by), payload });
           }

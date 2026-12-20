@@ -326,6 +326,14 @@
 .v-live .v-board-dot[data-state="connected"] { background: var(--v-teal); box-shadow: 0 0 0 4px #2ec4b626; }
 .v-live .v-board-dot[data-state="away"] { background: var(--orange); }
 .v-live .v-board-thumbs { display: flex; flex-direction: column; gap: 6px; }
+/* Perform, and End performance (20 Dec): a song inside the show. */
+.v-live .v-board-perform { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: #ffffff0a; border: 1px solid #ffffff1f; }
+.v-live .v-board-perform[data-on="yes"] { border-color: var(--v-teal); background: #2ec4b614; }
+.v-live .v-board-perform-go { min-height: 56px; border-radius: 12px; background: var(--v-teal); color: var(--v-on-teal); font-size: 18px; font-weight: 700; }
+.v-live .v-board-perform-go:disabled, .v-live .v-board-perform-end:disabled, .v-live .v-board-choice:disabled { opacity: .5; }
+.v-live .v-board-perform-on { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; letter-spacing: .04em; flex: 1 1 200px; font-variant-numeric: tabular-nums; }
+.v-live .v-board-perform-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--v-teal); }
+.v-live .v-board-perform-end { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 2px solid var(--v-text); background: transparent; color: var(--v-text); font-size: 16px; font-weight: 700; }
 .v-live .v-board-tech { display: flex; flex-direction: column; gap: 12px; }
 .v-live .v-board-tech-row { display: flex; flex-direction: column; gap: 6px; }
 .v-live .v-board-tech-tabs { align-self: flex-start; max-width: 100%; }

@@ -166,30 +166,64 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   await A.page.click('[data-testid="go-live-now"]');
   await A.page.waitForSelector('[data-testid="board-live"]:has-text("LIVE ·")', { timeout: 20000 });
   await A.page.waitForSelector('[data-testid="delivery-state"]:has-text("DELIVERING")', { timeout: 15000 });
-  // Direction on the board: the artist's saved settings, and who is cutting.
-  assert.equal(await A.page.locator('[data-testid="board-auto"]').getAttribute('aria-pressed'), 'true', 'the director starts on Auto');
+  const directorCuts = async () => (await q(`select coalesce(program->>'cut', 'main') as cut, coalesce((program->>'cutSeq')::int, 0) as n, program->>'by' as by, program->>'mode' as mode from shows where id = $1`, [showId]))[0];
+  const asArtist = (path, body) => A.page.evaluate(async ([p, b]) => {
+    const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
+    const token = JSON.parse(localStorage.getItem(key)).access_token;
+    const r = await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(b) });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  }, [path, body]);
+  const written = async () => (await q(`select (select count(*)::int from director_decisions where session_id = $1) as decisions, (select count(*)::int from director_audio where session_id = $1) as audio, (select count(*)::int from director_performances where session_id = $1) as performances`, [showId]))[0];
+  const soundNow = { v: 1, age_ms: 40, level: -21, floor: -57, voice: true, voice_ms: 2650, quiet_ms: 0, onsets: 1.8, energy: 0.91 };
+  const track = { hash: 'abcdef0123456789abcdef0123456789', playing: true, position_ms: 42000 };
+  const threeBins = { v: 1, bin_ms: 500, from_ago_ms: 2500, n: 3, b: [[-54, 0, 0], [-21, 1, 2], [-18, 1, 1]] };
+  // ── BEFORE A PERFORMANCE (Korey, 20 Dec) ─────────────────────
+  // "the record/data flywheel only fires or takes effect when the
+  // perform button is tapped and performance starts." The show is live
+  // and the artist is talking: with two cameras and the pace on lively
+  // the director makes no cut, a camera taken by hand is not written
+  // down, and the sound facts are dropped. Nothing is in the store.
+  assert.equal(await A.page.locator('[data-testid="board-auto"]').isDisabled(), true, 'Auto and Manual wait for a performance');
+  assert.match(await A.page.locator('[data-testid="board-perform-line"]').innerText(), /^Tap Perform when a song starts/);
   await A.page.click('[data-testid="board-pace-lively"]');
-  await A.page.click('[data-testid="board-manual"]');
-  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-manual"]')?.getAttribute('aria-pressed') === 'true');
   await A.page.click('[data-testid="board-transition-fade"]');
   await A.page.waitForFunction(() => document.querySelector('[data-testid="board-transition-fade"]')?.getAttribute('aria-pressed') === 'true');
+  const roomName = (await q(`select room_name from shows where id = $1`, [showId]))[0].room_name;
+  await q(`insert into camfeed_pairings (slot, code, created_by, expires_at, used_at, role, context, last_seen_at, target_room) values ('a', 'E2ECAM', $1, now() + interval '6 hours', now() - interval '5 minutes', 'close', 'show', now(), $2)`, [amaId, roomName]);
+  await A.page.waitForTimeout(8000);
+  assert.deepEqual([(await directorCuts()).cut, (await directorCuts()).n], ['main', 0], 'between performances the director rests, however long the shot has been held');
+  const talkCut = await asArtist(`/api/artist/shows/${showId}/program`, { take: 'close', by: 'controller', audio: { now: soundNow, track } });
+  assert.ok(talkCut.status === 200 && talkCut.data.program.cut === 'close', 'a camera can still be taken by hand while talking');
+  await asArtist(`/api/artist/shows/${showId}/program`, { take: 'main', by: 'controller' });
+  const talkBeat = await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { now: soundNow, track, bins: threeBins } });
+  assert.equal(talkBeat.data.audioKept, 3, 'the device is told it may forget the bins');
+  assert.deepEqual(await written(), { decisions: 0, audio: 0, performances: 0 }, 'and nothing was written for training while the artist was talking');
+  // ── PERFORM ──────────────────────────────────────────────────
+  // One button, one question (who cuts), and the performance is on.
+  await A.page.click('[data-testid="board-perform-go"]');
+  assert.equal(await A.page.locator('[data-testid="board-perform-cue"]').isDisabled(), true, 'saved cuts cannot be chosen with no cued track loaded');
+  await A.page.click('[data-testid="board-perform-auto"]');
+  await A.page.waitForSelector('[data-testid="board-perform-status"]:has-text("PERFORMANCE 1")', { timeout: 10000 });
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-auto"]')?.getAttribute('aria-pressed') === 'true');
+  const perfRow = (await q(`select n, direction, started_by, ended_at, started_offset_ms, schema_version from director_performances where session_id = $1`, [showId]));
+  assert.ok(perfRow.length === 1 && perfRow[0].n === 1 && perfRow[0].direction === 'auto' && perfRow[0].started_by === 'controller' && perfRow[0].ended_at === null && perfRow[0].started_offset_ms > 0 && perfRow[0].schema_version === 3, `the performance is its own row, open while it runs, got ${JSON.stringify(perfRow)}`);
+  // Direction on the board: who is cutting this performance.
+  await A.page.click('[data-testid="board-manual"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="board-manual"]')?.getAttribute('aria-pressed') === 'true');
   await A.page.click('[data-testid="board-auto"]');
   await A.page.waitForFunction(() => document.querySelector('[data-testid="board-auto"]')?.getAttribute('aria-pressed') === 'true');
   await A.page.waitForTimeout(900); // the pace is saved a moment after the last change
   const prog = (await q(`select program from shows where id = $1`, [showId]))[0].program;
   assert.equal(prog.mode, 'auto'); assert.equal(prog.transition.type, 'fade'); assert.equal(prog.by, 'controller', 'the board changes the programme as the controller');
+  assert.deepEqual([prog.perf.on, prog.perf.n, prog.perf.direction], [true, 1, 'auto'], 'the performance is part of the programme every screen reads');
   assert.equal((await q(`select settings from direction_settings where artist_id = $1`, [amaId]))[0]?.settings?.pace, 'lively', 'the pace chosen on the board is the artist\'s saved direction');
-  // The director on Auto. With one camera there is nothing to cut between,
-  // so the picture has stayed on main. A second camera in the show's room
-  // (a paired phone, heard from just now) and the director cuts to it and
-  // back, on its own, at the lively pace chosen above.
-  assert.equal((await q(`select coalesce(program->>'cut', 'main') as cut from shows where id = $1`, [showId]))[0].cut, 'main', 'one camera: no cut');
-  const roomName = (await q(`select room_name from shows where id = $1`, [showId]))[0].room_name;
-  await q(`insert into camfeed_pairings (slot, code, created_by, expires_at, used_at, role, context, last_seen_at, target_room) values ('a', 'E2ECAM', $1, now() + interval '6 hours', now() - interval '5 minutes', 'close', 'show', now(), $2)`, [amaId, roomName]);
-  const directorCuts = async () => (await q(`select program->>'cut' as cut, (program->>'cutSeq')::int as n, program->>'by' as by, program->>'mode' as mode from shows where id = $1`, [showId]))[0];
+  // The director, asked to cut this performance: with a second camera
+  // in the show's room it cuts to it and back, on its own, at the lively
+  // pace chosen above.
+  const startN = (await directorCuts()).n;
   let seen = null;
-  for (let i = 0; i < 20 && !(seen && seen.n >= 2); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
-  assert.ok(seen.n >= 2, `the director cut away and came back on its own, got ${JSON.stringify(seen)}`);
+  for (let i = 0; i < 20 && !(seen && seen.n >= startN + 2); i += 1) { await A.page.waitForTimeout(1500); seen = await directorCuts(); }
+  assert.ok(seen.n >= startN + 2, `the director cut away and came back on its own, got ${JSON.stringify(seen)}`);
   assert.equal(seen.by, 'director'); assert.equal(seen.mode, 'auto', 'its own cuts leave the show on Auto');
   // Manual override: the director stops the moment a person takes charge.
   await A.page.click('[data-testid="board-manual"]');
@@ -211,6 +245,8 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   const count = (label) => logged.filter((r) => r.label === label).reduce((a, r) => a + r.n, 0);
   assert.ok(count('rules') >= 2 && logged.every((r) => (r.label === 'rules') === (r.source === 'rule')), `the director's cuts are logged as the rules', got ${JSON.stringify(logged)}`);
   assert.ok(count('human-live') >= 2, `the presses by hand are logged as a person's, got ${JSON.stringify(logged)}`);
+  const stamped = (await q(`select count(*)::int as n, count(*) filter (where (payload->>'perf')::int = 1 and schema_version = 3)::int as ok from director_decisions where session_id = $1`, [showId]))[0];
+  assert.ok(stamped.n > 0 && stamped.n === stamped.ok, `every decision says which performance it was in, got ${JSON.stringify(stamped)}`);
   const lastCut = (await q(`select payload from director_decisions where session_id = $1 and payload->>'label' = 'rules' and payload->'cut' <> 'null'::jsonb order by id desc limit 1`, [showId]))[0].payload;
   assert.ok(['main', 'close'].every((c) => lastCut.context.cameras.includes(c)), `a cut says which cameras there were to choose from, got ${JSON.stringify(lastCut.context)}`);
   assert.ok(Number.isInteger(lastCut.offset_ms) && lastCut.offset_ms > 0 && Number.isInteger(lastCut.held_ms) && lastCut.held_ms > 0, `and where in the show it fell and how long the last shot was held, got ${JSON.stringify(lastCut)}`);
@@ -221,18 +257,10 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   // writes one row and says how many it kept, and a cut carrying the
   // sound at that moment has it beside the decision. (A browser under
   // test has no microphone to measure, so the numbers are sent by hand.)
-  const asArtist = (path, body) => A.page.evaluate(async ([p, b]) => {
-    const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
-    const token = JSON.parse(localStorage.getItem(key)).access_token;
-    const r = await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(b) });
-    return { status: r.status, data: await r.json().catch(() => null) };
-  }, [path, body]);
-  const soundNow = { v: 1, age_ms: 40, level: -21, floor: -57, voice: true, voice_ms: 2650, quiet_ms: 0, onsets: 1.8, energy: 0.91 };
-  const track = { hash: 'abcdef0123456789abcdef0123456789', playing: true, position_ms: 42000 };
-  const beat = await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { now: soundNow, track, bins: { v: 1, bin_ms: 500, from_ago_ms: 20500, n: 3, b: [[-54, 0, 0], [-21, 1, 2], [-18, 1, 1]] } } });
+  const beat = await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { now: soundNow, track, bins: threeBins } });
   assert.ok(beat.status === 200 && beat.data.audioKept === 3, `the heartbeat kept the three bins, got ${JSON.stringify([beat.status, beat.data?.audioKept])}`);
-  const audioRow = (await q(`select slot, bin_ms, bins, track, offset_ms, started_at from director_audio where session_id = $1 order by id desc limit 1`, [showId]))[0];
-  assert.deepEqual([audioRow.slot, audioRow.bin_ms, audioRow.bins, audioRow.track], ['a', 500, [[-54, 0, 0], [-21, 1, 2], [-18, 1, 1]], track]);
+  const audioRow = (await q(`select slot, bin_ms, bins, track, offset_ms, started_at, performance from director_audio where session_id = $1 order by id desc limit 1`, [showId]))[0];
+  assert.deepEqual([audioRow.slot, audioRow.bin_ms, audioRow.bins, audioRow.track, audioRow.performance], ['a', 500, [[-54, 0, 0], [-21, 1, 2], [-18, 1, 1]], track, 1], 'inside a performance the bins are written, with its number');
   assert.ok(Number.isInteger(audioRow.offset_ms) && audioRow.offset_ms > 0, `the bins are placed in the show, got ${audioRow.offset_ms}`);
   // A stranger's numbers are checked, not trusted: nonsense is refused whole and writes nothing.
   const bad = await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { bins: { v: 1, bin_ms: 500, from_ago_ms: 1000, n: 1, b: [['loud', 1, 0]] } } });
@@ -252,6 +280,30 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   assert.equal((await asArtist(`/api/artist/shows/${showId}/decisions`, { cut_seq: 999999, verdict: 'good' })).status, 404);
   assert.equal((await asArtist(`/api/artist/shows/${showId}/decisions`, { cut_seq: seq, verdict: 'meh' })).status, 400);
   assert.equal((await asArtist(`/api/artist/shows/00000000-0000-4000-8000-000000000000/decisions`, { cut_seq: 1, verdict: 'good' })).status, 404, 'a show that does not exist');
+  // ── END PERFORMANCE ──────────────────────────────────────────
+  // Not End show: the show stays live, the picture goes back to the
+  // main camera, the performance's row is given its end, and the
+  // director and the record both stop until the next one.
+  const beforeEnd = await written();
+  await A.page.click('[data-testid="board-perform-end"]');
+  await A.page.waitForSelector('[data-testid="board-perform-go"]', { timeout: 10000 });
+  assert.match(await A.page.locator('[data-testid="board-perform-line"]').innerText(), /^Performance 1 has ended/);
+  assert.equal(await A.page.locator('[data-testid="board-live"]').innerText().then((t) => t.startsWith('LIVE')), true, 'the show is still live');
+  const ended = (await q(`select ended_at, ended_by, ended_offset_ms - started_offset_ms as ran_ms from director_performances where session_id = $1 and n = 1`, [showId]))[0];
+  assert.ok(ended.ended_at && ended.ended_by === 'controller' && ended.ran_ms > 5000, `performance 1 has its end and its length, got ${JSON.stringify(ended)}`);
+  const rest = await directorCuts();
+  assert.equal(rest.cut, 'main', 'it ends on the main camera');
+  await A.page.waitForTimeout(8000);
+  assert.equal((await directorCuts()).n, rest.n, 'after End performance the director made no cut in eight seconds');
+  await asArtist(`/api/artist/shows/${showId}/program`, { take: 'close', by: 'controller' });
+  await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { now: soundNow, track, bins: { ...threeBins, from_ago_ms: 1500 } } });
+  const afterEnd = await written();
+  assert.deepEqual([afterEnd.decisions, afterEnd.audio], [beforeEnd.decisions, beforeEnd.audio], 'and nothing more is written until the next performance');
+  // A second song, by hand this time, left on: ending the show ends it (checked in the next step).
+  const second = await asArtist(`/api/artist/shows/${showId}/program`, { perform: 'start', direction: 'manual', by: 'artist' });
+  assert.deepEqual([second.status, second.data.program.perf.n, second.data.program.perf.on, second.data.program.mode], [200, 2, true, 'manual']);
+  assert.equal((await asArtist(`/api/artist/shows/${showId}/program`, { perform: 'start', direction: 'nobody' })).status, 400, 'who cuts has to be one of the three');
+  assert.deepEqual((await q(`select n, direction, started_by, ended_at from director_performances where session_id = $1 order by n`, [showId])).map((r) => [r.n, r.direction, r.started_by, r.ended_at === null]), [[1, 'auto', 'controller', false], [2, 'manual', 'artist', true]]);
   await q(`update camfeed_pairings set revoked_at = now() where code = 'E2ECAM'`);
   const s = await q(`select actual_started_at, delivery_state, state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_started_at && s[0].delivery_state === 'ok');
@@ -284,6 +336,8 @@ await step('End show (press and hold): egress stopped, recording row written, ke
   const s = await q(`select actual_ended_at, ended_by, delivery_state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_ended_at && s[0].ended_by === 'artist');
   assert.ok((await q(`select ended_at from director_sessions where id = $1`, [showId]))[0]?.ended_at, 'the record of the show\'s decisions is closed with the show');
+  const lastPerf = (await q(`select ended_at, ended_by from director_performances where session_id = $1 and n = 2`, [showId]))[0];
+  assert.ok(lastPerf.ended_at && lastPerf.ended_by === 'show-end', `a performance still on when the show is ended ends with it, got ${JSON.stringify(lastPerf)}`);
   const bc = await q(`select state, key_rotated_at from broadcasts where show_id = $1`, [showId]);
   assert.equal(bc[0].state, 'complete'); assert.ok(bc[0].key_rotated_at);
   const keys = await q(`select rotated_at, key_enc from identity.stream_keys where broadcast_id = (select id from broadcasts where show_id = $1)`, [showId]);

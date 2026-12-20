@@ -49,10 +49,15 @@ test('this computer\'s part: the controller always, the performer too unless ano
 });
 
 test('who is cutting is always said', () => {
-  assert.match(directorLine({ mode: 'manual' }), /^You are cutting/);
-  assert.match(directorLine({ mode: 'auto' }), /^The director is cutting/);
-  assert.match(directorLine({ mode: 'auto' }, { cued: true }), /cue sheet/);
-  assert.match(directorLine(null), /^The director is cutting/);
+  // Since 20 Dec who cuts is chosen for each performance, and between performances nobody is asked to (lib/program.js).
+  const on = (direction, mode) => ({ mode, perf: { on: true, n: 1, since: 1, until: 0, direction } });
+  assert.match(directorLine(on('manual', 'manual')), /^You are cutting this performance/);
+  assert.match(directorLine(on('auto', 'auto')), /^The director is cutting this performance/);
+  assert.match(directorLine(on('auto', 'auto'), { cameras: 1 }), /add a second/);
+  assert.match(directorLine(on('cue', 'auto')), /^Your saved cuts are cutting/);
+  assert.match(directorLine(on('cue', 'manual')), /Press Auto to hand it back to your saved cuts/);
+  assert.match(directorLine({ mode: 'auto' }), /^Tap Perform when a song starts/);
+  assert.match(directorLine(null), /^Tap Perform/);
 });
 
 test('the clock', () => {

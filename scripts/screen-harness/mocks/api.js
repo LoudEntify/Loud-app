@@ -45,7 +45,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   if (/^\/api\/artist\/shows\/[^/]+\/program$/.test(path)) {
     if (P().programFails) return { ok: false, status: 503, data: { error: 'We could not make that change. Try again.' } };
-    const r = applyProgramChange(state.program || P().program || null, { take: body?.take, mode: body?.mode, look: body?.look, transition: body?.transition }, { by: body?.by });
+    const r = applyProgramChange(state.program || P().program || null, { take: body?.take, mode: body?.mode, look: body?.look, transition: body?.transition, perform: body?.perform, direction: body?.direction }, { by: body?.by });
     if (r.refused) return { ok: false, status: 400, data: { error: r.refused } };
     state.program = r.program; if (r.showLook) state.showLook = r.showLook;
     return { ok: true, status: 200, data: { ok: true, program: r.program, look: state.showLook || null, changed: r.changed, roomTold: true } };

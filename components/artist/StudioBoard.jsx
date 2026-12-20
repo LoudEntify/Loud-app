@@ -62,6 +62,9 @@ import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
 import CameraRemote from './board/CameraRemote';
 import Techniques from './board/Techniques';
 import CutThumbs from './board/CutThumbs';
+import PerformBar from './board/PerformBar';
+import { directing } from '../../lib/program';
+import { cueChoiceBlocked } from '../../lib/director/performances.js';
 import { useCueFollow } from '../../lib/board/useCueFollow';
 import { showCues, cueProgramChange, musicMs } from '../../lib/cueTake';
 import { useSoundFacts } from '../../lib/board/useSoundFacts';
@@ -435,7 +438,8 @@ export default function StudioBoard({ showId }) {
     active: Boolean(live && !publish.elsewhere && nodes),
     getPlayer: useCallback(() => trackPlayer.current, []),
     getDelayMs: useCallback(() => trackDelay.current, []),
-    getMode: useCallback(() => programRef.current.mode, [programRef]),
+    // The sheet cuts only a performance that was given to it (20 Dec, lib/program.js `directing`).
+    getMode: useCallback(() => (directing(programRef.current) === 'cue' ? 'auto' : 'manual'), [programRef]),
     onCue: followCue,
   });
   // (Hooks stay above the early returns below.)
@@ -481,7 +485,12 @@ export default function StudioBoard({ showId }) {
             {busy === 'take' ? 'Taking' : previewIsOnAir && !changedLook ? 'On air' : `Take ${previewRole ? cameraLabel(previewRole) : ''}`}
           </button>
           {/* Good cut or bad cut, for the cut on air (Korey, 20 Dec). */}
-          {live ? <CutThumbs showId={showId} accessToken={accessToken} cutSeq={program.cutSeq || 0} onError={say} /> : null}
+          {/* Perform, and End performance (Korey, 20 Dec): a song inside the show. A Versus has its own Perform, in Stage. */}
+          {live && !isVersus ? <PerformBar program={program} cameras={cameras.length} busy={Boolean(busy)}
+            /* The track, and so its saved cuts, is on whichever device is performing. When that is not this computer it cannot know, and does not say no. */
+            cueBlocked={publish.elsewhere ? null : cueChoiceBlocked({ cues: cueList.length, trackLoaded: Boolean(cueSheet) || cueList.length > 0 })}
+            onStart={(direction) => change({ perform: 'start', direction })} onEnd={() => change({ perform: 'end' })} /> : null}
+          {live && program.perf.on ? <CutThumbs showId={showId} accessToken={accessToken} cutSeq={program.cutSeq || 0} onError={say} /> : null}
           <div className="v-col" style={{ gap: 6 }}>
             <span className="v-board-label">CAMERAS</span>
             <div className="v-board-feeds" data-testid="board-feeds">
@@ -542,10 +551,10 @@ export default function StudioBoard({ showId }) {
     <Section id="direction" extra={<span className="v-muted" style={{ fontSize: 13 }} role="status">{directionSave === 'saving' ? 'Saving' : directionSave === 'saved' ? 'Saved' : directionSave === 'error' ? 'Not saved' : ''}</span>}>
       <div className="v-row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <div className="v-board-seg" role="group" aria-label="Who is cutting">
-          <button type="button" aria-pressed={program.mode !== 'manual'} onClick={() => change({ mode: 'auto' })} data-testid="board-auto">Auto</button>
-          <button type="button" aria-pressed={program.mode === 'manual'} onClick={() => change({ mode: 'manual' })} data-testid="board-manual">Manual</button>
+          <button type="button" aria-pressed={(program.perf.on || isVersus) && program.mode !== 'manual'} disabled={!program.perf.on && !isVersus} onClick={() => change({ mode: 'auto' })} data-testid="board-auto">Auto</button>
+          <button type="button" aria-pressed={(program.perf.on || isVersus) && program.mode === 'manual'} disabled={!program.perf.on && !isVersus} onClick={() => change({ mode: 'manual' })} data-testid="board-manual">Manual</button>
         </div>
-        <span style={{ fontSize: 14, flex: '1 1 200px' }} data-testid="board-director-line">{directorLine(program)}{program.mode !== 'manual' && live && cameras.length < 2 ? ' With one camera there is nothing to cut between: add a second.' : ''}</span>
+        <span style={{ fontSize: 14, flex: '1 1 200px' }} data-testid="board-director-line">{directorLine(program, { cameras: live ? cameras.length : 2 })}</span>
       </div>
       {direction ? (
         <>

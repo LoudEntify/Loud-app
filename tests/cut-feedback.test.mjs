@@ -68,7 +68,7 @@ test('the route: the caller\'s own show only, a verdict only against a cut of th
 
 test('the screens: thumbs on the board for the cut on air, and the whole show after it ends', () => {
   const board = read('components/artist/StudioBoard.jsx');
-  assert.match(board, /\{live \? <CutThumbs showId=\{showId\} accessToken=\{accessToken\} cutSeq=\{program\.cutSeq \|\| 0\} onError=\{say\} \/> : null\}/);
+  assert.match(board, /\{live && program\.perf\.on \? <CutThumbs showId=\{showId\} accessToken=\{accessToken\} cutSeq=\{program\.cutSeq \|\| 0\} onError=\{say\} \/> : null\}/);
   const thumbs = read('components/artist/board/CutThumbs.jsx');
   assert.match(thumbs, /body: \{ cut_seq: seq, verdict, reason: reason \|\| undefined \}/);
   assert.match(thumbs, /useEffect\(\(\) => \{ setMark\(\{ seq: cutSeq, verdict: null, reason: null \}\); \}, \[cutSeq\]\);/, 'a new cut is a new question');

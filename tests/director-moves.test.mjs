@@ -75,7 +75,7 @@ test('a camera that was pushed in is put back while it is off air', () => {
 
 test('the heartbeat: the director\'s cut, its move, and when the next cut is due', () => {
   const tick = read('app/api/artist/shows/[id]/tick/route.js');
-  assert.match(tick, /show\.performance_mode !== 'versus' && program\.mode === 'auto'/);
+  assert.match(tick, /show\.performance_mode !== 'versus' && directing\(program\) === 'auto'/);
   assert.match(read('lib/director/inputs.js'), /DIRECTOR_INPUTS_MS = 6000/, 'the direction and the cameras are kept a few seconds, not read on every heartbeat');
   assert.match(tick, /import \{ directorInputs, cutsPresent \} from/);
   assert.match(tick, /dueInMs: decision\.holdMs == null \? null : Math\.max\(0, \(program\.at \|\| startedMs\) \+ decision\.holdMs - Date\.now\(\)\)/, 'a length of time, not a clock time: the screen\'s clock may be wrong');
