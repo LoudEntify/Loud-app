@@ -56,11 +56,11 @@ test('the review lists every cut, oldest first, with the newest verdict, and onl
 test('the route: the caller\'s own show only, a verdict only against a cut of that show, and the tables stay closed', () => {
   const route = read('app/api/artist/shows/[id]/decisions/route.js');
   assert.match(route, /verifyArtistAuth\(request\)/);
-  assert.match(route, /loadOwnedShow\(admin, params\.id, auth\.userId\)/);
+  assert.match(route, /loadOwnedShow\(admin, params\.id, auth\.user\.id\)/);
   assert.match(route, /\.eq\('session_id', show\.id\)\.eq\('payload->>type', 'programme'\)\.not\('payload->cut->>to', 'is', null\)/, 'a decision of this show, and a cut');
   assert.match(route, /if \(!decision \|\| decision\.payload\?\.cut == null\) return json\(\{ error: 'That cut is not one of this show\\'s\.' \}, 404, cid\);/);
-  assert.match(route, /insert\(\{ session_id: show\.id, decision_id: decision\.decision_id, artist_id: auth\.userId, verdict: fb\.verdict, reason_code: fb\.reason \}\)/);
-  assert.match(route, /\.eq\('session_id', show\.id\)\.eq\('artist_id', auth\.userId\)/, 'the artist sees their own verdicts');
+  assert.match(route, /insert\(\{ session_id: show\.id, decision_id: decision\.decision_id, artist_id: auth\.user\.id, verdict: fb\.verdict, reason_code: fb\.reason \}\)/);
+  assert.match(route, /\.eq\('session_id', show\.id\)\.eq\('artist_id', auth\.user\.id\)/, 'the artist sees their own verdicts');
   const sql = read('supabase/migrations/20261012010000_director_data_spike.sql');
   assert.match(sql, /alter table director_feedback\s+enable row level security;/);
   assert.match(sql, /create trigger director_feedback_append_only/);

@@ -27,7 +27,7 @@ async function owned(request, params) {
   if (!admin) return { cid, error: 'The server is not set up for this.', status: 500 };
   const auth = await verifyArtistAuth(request);
   if (auth.error) return { cid, error: auth.error, status: auth.status };
-  const o = await loadOwnedShow(admin, params.id, auth.userId);
+  const o = await loadOwnedShow(admin, params.id, auth.user.id);
   if (o.error) return { cid, error: o.error, status: o.status };
   return { cid, admin, auth, show: o.show, slot: o.slot };
 }
@@ -51,7 +51,7 @@ export async function GET(request, { params }) {
   const ids = (decisions || []).map((d) => d.decision_id);
   let feedback = [];
   if (ids.length) {
-    const got = await admin.from('director_feedback').select('decision_id, verdict, reason_code, given_at').eq('session_id', show.id).eq('artist_id', auth.userId).order('given_at', { ascending: true }).limit(MAX_CUTS * 4);
+    const got = await admin.from('director_feedback').select('decision_id, verdict, reason_code, given_at').eq('session_id', show.id).eq('artist_id', auth.user.id).order('given_at', { ascending: true }).limit(MAX_CUTS * 4);
     feedback = got.data || [];
   }
   const cuts = cutsForReview(decisions || [], feedback);
@@ -72,7 +72,7 @@ export async function POST(request, { params }) {
   if (findError) return json({ error: 'We could not find that cut.' }, 500, cid);
   const decision = found?.[0];
   if (!decision || decision.payload?.cut == null) return json({ error: 'That cut is not one of this show\'s.' }, 404, cid);
-  const { error } = await admin.from('director_feedback').insert({ session_id: show.id, decision_id: decision.decision_id, artist_id: auth.userId, verdict: fb.verdict, reason_code: fb.reason });
+  const { error } = await admin.from('director_feedback').insert({ session_id: show.id, decision_id: decision.decision_id, artist_id: auth.user.id, verdict: fb.verdict, reason_code: fb.reason });
   if (error) return json({ error: 'That did not save. Try again.' }, 500, cid);
   return json({ ok: true, decision_id: decision.decision_id, verdict: fb.verdict, reason: fb.reason }, 200, cid);
 }
