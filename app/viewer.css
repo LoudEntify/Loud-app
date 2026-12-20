@@ -325,6 +325,7 @@
 .v-live .v-board-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; background: #ffffff40; }
 .v-live .v-board-dot[data-state="connected"] { background: var(--v-teal); box-shadow: 0 0 0 4px #2ec4b626; }
 .v-live .v-board-dot[data-state="away"] { background: var(--orange); }
+.v-live .v-board-thumbs { display: flex; flex-direction: column; gap: 6px; }
 .v-live .v-board-tech { display: flex; flex-direction: column; gap: 12px; }
 .v-live .v-board-tech-row { display: flex; flex-direction: column; gap: 6px; }
 .v-live .v-board-tech-tabs { align-self: flex-start; max-width: 100%; }

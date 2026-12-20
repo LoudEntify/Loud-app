@@ -57,6 +57,7 @@ const server = http.createServer(async (req, res) => {
   if (/\/stage-request$/.test(url)) { const body = await readBody(req); state.calls.push({ answer: body.answer }); state.request = null; if (body.answer === 'handover') state.view = 'b_performing'; return json({ view: state.view }); }
   if (/\/go-live$/.test(url)) { state.calls.push({ goLive: true }); state.live = true; return json({ ok: true }); }
   if (/\/end$/.test(url)) { state.calls.push({ end: true }); state.ended = true; return json({ ok: true }); }
+  if (/\/decisions$/.test(url) && req.method === 'POST') { const body = await readBody(req); state.calls.push({ thumbs: body }); return json({ ok: true, decision_id: 'd-1', verdict: body.verdict, reason: body.reason || null }); }
   if (/\/program$/.test(url) && req.method === 'POST') {
     const body = await readBody(req); state.calls.push(body);
     if (state.fail) return json({ error: 'We could not make that change. Try again.' }, 503);
@@ -235,6 +236,17 @@ for (const [w, h, name] of [[1366, 800, 'laptop'], [390, 844, 'phone']]) {
   const v = state.pairings[0].device.v; state.pairings[0].device = { ...state.pairings[0].device, v: 1 }; await page.waitForTimeout(5600);
   expect(await t(page, 'tech-do').isDisabled() && (await t(page, 'tech-status').innerText()).includes('older Loudentify app'), `${name}: an older app on the phone is said, and the button is off`);
   state.pairings[0].device = { ...state.pairings[0].device, v }; await page.waitForTimeout(5600);
+
+  // Thumbs on the cut on air (20 Dec): one press, named by the cut's number in the show; a new cut is a new question.
+  const thumbs = () => state.calls.filter((c) => c.thumbs).map((c) => c.thumbs);
+  const seqNow = state.program.cutSeq;
+  await t(page, 'board-thumb-good').click(); await page.waitForTimeout(300);
+  expect(thumbs().at(-1)?.verdict === 'good' && thumbs().at(-1).cut_seq === seqNow && await attr('board-thumb-good', 'aria-pressed') === 'true', `${name}: Good cut marks the cut on air by its number, got ${JSON.stringify(thumbs().at(-1))} for cut ${seqNow}`);
+  await t(page, 'board-thumb-bad').click(); await page.waitForTimeout(300);
+  await t(page, 'board-thumb-reason-too-early').click(); await page.waitForTimeout(300);
+  expect(thumbs().at(-1)?.verdict === 'bad' && thumbs().at(-1).reason === 'too-early' && (await t(page, 'board-thumb-line').innerText()).includes('with the reason'), `${name}: Bad cut, then why, got ${JSON.stringify(thumbs().at(-1))}`);
+  const thumbBox = await t(page, 'board-thumb-good').boundingBox();
+  expect(thumbBox && thumbBox.height >= 44, `${name}: the thumbs are big enough to press, got ${thumbBox && thumbBox.height}`);
 
   // The track's cue sheet (14 Dec): this computer plays the track, so it follows the sheet: the cut, the look and the technique.
   await t(page, 'board-auto').click(); await page.waitForTimeout(400);
