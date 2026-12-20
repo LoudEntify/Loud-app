@@ -30,6 +30,7 @@ Reader codes: **K** Korey, **U** Ugo, **A** the build agent.
 | File | What it is for | Readers | Status |
 |---|---|---|---|
 | `docs/HANDOVER_UGO.md` | This handover pack: environments, philosophy, pilot, staging build, the to-do table, first week, commands, glossary, unverified items. | K U | Current (3 October) |
+| `docs/DIRECTOR_HANDOVER.md` | The director data handover for Ugo (20 December): every data label kept for training, how each can be used, how it lines up with the 8 December meeting, a simple audio-aware algorithm, blending rules with learned cuts, a five-day road map, what is not done, and where things are in the code. | K U | Current (20 December) |
 | `docs/STATUS.md` | End-of-run status for the 2 October overnight build: test results, a per-PRD-row table, risks, the morning checklist. | K U | Current for the per-row table; stale on the staging database (it was migrated later that day) and the unit test count (66, not 42). |
 | `docs/NEEDS_KOREY.md` | Every blocker that needs a human, with click-by-click steps, and the "Reviews needed before promotion" list that `promote.yml` checks. | K U | Current, except the top section on the staging password, which is resolved, and the line saying the PRD spreadsheet is missing. |
 | `docs/SCALE.md` | What holds at 100,000 viewers and what does not, with the arithmetic, read from the code on 1 December 2026. The ordered list of what is left, starting with a load test. | K U | Current |
