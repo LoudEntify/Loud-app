@@ -213,7 +213,7 @@ test('a heartbeat no longer says what is on air', () => {
   assert.match(tick, /pushRoomState\(show\.room_name, \{ program, versusView: show\.versus_view, showLook: show\.look \|\| null \}\)/);
   assert.doesNotMatch(tick, /pushRoomState\(show\.room_name, \{ cut,/, 'a heartbeat with no camera in it is not read as the main camera any more');
   // Both consoles say so.
-  assert.match(read('native/app/artist/console/[id].js'), /body: \{ v: 2, healthy: \{ a: true, b: true \} \}/);
+  assert.match(read('native/app/artist/console/[id].js'), /body: \{ v: 2, healthy: \{ a: true, b: true \}, audio: /);
   assert.match(read('components/artist/ConsoleScreen.jsx'), /body: \{ v: 2, healthy:/);
 });
 

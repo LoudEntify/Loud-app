@@ -23,7 +23,8 @@ import { nudgeCamera } from '../../../../../../lib/cameraNudge';
 import { roomForPairing } from '../../../../../../lib/camfeedPairing';
 import { directorInputs, cutsPresent } from '../../../../../../lib/director/inputs';
 import { programmeDecision, cameraDecision, contextOf, sourceFor } from '../../../../../../lib/director/decisionLog';
-import { logDecision } from '../../../../../../lib/director/decisionStore';
+import { logDecision, logAudio } from '../../../../../../lib/director/decisionStore';
+import { cleanSoundReport, soundBeside } from '../../../../../../lib/audio/soundFacts';
 
 // After a cut by the director: a move for the camera now on air, and the
 // camera just left put back where it started. Each is a request to that
@@ -59,6 +60,11 @@ export async function POST(request, { params }) {
   const owned = await loadOwnedShow(admin, params.id, auth.user.id);
   if (owned.error) return withCorrelation(NextResponse.json({ error: owned.error }, { status: owned.status }), cid);
   let body; try { body = await request.json(); } catch { body = {}; }
+  // The sound facts from the device that is performing (20 Dec 2026,
+  // lib/audio/soundFacts.js): what the voice is doing now, and about
+  // every twenty seconds a chunk of half-second bins, which is written
+  // to `director_audio`. Numbers only: no audio leaves the device.
+  const sound = cleanSoundReport(body.audio);
   const { show, slot } = owned;
   const egress = egressFor(show.id);
   let delivery = { state: show.delivery_state };
@@ -120,7 +126,7 @@ export async function POST(request, { params }) {
             if (wrote?.length) {
               // The rules director's cut, written down as such: it is
               // not a label, and a model must be able to leave it out.
-              await logDecision(admin, { show, slot, source: sourceFor('director'), payload: programmeDecision({ before: program, after: made.program, by: 'director', startedAtMs: startedMs, context: contextOf({ cameras: cutsPresent(inputs), settings: inputs.settings, show }) }) });
+              await logDecision(admin, { show, slot, source: sourceFor('director'), payload: programmeDecision({ before: program, after: made.program, by: 'director', startedAtMs: startedMs, audio: soundBeside(sound), context: contextOf({ cameras: cutsPresent(inputs), settings: inputs.settings, show }) }) });
               program = made.program;
               decision = ask();
               // What the director does with the camera it has cut to, and
@@ -162,5 +168,9 @@ export async function POST(request, { params }) {
     const samples = delays.map((d) => (Date.parse(d.created_at) - start - Number(d.playback_position_ms)) / 1000).filter((x) => Number.isFinite(x) && x >= 0 && x < 120);
     if (samples.length) { samples.sort((a, b) => a - b); delaySeconds = Math.round(samples[Math.floor(samples.length / 2)] * 100) / 100; await admin.from('shows').update({ measured_delay_seconds: delaySeconds }).eq('id', show.id); }
   }
-  return withCorrelation(NextResponse.json({ slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at), program, director, look: show.look || null }), cid);
+  // The chunk of sound facts, if this heartbeat carried one. Written last
+  // and bounded, so it can hold up nothing a show needs; the answer says
+  // how many bins were kept, and the device forgets exactly those.
+  const audioKept = sound?.bins && show.actual_started_at && !show.actual_ended_at ? (await logAudio(admin, { show, slot, bins: sound.bins, track: sound.track })).kept : 0;
+  return withCorrelation(NextResponse.json({ audioKept, slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at), program, director, look: show.look || null }), cid);
 }

@@ -62,7 +62,8 @@ import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
 import CameraRemote from './board/CameraRemote';
 import Techniques from './board/Techniques';
 import { useCueFollow } from '../../lib/board/useCueFollow';
-import { showCues, cueProgramChange } from '../../lib/cueTake';
+import { showCues, cueProgramChange, musicMs } from '../../lib/cueTake';
+import { useSoundFacts } from '../../lib/board/useSoundFacts';
 
 const PACE_LABEL = { calm: 'Calm', balanced: 'Balanced', lively: 'Lively' };
 const STATE_WORD = { connected: 'Connected', away: 'Not connected', waiting: 'Waiting', expired: 'Ran out' };
@@ -119,7 +120,9 @@ export default function StudioBoard({ showId }) {
   const show = data?.show; const slot = data?.slot || 'a';
   const live = Boolean(tick?.live ?? (show?.actual_started_at && !show?.actual_ended_at));
   const landscape = show?.orientation === 'landscape';
-  const { program, programRef, showLook, setShowLook, hear, change, said, say } = useProgramme({ showId, accessToken });
+  // The sound facts of a show this computer is performing (lib/board/useSoundFacts.js). A ref, because the heartbeat and the cuts above the hook need to reach it.
+  const soundRef = useRef(null);
+  const { program, programRef, showLook, setShowLook, hear, change, said, say } = useProgramme({ showId, accessToken, getAudio: () => soundRef.current?.now() || null });
 
   useEffect(() => { if (!loading && !session) router.replace('/signup?trigger=perform'); }, [loading, session, router]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -140,7 +143,11 @@ export default function StudioBoard({ showId }) {
     if (!accessToken || !show?.id) return undefined;
     let stop = false;
     const beat = async () => {
-      const r = await api(`/api/artist/shows/${showId}/tick`, { method: 'POST', accessToken, body: { v: 2, healthy: { a: true, b: true } } });
+      // With the sound facts of the last few seconds when this computer is
+      // the one performing (20 Dec): what the voice is doing now, and about
+      // every twenty seconds a chunk of half-second bins.
+      const r = await api(`/api/artist/shows/${showId}/tick`, { method: 'POST', accessToken, body: { v: 2, healthy: { a: true, b: true }, audio: soundRef.current?.report() || undefined } });
+      if (r.ok && r.data?.audioKept) soundRef.current?.kept(r.data.audioKept);
       if (!stop && r.ok) { setTick(r.data); hear(r.data?.program); }
       const c = await api(`/api/viewer/comments?show=${showId}&after=${lastComment.current}`);
       if (!stop && c.ok && c.data.comments.length) { lastComment.current = newestCommentId(lastComment.current, c.data.comments); setComments((p) => mergeComments(p, c.data.comments, 60)); }
@@ -404,9 +411,24 @@ export default function StudioBoard({ showId }) {
     // camera has none, so a technique on its cue is left out. Not waited
     // for, and never allowed to stop the show.
     if (cue.technique && cam.identity.startsWith('camfeed-')) {
-      api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: cue.slot_role, technique: cue.technique, via: 'cue' } }).then(() => loadPairings(), () => {});
+      api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: cue.slot_role, technique: cue.technique, via: 'cue', audio: soundRef.current?.now() || undefined } }).then(() => loadPairings(), () => {});
     }
   }, [slot, roleOf, change, programRef, accessToken, loadPairings]);
+  // ── the sound of the show ───────────────────────────────────
+  // Korey, 20 Dec: "implement the sound facts beside each decision."
+  // Measured here when this computer performs (the level of the voice,
+  // whether it is present, where its phrases start and end, how busy it
+  // is), sent on the heartbeat and with each cut. No audio is sent.
+  const sound = useSoundFacts({ analyser: nodes?.inputAnalyser || null, active: Boolean(live && !publish.elsewhere && nodes) });
+  useEffect(() => {
+    const track = () => {
+      const hash = cueSheet?.track_hash || null; const p = trackPlayer.current;
+      if (!hash || !p || typeof p.getElapsed !== 'function') return null;
+      try { return { hash, playing: Boolean(p.isPlaying()), position_ms: Math.max(0, Math.round(musicMs(p.getElapsed() * 1000, trackDelay.current))) }; } catch { return null; }
+    };
+    soundRef.current = { report: () => sound.report(track()), now: () => sound.now(track()), kept: sound.kept };
+    return () => { soundRef.current = null; };
+  }, [sound, cueSheet]);
   useCueFollow({
     cues: cueList,
     active: Boolean(live && !publish.elsewhere && nodes),

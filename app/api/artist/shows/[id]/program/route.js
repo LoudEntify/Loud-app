@@ -20,6 +20,7 @@ import { pushRoomState } from '../../../../../../lib/roomNote';
 import { directorInputs, cutsPresent } from '../../../../../../lib/director/inputs';
 import { programmeDecision, contextOf, sourceFor } from '../../../../../../lib/director/decisionLog';
 import { logDecision } from '../../../../../../lib/director/decisionStore';
+import { soundBeside } from '../../../../../../lib/audio/soundFacts';
 
 const json = (body, status, cid) => withCorrelation(NextResponse.json(body, { status }), cid);
 
@@ -112,7 +113,7 @@ export async function POST(request, { params }) {
     const inputs = await directorInputs(admin, show).catch(() => null);
     return logDecision(admin, {
       show, slot, source: sourceFor(by),
-      payload: programmeDecision({ before: normaliseProgram(before), after: result.program, by, startedAtMs: Date.parse(show.actual_started_at), context: contextOf({ cameras: cutsPresent(inputs), settings: inputs?.settings, show }) }),
+      payload: programmeDecision({ before: normaliseProgram(before), after: result.program, by, startedAtMs: Date.parse(show.actual_started_at), audio: soundBeside(body.audio), context: contextOf({ cameras: cutsPresent(inputs), settings: inputs?.settings, show }) }),
     });
   })().catch(() => null) : null;
   const noted = await pushRoomState(show.room_name, { program: result.program, versusView: show.versus_view, showLook, now: true });

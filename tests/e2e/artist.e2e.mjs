@@ -216,6 +216,31 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   assert.ok(Number.isInteger(lastCut.offset_ms) && lastCut.offset_ms > 0 && Number.isInteger(lastCut.held_ms) && lastCut.held_ms > 0, `and where in the show it fell and how long the last shot was held, got ${JSON.stringify(lastCut)}`);
   const sess = await q(`select kind, show_id, ended_at from director_sessions where id = $1`, [showId]);
   assert.ok(sess.length === 1 && sess[0].kind === 'show' && sess[0].ended_at === null, `one session for the show, open while it runs, got ${JSON.stringify(sess)}`);
+  // The sound facts (lib/audio/soundFacts.js), through the real routes into
+  // the real tables: a heartbeat carrying a chunk of half-second bins
+  // writes one row and says how many it kept, and a cut carrying the
+  // sound at that moment has it beside the decision. (A browser under
+  // test has no microphone to measure, so the numbers are sent by hand.)
+  const asArtist = (path, body) => A.page.evaluate(async ([p, b]) => {
+    const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
+    const token = JSON.parse(localStorage.getItem(key)).access_token;
+    const r = await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(b) });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  }, [path, body]);
+  const soundNow = { v: 1, age_ms: 40, level: -21, floor: -57, voice: true, voice_ms: 2650, quiet_ms: 0, onsets: 1.8, energy: 0.91 };
+  const track = { hash: 'abcdef0123456789abcdef0123456789', playing: true, position_ms: 42000 };
+  const beat = await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { now: soundNow, track, bins: { v: 1, bin_ms: 500, from_ago_ms: 20500, n: 3, b: [[-54, 0, 0], [-21, 1, 2], [-18, 1, 1]] } } });
+  assert.ok(beat.status === 200 && beat.data.audioKept === 3, `the heartbeat kept the three bins, got ${JSON.stringify([beat.status, beat.data?.audioKept])}`);
+  const audioRow = (await q(`select slot, bin_ms, bins, track, offset_ms, started_at from director_audio where session_id = $1 order by id desc limit 1`, [showId]))[0];
+  assert.deepEqual([audioRow.slot, audioRow.bin_ms, audioRow.bins, audioRow.track], ['a', 500, [[-54, 0, 0], [-21, 1, 2], [-18, 1, 1]], track]);
+  assert.ok(Number.isInteger(audioRow.offset_ms) && audioRow.offset_ms > 0, `the bins are placed in the show, got ${audioRow.offset_ms}`);
+  // A stranger's numbers are checked, not trusted: nonsense is refused whole and writes nothing.
+  const bad = await asArtist(`/api/artist/shows/${showId}/tick`, { v: 2, healthy: { a: true, b: true }, audio: { bins: { v: 1, bin_ms: 500, from_ago_ms: 1000, n: 1, b: [['loud', 1, 0]] } } });
+  assert.equal(bad.data.audioKept, 0);
+  const cutWithSound = await asArtist(`/api/artist/shows/${showId}/program`, { transition: { type: 'cut' }, by: 'controller', audio: { now: soundNow, track } });
+  assert.equal(cutWithSound.status, 200);
+  const beside = (await q(`select payload->'audio' as audio from director_decisions where session_id = $1 and payload->>'label' = 'human-live' order by id desc limit 1`, [showId]))[0].audio;
+  assert.deepEqual([beside.level, beside.voice, beside.voice_ms, beside.onsets, beside.track.position_ms], [-21, true, 2650, 1.8, 42000], `the sound is beside the decision, got ${JSON.stringify(beside)}`);
   await q(`update camfeed_pairings set revoked_at = now() where code = 'E2ECAM'`);
   const s = await q(`select actual_started_at, delivery_state, state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_started_at && s[0].delivery_state === 'ok');
