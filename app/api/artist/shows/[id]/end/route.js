@@ -9,6 +9,7 @@ import { loadOwnedShow } from '../../../../../../lib/artistShow';
 import { endShow } from '../../../../../../lib/pipeline/lifecycle';
 import { supabaseLifecycleStore, egressFor, forgetEgress } from '../../../../../../lib/pipeline/store';
 import { closeSession } from '../../../../../../lib/director/decisionStore';
+import { finishCameraRecordings, within, CAMERA_RECORDINGS_TIMEOUT_MS } from '../../../../../../lib/pipeline/cameraRecordings';
 import { computeInsights } from '../../../../../../lib/insights';
 
 export async function POST(request, { params }) {
@@ -26,6 +27,8 @@ export async function POST(request, { params }) {
   forgetEgress(show.id);
   // The record of this show's decisions is closed, so the last shot's length is known (lib/director/decisionStore.js).
   await closeSession(admin, show);
+  // Each camera's own recording is closed with it (lib/pipeline/cameraRecordings.js). Bounded; an ended show is ended either way.
+  await within(CAMERA_RECORDINGS_TIMEOUT_MS, finishCameraRecordings(admin, { show }));
   let recordingId = null;
   if (r.recording) {
     const { data: consent } = await admin.from('consent_records').select('granted').eq('user_id', show.artist_id).eq('consent_type', 'training_data').order('recorded_at', { ascending: false }).limit(1);
