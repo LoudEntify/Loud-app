@@ -241,6 +241,17 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   assert.equal(cutWithSound.status, 200);
   const beside = (await q(`select payload->'audio' as audio from director_decisions where session_id = $1 and payload->>'label' = 'human-live' order by id desc limit 1`, [showId]))[0].audio;
   assert.deepEqual([beside.level, beside.voice, beside.voice_ms, beside.onsets, beside.track.position_ms], [-21, true, 2650, 1.8, 42000], `the sound is beside the decision, got ${JSON.stringify(beside)}`);
+  // The artist's verdict on a cut (lib/director/feedback.js), through the real route into the real table.
+  const seq = (await directorCuts()).n;
+  const fb = await asArtist(`/api/artist/shows/${showId}/decisions`, { cut_seq: seq, verdict: 'bad', reason: 'too-early' });
+  assert.ok(fb.status === 200 && fb.data.ok && /^[0-9a-f-]{36}$/.test(fb.data.decision_id), `a verdict on the cut on air is saved, got ${JSON.stringify(fb)}`);
+  const fbRow = (await q(`select f.verdict, f.reason_code, f.artist_id, d.payload->'cut'->>'to' as cut_to, (d.payload->>'cut_seq')::int as seq from director_feedback f join director_decisions d on d.decision_id = f.decision_id where f.session_id = $1 order by f.id desc limit 1`, [showId]))[0];
+  assert.deepEqual([fbRow.verdict, fbRow.reason_code, fbRow.seq, Boolean(fbRow.cut_to), Boolean(fbRow.artist_id)], ['bad', 'too-early', seq, true, true], 'against the cut it names, which is a cut, by the artist');
+  // Negative cases: a cut that is not this show's, and something that is not a verdict.
+  assert.equal((await asArtist(`/api/artist/shows/${showId}/decisions`, { decision_id: '00000000-0000-4000-8000-000000000000', verdict: 'good' })).status, 404);
+  assert.equal((await asArtist(`/api/artist/shows/${showId}/decisions`, { cut_seq: 999999, verdict: 'good' })).status, 404);
+  assert.equal((await asArtist(`/api/artist/shows/${showId}/decisions`, { cut_seq: seq, verdict: 'meh' })).status, 400);
+  assert.equal((await asArtist(`/api/artist/shows/00000000-0000-4000-8000-000000000000/decisions`, { cut_seq: 1, verdict: 'good' })).status, 404, 'a show that does not exist');
   await q(`update camfeed_pairings set revoked_at = now() where code = 'E2ECAM'`);
   const s = await q(`select actual_started_at, delivery_state, state from shows where id = $1`, [showId]);
   assert.ok(s[0].actual_started_at && s[0].delivery_state === 'ok');
@@ -287,6 +298,17 @@ await step('End show (press and hold): egress stopped, recording row written, ke
   await A.page.click('[data-testid="vis-public"]');
   await A.page.waitForTimeout(800);
   assert.equal((await q(`select visibility from recordings where show_id = $1`, [showId]))[0].visibility, 'public');
+  // The whole show's cuts, to mark good or bad (components/artist/CutReview.jsx).
+  await A.page.click('[data-testid="cut-review-open"]');
+  await A.page.waitForSelector('[data-testid="cut-review-row-0"]', { timeout: 10000 });
+  const rows = await A.page.locator('[data-testid^="cut-review-row-"]').count();
+  const cutsLogged = (await q(`select count(*)::int as n from director_decisions where session_id = $1 and payload->>'type' = 'programme' and payload->'cut'->>'to' is not null`, [showId]))[0].n;
+  assert.equal(rows, cutsLogged, 'every cut of the show is listed, and nothing that is not a cut');
+  assert.equal(await A.page.locator('[data-testid^="cut-review-bad-"][aria-pressed="true"]').count(), 1, 'the one marked bad during the show is shown as marked');
+  const before = (await q(`select count(*)::int as n from director_feedback where session_id = $1`, [showId]))[0].n;
+  await A.page.click('[data-testid="cut-review-good-0"]');
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="cut-review-good-0"]')?.getAttribute('aria-pressed') === 'true');
+  assert.equal((await q(`select count(*)::int as n from director_feedback where session_id = $1`, [showId]))[0].n, before + 1, 'marking a cut after the show writes a verdict');
 });
 
 await step('Clip: trimmed to 90 s max, saved with the handle', async () => {

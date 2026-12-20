@@ -61,6 +61,7 @@ import AddCamera from './AddCamera';
 import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
 import CameraRemote from './board/CameraRemote';
 import Techniques from './board/Techniques';
+import CutThumbs from './board/CutThumbs';
 import { useCueFollow } from '../../lib/board/useCueFollow';
 import { showCues, cueProgramChange, musicMs } from '../../lib/cueTake';
 import { useSoundFacts } from '../../lib/board/useSoundFacts';
@@ -479,6 +480,8 @@ export default function StudioBoard({ showId }) {
           <button type="button" className="v-board-take" onClick={() => take()} disabled={!previewRole || Boolean(busy) || (previewIsOnAir && !changedLook) || (isVersus && slot !== 'a')} data-testid="board-take">
             {busy === 'take' ? 'Taking' : previewIsOnAir && !changedLook ? 'On air' : `Take ${previewRole ? cameraLabel(previewRole) : ''}`}
           </button>
+          {/* Good cut or bad cut, for the cut on air (Korey, 20 Dec). */}
+          {live ? <CutThumbs showId={showId} accessToken={accessToken} cutSeq={program.cutSeq || 0} onError={say} /> : null}
           <div className="v-col" style={{ gap: 6 }}>
             <span className="v-board-label">CAMERAS</span>
             <div className="v-board-feeds" data-testid="board-feeds">

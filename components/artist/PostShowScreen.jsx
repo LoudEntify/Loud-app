@@ -1,6 +1,7 @@
 'use client';
 // components/artist/PostShowScreen.jsx — Show ended (PostShow.dc.html):
 // summary, recording ready with Public / Unlisted / Private, Make a clip, Share.
+import CutReview from './CutReview';
 import { useEffect, useState } from 'react';
 import { useSession } from '../../lib/useSession';
 import { getSupabase } from '../../lib/supabaseClient';
@@ -61,6 +62,8 @@ export default function PostShowScreen({ showId }) {
       </div>
       <a className="v-btn v-btn-lg v-btn-teal" href={rec ? `/artist/clips/new?recording=${rec.id}` : '#'} aria-disabled={!rec}><Play />Make a clip</a>
       <button className="v-btn v-btn-lg v-btn-ghost-light" onClick={() => { const url = `${location.origin}/show/${showId}`; if (navigator.share) navigator.share({ url }).catch(() => {}); else navigator.clipboard?.writeText(url); }}><Share />Share your show</button>
+      {/* Every cut of the show, to mark good or bad (Korey, 20 Dec). */}
+      <CutReview showId={showId} accessToken={accessToken} />
       {/* The black-broadcast question, answered from the recorder's own
           logs rather than by asking the artist what they saw. */}
       <div className="v-card-light v-col" style={{ padding: 14, gap: 8 }} data-testid="diagnosis-card">
