@@ -7,6 +7,7 @@ import { nudgeCamera } from '../../../../lib/cameraNudge';
 import { techniqueChange } from '../../../../lib/techniques';
 import { cameraDecision, sourceFor } from '../../../../lib/director/decisionLog';
 import { logDecision } from '../../../../lib/director/decisionStore';
+import { soundBeside } from '../../../../lib/audio/soundFacts';
 import {
   CAMERA_ROLES,
   EXCLUSIVE_ROLES,
@@ -215,7 +216,7 @@ export async function POST(request) {
       // a cue's technique are a person's decisions. A rehearsal, and a
       // change of lens or mirror, are not directing and are left out.
       if (row.context === 'show' && row.target_room) {
-        const payload = cameraDecision({ role: row.role, change: body.change, technique: body.technique || null, via: body.via === 'cue' ? 'cue' : 'controller', device: cleanDeviceState(row.device_state) });
+        const payload = cameraDecision({ role: row.role, change: body.change, technique: body.technique || null, via: body.via === 'cue' ? 'cue' : 'controller', device: cleanDeviceState(row.device_state), audio: soundBeside(body.audio) });
         if (payload) {
           const { data: show } = await admin.from('shows').select('id, room_name, artist_id, actual_started_at').eq('room_name', row.target_room).eq('artist_id', userId).maybeSingle();
           if (show?.actual_started_at) {

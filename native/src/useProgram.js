@@ -16,7 +16,9 @@ import { api } from './api';
 import { report } from './report';
 import { applyProgramChange, normaliseProgram, newerProgram, readProgramNote } from '@loud/lib/program.js';
 
-export function useProgram({ showId, accessToken, room = null, initial = null, initialLook = null }) {
+export function useProgram({ showId, accessToken, room = null, initial = null, initialLook = null, getAudio = null }) {
+  // The sound at the moment of a cut, when this phone is the one performing (lib/audio/soundFacts.js).
+  const getAudioRef = useRef(getAudio); getAudioRef.current = getAudio;
   const [program, setProgram] = useState(() => normaliseProgram(initial));
   const [showLook, setShowLook] = useState(initialLook || null);
   const [refused, setRefused] = useState(null);
@@ -61,7 +63,7 @@ export function useProgram({ showId, accessToken, room = null, initial = null, i
     if (local.changed) { programRef.current = local.program; setProgram(local.program); }
     if (local.showLook) setShowLook(local.showLook);
     const started = Date.now();
-    const r = await api(`/api/artist/shows/${showId}/program`, { method: 'POST', accessToken: tokenRef.current, body: { ...what, by } }).catch(() => ({ ok: false, status: 0, data: null }));
+    const r = await api(`/api/artist/shows/${showId}/program`, { method: 'POST', accessToken: tokenRef.current, body: { ...what, by, audio: getAudioRef.current?.() || undefined } }).catch(() => ({ ok: false, status: 0, data: null }));
     report('program_change', { what: Object.keys(what).join(','), take: what.take, mode: what.mode, look: what.look?.lut, camera: what.look?.camera, transition: what.transition?.type, by, ok: r.ok, status: r.status, ms: Date.now() - started, seq: r.data?.program?.seq, roomTold: r.data?.roomTold }, showId);
     if (r.ok && r.data?.program) {
       // The server's answer is the truth, whatever this phone guessed.

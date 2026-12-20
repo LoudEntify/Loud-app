@@ -32,8 +32,10 @@ import { CueFollower } from '../../../src/cueFollow';
 import { TrackReadout } from '../../../src/TrackReadout';
 import { showOrientation } from '@loud/lib/orientation.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
-import { showCues, cueProgramChange } from '@loud/lib/cueTake.js';
+import { showCues, cueProgramChange, musicMs } from '@loud/lib/cueTake.js';
 import { techniqueChange } from '@loud/lib/techniques.js';
+import { playheadMs } from '@loud/lib/audio/tracks.js';
+import { useSoundFacts } from '../../../src/soundFacts';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
 import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, rigFromRoom } from '@loud/lib/liveCuts.js';
@@ -82,6 +84,8 @@ export default function Console() {
   // published audio inside the native vocal chain, which is why cueing
   // one here reaches the broadcast rather than just the artist's ears.
   const backing = useBackingTrack();
+  // The sound facts of this show (native/src/soundFacts.js). A ref, because the heartbeat and the cuts need to reach it.
+  const soundRef = useRef(null);
   const [promptText, setPromptText] = useState('');
   const [voteOptions, setVoteOptions] = useState(['', '']);
   const [promptBusy, setPromptBusy] = useState(false);
@@ -126,6 +130,21 @@ export default function Console() {
 
   const show = data?.show;
   const live = Boolean(tick?.live ?? (show?.actual_started_at && !show?.actual_ended_at));
+  // Korey, 20 Dec: "implement the sound facts beside each decision."
+  // Measured on this phone while it performs: the level of the voice,
+  // whether it is present, where its phrases start and end, how busy it is.
+  const sound = useSoundFacts({ active: live });
+  const backingRef = useRef(backing); backingRef.current = backing;
+  useEffect(() => {
+    const track = () => {
+      const b = backingRef.current; const hash = b?.rowHash || null;
+      if (!hash) return null;
+      const t = b.transport || {};
+      return { hash, playing: t.state === 'playing', position_ms: Math.max(0, Math.round(musicMs(playheadMs(t), b.delayMs))) };
+    };
+    soundRef.current = { report: () => sound.report(track()), now: () => sound.now(track()), kept: sound.kept };
+    return () => { soundRef.current = null; };
+  }, [sound]);
   const orientation = showOrientation(show);
   const versus = show?.performance_mode === 'versus';
 
@@ -159,6 +178,7 @@ export default function Console() {
   const room = ownCamera.session?.room || null;
   const { program, showLook, refused: programRefused, clearRefused, change, hear } = useProgram({
     showId: id, accessToken, room, initial: data?.program || null, initialLook: data?.show?.look || null,
+    getAudio: () => soundRef.current?.now() || null,
   });
   const cut = program.cut;
   const mode = program.mode;
@@ -208,8 +228,12 @@ export default function Console() {
       // heartbeat keeps the show alive and no longer says what is on air.
       const r = await api(`/api/artist/shows/${id}/tick`, {
         method: 'POST', accessToken,
-        body: { v: 2, healthy: { a: true, b: true } },
+        // With the sound facts of the last few seconds (20 Dec): what the
+        // voice is doing now, and about every twenty seconds a chunk of
+        // half-second bins. Numbers only: no audio leaves this phone.
+        body: { v: 2, healthy: { a: true, b: true }, audio: soundRef.current?.report() || undefined },
       });
+      if (r.ok && r.data?.audioKept) soundRef.current?.kept(r.data.audioKept);
       if (!stop && r.ok) { setTick(r.data); hear(r.data?.program); }
       // The server no longer knows this phone's sign-in. The camera and
       // the sound carry on (they hold their own pass into the room), but
@@ -299,7 +323,7 @@ export default function Console() {
       else if (made?.change?.zoom) s.setZoom(made.change.zoom).catch(() => {});
       return;
     }
-    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: r.role, technique: cue.technique, via: 'cue' } }).catch(() => {});
+    api('/api/camfeed/pair', { method: 'POST', accessToken, body: { action: 'control', role: r.role, technique: cue.technique, via: 'cue', audio: soundRef.current?.now() || undefined } }).catch(() => {});
   };
   const followCue = useCallback((cue) => followRef.current?.(cue), []);
 
