@@ -23,7 +23,8 @@ import { nudgeCamera } from '../../../../../../lib/cameraNudge';
 import { roomForPairing } from '../../../../../../lib/camfeedPairing';
 import { directorInputs, cutsPresent } from '../../../../../../lib/director/inputs';
 import { programmeDecision, cameraDecision, contextOf, sourceFor } from '../../../../../../lib/director/decisionLog';
-import { logDecision, logAudio } from '../../../../../../lib/director/decisionStore';
+import { logDecision, logAudio, ensureSession } from '../../../../../../lib/director/decisionStore';
+import { cameraRecordingsOn, dueForCameraCheck, keepCameraRecordings, trainingAllowedFor, within, CAMERA_RECORDINGS_TIMEOUT_MS } from '../../../../../../lib/pipeline/cameraRecordings';
 import { cleanSoundReport, soundBeside } from '../../../../../../lib/audio/soundFacts';
 
 // After a cut by the director: a move for the camera now on air, and the
@@ -172,5 +173,14 @@ export async function POST(request, { params }) {
   // and bounded, so it can hold up nothing a show needs; the answer says
   // how many bins were kept, and the device forgets exactly those.
   const audioKept = sound?.bins && show.actual_started_at && !show.actual_ended_at ? (await logAudio(admin, { show, slot, bins: sound.bins, track: sound.track })).kept : 0;
-  return withCorrelation(NextResponse.json({ audioKept, slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at), program, director, look: show.look || null }), cid);
+  // Each camera's own recording, where that is switched on: every half
+  // minute, make what is being recorded match the cameras in the room
+  // (lib/pipeline/cameraRecordings.js). Bounded, last, and its answer is
+  // only for whoever is reading the heartbeat to find a fault.
+  let cameraRecordings;
+  if (show.actual_started_at && !show.actual_ended_at && cameraRecordingsOn().on && dueForCameraCheck(show.id)) {
+    const kept = await within(CAMERA_RECORDINGS_TIMEOUT_MS, (async () => keepCameraRecordings(admin, { show, trainingAllowed: await trainingAllowedFor(admin, show.artist_id), ensureSession }))());
+    cameraRecordings = kept.ok ? kept.recording : kept.reason;
+  }
+  return withCorrelation(NextResponse.json({ audioKept, cameraRecordings, slot, delivery, viewers, prompt, pendingRequest: pending?.[0] || null, versusView: fresh?.versus_view, youtubeVideoId: fresh?.youtube_video_id, delaySeconds, live: Boolean(fresh?.actual_started_at && !fresh?.actual_ended_at), program, director, look: show.look || null }), cid);
 }

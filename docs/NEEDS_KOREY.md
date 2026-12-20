@@ -922,12 +922,32 @@ Nothing to install and nothing new on any screen. From this build, every cut and
 
 - [ ] **Run any show** from the laptop or the phone, with at least one cut by hand and one stretch on Auto. Then tell me the show has ended. I will count the rows for that show on staging and tell you how many were yours and how many were the director's. That is the check.
 
-What this does not do yet:
-- It does not record sound facts (level, voice, beat) beside each cut. That comes with the audio awareness piece.
-- It does not ask you whether a cut was good. A thumbs up or down on each cut after the show is the next thing the training needs.
+What this did not do, and Piece 9 below now does:
+- Sound facts (level, voice, how busy) beside each cut.
+- Asking you whether a cut was good.
 - A show run on a phone that still has an older app installed is recorded too, but with less detail.
 
 For the solicitor: each artist's choice about training is already recorded in the app (asked at sign-up, changeable in Settings, Account). What is still open is the wording of that clause in the artist terms.
+
+**Piece 9: sound facts, thumbs on each cut, and a recording per camera (your message of 20 Dec, 11:51).**
+
+Three things the director's training needs, and a handover for Ugo (`docs/DIRECTOR_HANDOVER.md`, also a doc in the Loudentify project).
+
+1. Sound facts beside each decision. Needs the new install on the phone (the website needs nothing).
+- [ ] **Run a show of five minutes or more**, sing for some of it and stay quiet for some of it, and cut by hand a few times. Tell me when it has ended. I will read the show's rows on staging and tell you whether the sound facts are there and whether "voice" matches when you sang. No sound is recorded or sent: only numbers (level, voice or not, how busy).
+
+2. A thumbs up or down on each cut. Website only for now.
+- [ ] **During a show on the board:** under the stage there is "THIS CUT" with Good cut and Bad cut. Press Bad cut: a row of reasons appears (too early, too late, wrong camera and so on). Press one. When the next cut happens the buttons clear.
+- [ ] **After the show:** on the page you land on after End show there is a card, "Mark the cuts". Open it: every cut is listed with its time, the cameras, and who made it. Mark a few.
+- The phone's own console does not have the thumbs yet. It comes with the phone controller piece.
+
+3. A recording per camera. Built, tested against a stand-in, and switched OFF. Nothing for you to test until the LiveKit plan.
+- [ ] **When you take the paid LiveKit plan (Ship or above):** in Vercel, Project, Settings, Environment Variables, for Preview (staging) add `CAMERA_RECORDINGS` with the value `on`, and redeploy. The storage variables for recordings (`LIVEKIT_S3_...`, already on this list) must be set too. Optional: `CAMERA_RECORDINGS_BUCKET` to keep these files in a bucket of their own.
+- Why it waits for the plan: LiveKit's free plan runs two exports at once. The show's own picture is one. Three cameras do not fit beside it.
+- What it keeps: each camera's picture for the whole show, video only, never sound, only for artists who allow training use. A 30 minute show with three cameras is roughly 1 GB of storage (my estimate from the phones' bitrate, not measured).
+- [ ] **The first show after switching it on:** tell me when it ends. I will check there is one finished row per camera on staging and one file each in storage.
+
+Reviews needed before promotion (this piece): `supabase/migrations/20261220120000_director_audio_and_camera_recordings.sql` (two new tables, closed to every key a browser holds; only the server writes them). `app/api/artist/shows/[id]/decisions/route.js` (new: an artist reads the cuts of their own show and writes a verdict; it refuses a cut that is not that show's). `lib/pipeline/cameraRecordings.js` (starts paid exports at LiveKit when switched on: at most six cameras a show, stopped when the show ends). `lib/pipeline/livekitEgress.js` (the check "is the show's picture running" no longer counts a camera's own recording).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
