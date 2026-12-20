@@ -17,14 +17,17 @@ The learning loop, where every operated show makes the next director better:
 
 The loop is built as far as "Everything is logged". Export, Train, Shadow mode and the blended director are the five-day road map.
 
+The data is only written inside a performance. A show is the whole broadcast, and a performance is one song inside it. The artist taps Perform to start one and End performance to finish it, so five songs are five performances. Perform asks who cuts: the saved cuts for the track, the Auto director, or by hand. Talking between songs records nothing, and the director rests.
+
 What was built for this, all merged to `staging`:
 
 | Piece | What it does | Pull request |
 | --- | --- | --- |
-| Decision log | One row for every cut, mode change, look, transition and camera move in a show. | #123, 19 December |
-| Sound facts | Level, voice on or off, phrase length, onsets and energy, measured on the performing device and stored beside each decision and for the whole show. No audio is recorded. | #124, 20 December |
-| Thumbs | The artist marks a cut good or bad, with a reason for bad. On the board during the show and for every cut after it. | #125, 20 December |
-| Per-camera recordings | Each camera's own picture for the whole show, video only. Built and switched off until the paid LiveKit plan. | #126, 20 December |
+| Decision log | One row for every cut, mode change, look, transition and camera move in a performance. | #123, 19 December |
+| Sound facts | Level, voice on or off, phrase length, onsets and energy, measured on the performing device and stored beside each decision and for the whole performance. No audio is recorded. | #124, 20 December |
+| Thumbs | The artist marks a cut good or bad, with a reason for bad. On the board during a performance and for every cut after the show. | #125, 20 December |
+| Per-camera recordings | Each camera's own picture for each performance, video only. Built and switched off until the paid LiveKit plan. | #126, 20 December |
+| Performances | Perform and End performance on the website and the phone. One row per performance, saying who was asked to cut it. Everything above is recorded only inside one. | #128, 20 December |
 
 Three things to know before reading on:
 
@@ -53,7 +56,9 @@ Every point from the meeting has a place in the build. Two of them change shape:
 
 ## Every data label we keep
 
-Five tables hold the director's data, all in the staging Postgres, all closed to browsers (row level security on, no policies, server only). The show id is the key everywhere: `session_id` equals `shows.id`. Every time is also stored as `offset_ms`, the milliseconds since the show started by the server's clock.
+Six tables hold the director's data, all in the staging Postgres, all closed to browsers (row level security on, no policies, server only). The show id is the key everywhere: `session_id` equals `shows.id`. Every time is also stored as `offset_ms`, the milliseconds since the show started by the server's clock.
+
+Rows are only written while a performance is on. A cut, a camera move or a sound reading made while the artist is talking is not stored. Each stored row carries the number of the performance it belongs to.
 
 ### One row per show: `director_sessions`
 
@@ -64,6 +69,21 @@ Five tables hold the director's data, all in the staging Postgres, all closed to
 | `artist_id` | The artist's account id. A pseudonymous uuid, no name. |
 | `started_at`, `ended_at` | When the show went live and ended. |
 | `app_version`, `schema_version` | Which build wrote it and which row shape. |
+
+### One row per performance: `director_performances`
+
+This is the label that says which stretches of a show are a song. The export should start from it.
+
+| Label | Meaning | Values |
+| --- | --- | --- |
+| `n` | The performance's number in the show, from 1. | integer |
+| `direction` | Who the artist asked to cut it when they tapped Perform. | `cue` (the saved cuts for the track), `auto` (the rules director), `manual` (a person) |
+| `track` | The backing track loaded when it started: hash, playing or not, position. |  |
+| `started_at`, `started_offset_ms` | When it started. |  |
+| `ended_at`, `ended_offset_ms` | When it ended. Empty while it is on. |  |
+| `started_by`, `ended_by` | Who tapped. | `artist`, `controller`; `show-end` when the show was ended with it still on |
+
+The live state is also in the show's programme, `shows.program.perf`, which is how every screen knows a performance is on.
 
 ### One row per decision: `director_decisions`
 
@@ -89,6 +109,8 @@ A cut, or a change of mode, look or transition (`payload.type = 'programme'`):
 | `context.techniques` | Which moves the artist allows the director. | zoom, pan, bop: true or false |
 | `context.performance_mode`, `context.versus_view`, `context.orientation` | Solo or versus, which side is shown, portrait or landscape. |  |
 | `audio` | The sound facts at that moment (next table). Present when the deciding device is the one with the microphone. |  |
+
+Every decision row also carries `perf` in its payload: the number of the performance it was made in. Decision rows written from 20 December have `schema_version` 3.
 
 A camera move (`payload.type = 'camera'`):
 
@@ -127,6 +149,8 @@ For the whole show, in `director_audio` (one row about every 20 seconds, never c
 | `bin_ms` | Length of a bin. 500. |
 | `bins` | A list of `[level dB, voice 0 or 1, onsets]`, oldest first. About 40 to a row. |
 | `track` | The backing track's hash, playing or not, and position when sent. |
+
+Both `director_audio` and `director_camera_recordings` have a `performance` column with the same number. A chunk of sound that runs across the start or the end of a performance is cut to it on the server before it is stored.
 
 ### The artist's verdict on a cut: `director_feedback`
 
@@ -175,6 +199,8 @@ The director answers two questions every second: should I cut now, and to which 
 | `verdict` on any cut | Turns a rules cut into a label. Good is a positive example. Bad is a negative one. On a human cut, bad removes it from training. | Thin at first. Weight it below a live human cut. |
 | `reason_code` | Says which way the mistake went. `too-early` and `too-late` tune timing. `too-fast` and `too-slow` tune pace. `wrong-camera`, `too-tight`, `too-wide` tune the camera choice. | Count them per artist before changing a rule. |
 
+The performance row tells the builder which rule applies. In a performance with `direction = manual` every second is a person deciding. With `direction = cue` the cuts are a person's plan. With `direction = auto` the cuts are the rules' and only the thumbs make labels. A hand cut inside an `auto` or `cue` performance shows in the decisions as a change of `mode` to `manual`, and the seconds after it count as a person deciding until Auto is pressed again. The talk between songs is never in the data, so it does not have to be filtered out.
+
 ### Features: what the model sees at each second
 
 | Feature | Built from | Why it matters |
@@ -208,7 +234,7 @@ Six rules on the sound facts make the director listen, and they need no training
 
 ### What the rules director does today
 
-It runs on the server on the show's heartbeat, every 3 seconds. Main is home. It holds Main for a length picked inside the pace range (Calm 9 to 16 s, Balanced 5 to 10 s, Lively 2.5 to 5.5 s), goes out to Close or Side for 70% of that, and comes back. On about 4 cuts in 10 it adds a lens move: a push in, a pan or a bop, and the bop is fixed at 120 beats a minute. Manual always wins, and a cue sheet outranks it. It hears nothing.
+It runs on the server on the show's heartbeat, every 3 seconds. Main is home. It holds Main for a length picked inside the pace range (Calm 9 to 16 s, Balanced 5 to 10 s, Lively 2.5 to 5.5 s), goes out to Close or Side for 70% of that, and comes back. On about 4 cuts in 10 it adds a lens move: a push in, a pan or a bop, and the bop is fixed at 120 beats a minute. Manual always wins. It cuts only a performance that was given to it when the artist tapped Perform, and it rests between performances. It hears nothing.
 
 ### The six rules
 
@@ -229,7 +255,7 @@ It runs on the server on the show's heartbeat, every 3 seconds. Main is home. It
 | Longest shot | 20 s (30 s on Calm) |
 | Longest close-up | 8 s, the textbook rule from the 8 December meeting |
 | Manual means manual | A person's cut stops the director until Auto is pressed |
-| A cue sheet outranks the director | As today |
+| Only inside a performance given to the director | As today |
 | Only cameras that are sending | As today |
 | The shot grammar does not change | A standing project rule. The director learns when and which, not new kinds of shot. |
 
@@ -297,7 +323,7 @@ Five working days take this from logged data to a blended director running in sh
 
 | Day | Goal | Work | Done when |
 | --- | --- | --- | --- |
-| 1 | Real data, and a way to read it | Korey and Ugo run 5 operated shows on staging, 10 minutes each, 3 cameras: 2 cut by hand throughout, 2 with a backing track and a cue sheet, 1 on Auto with thumbs marked after. Ugo writes `scripts/director/export-dataset.mjs`: one file per show joining decisions, sound bins and verdicts on `offset_ms`, consent checked. Then the builder that turns a show into one row per second. | The export of each show has its cuts, its sound bins and its verdicts. Plotting voice against cuts for one show looks like the show. About 100 human cuts and 2,400 hold seconds exist. |
+| 1 | Real data, and a way to read it | Korey and Ugo run 5 shows on staging, 10 minutes each, 3 cameras, tapping Perform for every song and End performance after it: 2 shows cut by hand, 2 with saved cuts on a backing track, 1 with the Auto director and thumbs marked after. Ugo writes `scripts/director/export-dataset.mjs`: one file per show joining decisions, sound bins and verdicts on `offset_ms`, consent checked. Then the builder that turns a show into one row per second. | The export of each show has its cuts, its sound bins and its verdicts. Plotting voice against cuts for one show looks like the show. About 100 human cuts and 2,400 hold seconds exist. |
 | 2 | The director listens | Rules A1 to A5 as pure functions beside `autoCut.js`, with unit tests fed from Day 1's real bins. The cut window in the heartbeat's answer, and the performing device firing at the phrase end, on the website board first. The 8 second close-up cap and the other guardrails. Behind a per-artist switch, off by default. | On a test show with the switch on, cuts land at phrase ends, the close camera comes in with the voice, and no close-up passes 8 s. The switch off gives exactly today's behaviour. |
 | 3 | The first learned model | A training script (Python with scikit-learn, or plain Node) that reads the per-second rows, fits the "cut now" logistic regression and the camera table, and writes `weights.json`. Leave-one-show-out scores against the rules and the audio rules. | The weights file exists with its scores beside it. The scores are written down whether good or bad. With this little data, matching the audio rules is a pass. |
 | 4 | Blend, in shadow | `lib/director/learned.js`: load the weights, compute the features on the heartbeat from the same sound facts, blend with `w`, apply the guardrails. Shadow rows written to `director_decisions`. A small report script: agreement with the person, per show. | A shadow show produces would-have-cut rows and an agreement figure, and the real show is untouched. Unit tests cover no weights file, a broken one, and every guardrail. |
@@ -343,6 +369,8 @@ The collection is built and tested in code, but there is no real data yet: on 20
 | Three seconds of lag | A server-only director cannot hit a phrase end. | The cut window design above. |
 | Versus shows | Two performers and two microphones. Sound facts are stored per side, in slot, but the rules above assume one voice. | Version one is for solo shows. Decide versus later. |
 
+One more risk comes with the Perform button. An artist who forgets to tap Perform records nothing, and the director does not cut for them. One who forgets End performance records their talking as part of the song. The bar on screen shows the performance number and a running clock so both are visible. Check for it in the first shows, and consider a reminder if a performance runs past ten minutes.
+
 ### Decisions for Korey and Ugo
 
 1. Whether Ugo takes this road map as written, changes it, or keeps the launch on plain rules and starts after January.
@@ -379,9 +407,22 @@ Everything is in the `LoudEntify/Loud-app` repository on the `staging` branch. T
 | Why each thing was decided | `docs/DECISIONS.md`, entries dated 13, 19 and 20 December |
 | Tests | `tests/auto-cut.test.mjs`, `tests/director-moves.test.mjs`, `tests/decision-log.test.mjs`, `tests/sound-facts.test.mjs`, `tests/cut-feedback.test.mjs`, `tests/camera-recordings.test.mjs` |
 
+Added with the Perform button on 20 December: the rules of a performance are in `lib/program.js` (`perf`, `directing`), the words and the sound-chunk cutting are in `lib/director/performances.js`, the buttons are `components/artist/board/PerformBar.jsx` and `native/src/console/PerformBar.js`, the table is `supabase/migrations/20261220140000_director_performances.sql`, and the tests are `tests/performances.test.mjs`.
+
 ### Reading one show
 
 The tables are closed to browser keys, so read them from the Supabase SQL editor on the staging project or with the service role in a script. Replace `:show` with the show's id.
+
+The performances of a show, which is where an export starts:
+
+```sql
+select n, direction, started_offset_ms, ended_offset_ms,
+       (ended_offset_ms - started_offset_ms) / 1000 as seconds,
+       started_by, ended_by, track->>'hash' as track
+from director_performances
+where session_id = :show
+order by n;
+```
 
 The cuts of a show, in order:
 
