@@ -205,7 +205,9 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   await A.page.click('[data-testid="board-perform-auto"]');
   await A.page.waitForSelector('[data-testid="board-perform-status"]:has-text("PERFORMANCE 1")', { timeout: 10000 });
   await A.page.waitForFunction(() => document.querySelector('[data-testid="board-auto"]')?.getAttribute('aria-pressed') === 'true');
-  const perfRow = (await q(`select n, direction, started_by, ended_at, started_offset_ms, schema_version from director_performances where session_id = $1`, [showId]));
+  // The board shows the performance the moment the button is pressed and the server's answer follows, so the row is waited for.
+  let perfRow = [];
+  for (let i = 0; i < 20 && !perfRow.length; i += 1) { perfRow = await q(`select n, direction, started_by, ended_at, started_offset_ms, schema_version from director_performances where session_id = $1`, [showId]); if (!perfRow.length) await A.page.waitForTimeout(500); }
   assert.ok(perfRow.length === 1 && perfRow[0].n === 1 && perfRow[0].direction === 'auto' && perfRow[0].started_by === 'controller' && perfRow[0].ended_at === null && perfRow[0].started_offset_ms > 0 && perfRow[0].schema_version === 3, `the performance is its own row, open while it runs, got ${JSON.stringify(perfRow)}`);
   // Direction on the board: who is cutting this performance.
   await A.page.click('[data-testid="board-manual"]');
@@ -289,7 +291,8 @@ await step('Console: the show goes live, the fake egress records to files, deliv
   await A.page.waitForSelector('[data-testid="board-perform-go"]', { timeout: 10000 });
   assert.match(await A.page.locator('[data-testid="board-perform-line"]').innerText(), /^Performance 1 has ended/);
   assert.equal(await A.page.locator('[data-testid="board-live"]').innerText().then((t) => t.startsWith('LIVE')), true, 'the show is still live');
-  const ended = (await q(`select ended_at, ended_by, ended_offset_ms - started_offset_ms as ran_ms from director_performances where session_id = $1 and n = 1`, [showId]))[0];
+  let ended = null;
+  for (let i = 0; i < 20 && !ended?.ended_at; i += 1) { ended = (await q(`select ended_at, ended_by, ended_offset_ms - started_offset_ms as ran_ms from director_performances where session_id = $1 and n = 1`, [showId]))[0]; if (!ended?.ended_at) await A.page.waitForTimeout(500); }
   assert.ok(ended.ended_at && ended.ended_by === 'controller' && ended.ran_ms > 5000, `performance 1 has its end and its length, got ${JSON.stringify(ended)}`);
   const rest = await directorCuts();
   assert.equal(rest.cut, 'main', 'it ends on the main camera');
