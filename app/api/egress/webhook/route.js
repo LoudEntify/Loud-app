@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { WebhookReceiver } from 'livekit-server-sdk';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyEgressResult } from '../../../../lib/egressVerification';
+import { isShowRecording } from '../../../../lib/pipeline/showRecording';
 
 // LiveKit's egress webhook — the automatic trigger for "did the
 // recording actually work".
@@ -75,6 +76,13 @@ export async function POST(request) {
 
   if (!info) {
     return NextResponse.json({ ok: true, ignored: 'no egressInfo on event' });
+  }
+  // A camera's own file (lib/pipeline/cameraRecordings.js) and an export
+  // that only streams also end with this event. Neither is the show's
+  // recording, and neither may become a row an artist can publish
+  // (lib/pipeline/showRecording.js).
+  if (!isShowRecording(info)) {
+    return NextResponse.json({ ok: true, ignored: 'not a show recording' });
   }
 
   try {

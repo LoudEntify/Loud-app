@@ -287,10 +287,17 @@ export default function Show() {
         <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0)', 'rgba(1,22,39,0.82)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 360 }} />
 
         {!live ? (
-          <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center', padding: space.xl }]}>
-            <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, backgroundColor: 'rgba(1,22,39,0.8)' }}>
+          <View pointerEvents="box-none" style={[FILL, { alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.m }]}>
+            <View pointerEvents="none" style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, backgroundColor: 'rgba(1,22,39,0.8)' }}>
               <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 18, color: color.porcelain, textAlign: 'center' }} testID="show-not-live">{notLiveLine}</Text>
             </View>
+            {/* The show itself, to watch back, once the artist has made its recording public (23 Dec). */}
+            {show.derived_state === 'ended' && p?.replay?.id ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push(`/recording/${p.replay.id}`)} testID="show-replay"
+                style={{ minHeight: 52, paddingHorizontal: 22, borderRadius: 26, backgroundColor: color.teal, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.ink }}>Watch the recording</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 

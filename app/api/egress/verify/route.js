@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
 import { verifyEgressResult } from '../../../../lib/egressVerification';
+import { isShowRecording } from '../../../../lib/pipeline/showRecording';
 
 // The same verification as the webhook, triggered by a person.
 //
@@ -73,7 +74,8 @@ export async function POST(request) {
     }
 
     const results = [];
-    for (const info of all) {
+    // Only the show's own recording: a camera's own file and a stream-only export are not one (lib/pipeline/showRecording.js).
+    for (const info of all.filter(isShowRecording)) {
       // Re-verification is harmless by construction — every write is an
       // upsert on storage_path with the same computed answer — so this
       // does not skip already-verified rows. An artist pressing the

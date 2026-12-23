@@ -26,7 +26,7 @@ What was built for this, all merged to `staging`:
 | Decision log | One row for every cut, mode change, look, transition and camera move in a performance. | #123, 19 December |
 | Sound facts | Level, voice on or off, phrase length, onsets and energy, measured on the performing device and stored beside each decision and for the whole performance. No audio is recorded. | #124, 20 December |
 | Thumbs | The artist marks a cut good or bad, with a reason for bad. On the board during a performance and for every cut after the show. | #125, 20 December |
-| Per-camera recordings | Each camera's own picture for each performance, video only. Built and switched off until the paid LiveKit plan. | #126, 20 December |
+| Per-camera recordings | Each camera's own picture for each performance, video only. Switched on from 23 December, now the LiveKit plan is paid. Not yet seen on a real show. | #126, 20 December |
 | Performances | Perform and End performance on the website and the phone. One row per performance, saying who was asked to cut it. Everything above is recorded only inside one. | #128, 20 December |
 
 Three things to know before reading on:
@@ -163,7 +163,7 @@ Both `director_audio` and `director_camera_recordings` have a `performance` colu
 
 ### Each camera's own picture: `director_camera_recordings`
 
-Built and switched off until the paid LiveKit plan.
+On from 23 December, wherever the real recorder runs. One file per camera per performance.
 
 | Label | Meaning |
 | --- | --- |
@@ -353,7 +353,7 @@ The collection is built and tested in code, but there is no real data yet: on 20
 | Sound facts on a real microphone | Tested with made-up levels only. The voice gate numbers (12 dB on, 6 dB off) are first guesses to tune on Day 1. |
 | Sound facts from the phone | Need the new Android install. The website sends them as it is. |
 | Thumbs on the phone's console | Website only for now. |
-| Per-camera recordings | Built, tested against a stand-in LiveKit, switched off. Never run against real LiveKit. |
+| Per-camera recordings | Built, tested against a stand-in LiveKit, and switched on from 23 December. Never yet run against real LiveKit: the first show with a performance is the first run. |
 | The audio rules, the model, the blend, shadow mode, the export script | Not built. They are the road map. |
 | Backing track tempo analysis | Not built. |
 | Named frames (cinematic, disco hall) | Not built. The settings they would bundle exist. |
@@ -376,7 +376,7 @@ One more risk comes with the Perform button. An artist who forgets to tap Perfor
 1. Whether Ugo takes this road map as written, changes it, or keeps the launch on plain rules and starts after January.
 2. Whether to export the pilot's 447 human decisions as a starter set. They have no sound facts, so they can only teach shot lengths and camera order. The pilot database is frozen, so this needs a read-only export that Korey approves.
 3. The wording of the training clause in the artist terms. Each artist's choice is already recorded in the app. The legal text is still open.
-4. When to take the paid LiveKit plan, which switches on the per-camera recordings. They cost storage: roughly 1 GB for a 30 minute show with three cameras. That figure is an estimate, not a measurement.
+4. Whether to keep per-camera recordings on. The paid LiveKit plan was taken on 23 December and they are on. They cost storage: roughly 1 GB for a 30 minute show with three cameras. That figure is an estimate, not a measurement.
 5. Who may switch the blended director on for an artist, and what agreement figure in shadow mode is enough.
 
 ## Where things are in the code, and how to read the data

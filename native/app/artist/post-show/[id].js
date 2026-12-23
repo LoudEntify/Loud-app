@@ -22,6 +22,7 @@ import {
 import { api } from '../../../src/api';
 import { supabase, useSession } from '../../../src/session';
 import { formatDuration } from '@loud/lib/insights.js';
+import { RECORDING_POLL_MS, RECORDING_POLL_FOR_MS, recordingLine } from '@loud/lib/pipeline/recordingWords.js';
 
 const VISIBILITY = [
   { key: 'public', label: 'Public' },
@@ -50,9 +51,32 @@ export default function PostShow() {
     const r = await api(`/api/artist/insights?show=${id}`, { accessToken });
     if (!r.ok) { setFailed(true); return; }
     setInsights(r.data?.shows?.[0] || {});
-    // The recording row is read directly: there is no route that lists one.
-    const { data } = await supabase().from('recordings').select('id, title, duration_ms, visibility').eq('show_id', id).maybeSingle();
-    if (data) { setRecording(data); setVisibility(data.visibility || 'public'); }
+  }, [accessToken, id]);
+
+  // The recording (23 Dec): with the real recorder the file reaches
+  // storage a while after End show, so the server is asked every few
+  // seconds until it is ready, failed or was never made
+  // (/api/artist/shows/:id/recording, @loud/lib/pipeline/showRecording.js).
+  // This screen used to read the table once and say "still being
+  // written" for ever.
+  const [recordingState, setRecordingState] = useState({ state: 'finalising', line: 'Checking the recording.' });
+  useEffect(() => {
+    if (!accessToken || !id) return undefined;
+    let stop = false; let timer = null; let misses = 0;
+    const began = Date.now();
+    async function ask() {
+      const r = await api(`/api/artist/shows/${id}/recording`, { accessToken });
+      if (stop) return;
+      if (r.ok && r.data?.state) {
+        setRecordingState(r.data);
+        if (r.data.state === 'ready' && r.data.recording) { setRecording(r.data.recording); setVisibility(r.data.recording.visibility || 'private'); return; }
+        if (r.data.state !== 'finalising') return;
+      } else { misses += 1; }
+      if (Date.now() - began < RECORDING_POLL_FOR_MS && misses < 6) timer = setTimeout(ask, RECORDING_POLL_MS);
+      else setRecordingState((s) => (s.state === 'finalising' ? { ...s, line: recordingLine('finalising', { waitedMs: RECORDING_POLL_FOR_MS }) } : s));
+    }
+    ask();
+    return () => { stop = true; if (timer) clearTimeout(timer); };
   }, [accessToken, id]);
 
   // Only on request: after a show that worked, this is noise.
@@ -126,8 +150,10 @@ export default function PostShow() {
           <Card style={{ gap: space.m }}>
             <View style={{ gap: 2 }}>
               <Text style={text.rowTitle}>Recording ready</Text>
-              <Text style={text.supporting}>{recording.title} · {formatDuration(recording.duration_ms || 0)}</Text>
+              <Text style={text.supporting}>{formatDuration(recording.duration_ms || 0)}</Text>
             </View>
+            <Button onPress={() => router.push(`/recording/${recording.id}`)} testID="recording-watch">Watch it back</Button>
+            <Text style={text.supporting}>Who can see it</Text>
             <View accessibilityRole="radiogroup" accessibilityLabel="Who can see the recording" style={{ flexDirection: 'row', gap: space.sm }}>
               {VISIBILITY.map((v) => (
                 <Chip key={v.key} selected={visibility === v.key} onPress={() => setShown(v.key)} style={{ flex: 1 }}>{v.label}</Chip>
@@ -136,7 +162,7 @@ export default function PostShow() {
           </Card>
         ) : (
           <Card>
-            <Text style={text.supporting}>Your recording is still being written. It appears on your profile when it is ready.</Text>
+            <Text style={text.supporting} testID="recording-line" accessibilityLiveRegion="polite">{recordingState.line || recordingLine(recordingState.state, { reason: recordingState.reason })}</Text>
           </Card>
         )}
 
