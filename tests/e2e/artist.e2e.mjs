@@ -351,10 +351,18 @@ await step('End show (press and hold): egress stopped, recording row written, ke
   assert.equal(ins.length, 1);
   const audit = await q(`select action from audit.audit_log where subject_type = 'broadcast' and action in ('broadcast.ended', 'stream_key.rotated') and subject_id = (select id::text from broadcasts where show_id = $1)`, [showId]);
   assert.equal(audit.length, 2);
-  await A.page.waitForSelector('[data-testid="recording-card"]');
+  // The recording card asks the server whether the recording is ready (lib/pipeline/showRecording.js) and, when it is, offers to play it and asks who can see it.
+  await A.page.waitForSelector('[data-testid="recording-card"][data-state="ready"]', { timeout: 15000 });
+  assert.equal(await A.page.locator('[data-testid="recording-line"]').innerText(), 'Recording ready');
+  assert.equal(await A.page.locator('[data-testid="recording-watch"]').count(), 1, 'it can be played back from here');
+  assert.equal(await A.page.locator('[data-testid="vis-private"]').getAttribute('aria-pressed'), 'true', 'private until the artist says otherwise');
   await A.page.click('[data-testid="vis-public"]');
   await A.page.waitForTimeout(800);
   assert.equal((await q(`select visibility from recordings where show_id = $1`, [showId]))[0].visibility, 'public');
+  // Made public, the recording is offered to anyone who opens the ended show (app/api/viewer/show/[id]): by its id only.
+  const seen = await A.page.evaluate(async (id) => (await fetch(`/api/viewer/show/${id}`, { cache: 'no-store' })).json(), showId);
+  assert.ok(seen.replay && seen.replay.id === rec[0].id && Object.keys(seen.replay).sort().join() === 'duration_ms,id', `the viewer's end card can offer the recording, got ${JSON.stringify(seen.replay)}`);
+  assert.ok(!JSON.stringify(seen.replay).includes('recordings/'), 'no path to the file');
   // The whole show's cuts, to mark good or bad (components/artist/CutReview.jsx).
   await A.page.click('[data-testid="cut-review-open"]');
   await A.page.waitForSelector('[data-testid="cut-review-row-0"]', { timeout: 10000 });

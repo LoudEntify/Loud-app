@@ -16,7 +16,8 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 const LK = { LIVEKIT_API_KEY: 'k', LIVEKIT_API_SECRET: 's', LIVEKIT_URL: 'wss://lk.example' };
 const S3 = { LIVEKIT_S3_ACCESS_KEY: 'a', LIVEKIT_S3_SECRET: 'b', LIVEKIT_S3_ENDPOINT: 'https://s3.example/', LIVEKIT_S3_REGION: 'eu', LIVEKIT_S3_BUCKET: 'recordings' };
-const ON = { ...LK, ...S3, CAMERA_RECORDINGS: 'on' };
+// Since 23 Dec (the LiveKit plan is paid) it runs wherever the real recorder does; CAMERA_RECORDINGS=off switches it off.
+const ON = { ...LK, ...S3, EGRESS_MODE: 'livekit' };
 const T0 = Date.parse('2026-12-20T20:00:00Z');
 const SHOW = { id: '11111111-1111-4111-8111-111111111111', room_name: 'show-1', artist_id: 'artist-1', actual_started_at: new Date(T0).toISOString(), actual_ended_at: null };
 
@@ -68,19 +69,24 @@ function fakeLiveKit({ participants = ROOM, exports = [] } = {}) {
   };
 }
 
-test('off until it is switched on by name, and it says why it cannot run', () => {
-  assert.deepEqual(cameraRecordingsOn({ ...LK, ...S3 }), { on: false, reason: 'off' }, 'everything set up but the switch: off');
-  assert.deepEqual(cameraRecordingsOn({ ...ON, CAMERA_RECORDINGS: 'true' }), { on: false, reason: 'off' }, 'only the word on');
-  assert.deepEqual(cameraRecordingsOn({ ...S3, CAMERA_RECORDINGS: 'on' }), { on: false, reason: 'no_livekit' });
-  assert.deepEqual(cameraRecordingsOn({ ...LK, CAMERA_RECORDINGS: 'on' }), { on: false, reason: 'no_storage' });
-  assert.deepEqual(cameraRecordingsOn(ON), { on: true, reason: null });
+test('on wherever the real recorder runs, off by name, and it says why it cannot run', () => {
+  assert.deepEqual(cameraRecordingsOn(ON), { on: true, reason: null }, 'the recorder is set up and nothing says off: on');
+  assert.deepEqual(cameraRecordingsOn({ ...ON, CAMERA_RECORDINGS: 'on' }), { on: true, reason: null }, 'the old switch still means on');
+  assert.deepEqual(cameraRecordingsOn({ ...ON, CAMERA_RECORDINGS: 'off' }), { on: false, reason: 'off' }, 'switched off by name');
+  assert.deepEqual(cameraRecordingsOn({ ...LK, ...S3 }), { on: false, reason: 'no_recorder' }, 'keys and storage but the stand-in recorder: a test server records no cameras');
+  assert.deepEqual(cameraRecordingsOn({ ...LK, ...S3, EGRESS_MODE: 'fake' }), { on: false, reason: 'no_recorder' });
+  assert.deepEqual(cameraRecordingsOn({ ...S3, EGRESS_MODE: 'livekit' }), { on: false, reason: 'no_livekit' });
+  assert.deepEqual(cameraRecordingsOn({ ...LK, EGRESS_MODE: 'livekit' }), { on: false, reason: 'no_storage' });
   assert.equal(bucketFor({ ...ON, CAMERA_RECORDINGS_BUCKET: 'director-cameras' }), 'director-cameras', 'its own bucket when one is named');
 });
 
 test('switched off, nothing is asked of LiveKit and nothing is written', async () => {
-  const admin = fakeAdmin(); const lk = fakeLiveKit();
-  assert.deepEqual(await keepCameraRecordings(admin, { show: SHOW, env: { ...LK, ...S3 }, clients: lk }), { ok: false, reason: 'off' });
-  assert.deepEqual([lk.calls.length, admin.rows.length], [0, 0]);
+  for (const env of [{ ...ON, CAMERA_RECORDINGS: 'off' }, { ...LK, ...S3 }]) {
+    const admin = fakeAdmin(); const lk = fakeLiveKit();
+    const r = await keepCameraRecordings(admin, { show: SHOW, performance: 2, env, clients: lk });
+    assert.equal(r.ok, false);
+    assert.deepEqual([lk.calls.length, admin.rows.length], [0, 0]);
+  }
 });
 
 test('the cameras in the room are the performer\'s device and the paired cameras, with the job each holds', () => {
@@ -168,7 +174,7 @@ test('at the end of a performance, or of the show, every camera is stopped and i
   await keepCameraRecordings(admin, { show: SHOW, performance: 2, env: ON, clients: lk, now: T0 + 1000 });
   lk.exports[1].status = 4;   // one of them failed
   lk.exports[2].fileResults = [{ filename: `training/cameras/${SHOW.id}/a-side-TR_side-${T0 + 1000}.mp4` }];
-  const r = await finishCameraRecordings(admin, { show: { ...SHOW, actual_ended_at: 'now' }, env: { ...LK, ...S3 }, clients: lk, now: T0 + 601000 });
+  const r = await finishCameraRecordings(admin, { show: { ...SHOW, actual_ended_at: 'now' }, env: { ...ON, CAMERA_RECORDINGS: 'off' }, clients: lk, now: T0 + 601000 });
   assert.deepEqual(r, { ok: true, finished: 3 }, 'closed even with the switch off again: a show that started with it on is always closed');
   assert.deepEqual(lk.calls.filter((c) => c[0] === 'stop').map((c) => c[1]), ['EG_cam1', 'EG_cam2', 'EG_cam3']);
   assert.deepEqual(admin.rows.map((x) => x.status), ['complete', 'failed', 'complete']);

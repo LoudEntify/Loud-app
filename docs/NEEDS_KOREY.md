@@ -942,7 +942,8 @@ Three things the director's training needs, and a handover for Ugo (`docs/DIRECT
 - The phone's own console does not have the thumbs yet. It comes with the phone controller piece.
 
 3. A recording per camera. Built, tested against a stand-in, and switched OFF. Nothing for you to test until the LiveKit plan.
-- [ ] **When you take the paid LiveKit plan (Ship or above):** in Vercel, Project, Settings, Environment Variables, for Preview (staging) add `CAMERA_RECORDINGS` with the value `on`, and redeploy. The storage variables for recordings (`LIVEKIT_S3_...`, already on this list) must be set too. Optional: `CAMERA_RECORDINGS_BUCKET` to keep these files in a bucket of their own.
+- Since 23 December this is on by itself (Piece 11): no Vercel step. The line below is how it was before.
+- **When you take the paid LiveKit plan (Ship or above):** in Vercel, Project, Settings, Environment Variables, for Preview (staging) add `CAMERA_RECORDINGS` with the value `on`, and redeploy. The storage variables for recordings (`LIVEKIT_S3_...`, already on this list) must be set too. Optional: `CAMERA_RECORDINGS_BUCKET` to keep these files in a bucket of their own.
 - Why it waits for the plan: LiveKit's free plan runs two exports at once. The show's own picture is one. Three cameras do not fit beside it.
 - What it keeps: each camera's picture for the whole show, video only, never sound, only for artists who allow training use. A 30 minute show with three cameras is roughly 1 GB of storage (my estimate from the phones' bitrate, not measured).
 - [ ] **The first show after switching it on:** tell me when it ends. I will check there is one finished row per camera on staging and one file each in storage.
@@ -968,6 +969,32 @@ Things I decided that you may want different:
 - A Versus show has its own Perform (who is on stage) and is not part of this. It records nothing for training for now.
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261220140000_director_performances.sql` (a new table closed to every key a browser holds, and one new column on two director tables). `app/api/artist/shows/[id]/program/route.js` accepts two new fields (`perform`, `direction`) from the show's own artist, as it does a cut. `lib/program.js` (the programme has a new part, `perf`).
+
+**Piece 11: playback and recording, now the LiveKit plan is paid (your message of 23 Dec).**
+
+Nothing to set in Vercel. Needs the new install on the phone for the phone's parts. This is the first time any of it runs against real LiveKit, so tell me what you see and I will read the logs on staging.
+
+The finished stream (what viewers watch):
+- [ ] **Go live with two or three cameras. Watch on a second phone or a laptop, signed in as a viewer.** For the first ten to twenty seconds the viewer sees your main camera. Then the picture changes over to the finished stream by itself. It should not go dark. The viewer is a few seconds behind you.
+- [ ] **Tap Perform, Auto director.** On the viewer's screen the cuts are clean and the looks and transitions are in the picture.
+
+The recording:
+- [ ] **End show.** The page you land on has a recording card. It says "The recording is being saved" and then, usually within a minute, "Recording ready". Tell me if it says anything else, and what.
+- [ ] **Press Watch it back.** The show plays on that page, with the cuts in it. On the phone the button opens the recording screen.
+- [ ] **Who can see it** starts on Private. Choose Public.
+- [ ] **Open the show's link as a viewer** (the second phone or another browser). The "That's the show" screen now has "Watch the recording". It plays.
+
+A recording per camera (for training):
+- [ ] Nothing to press. It is now on. Each camera is recorded during a performance, video only. **Tell me when a show with at least one performance has ended** and I will check there is a file per camera per performance.
+- To switch it off: add `CAMERA_RECORDINGS` with the value `off` in Vercel for staging and redeploy.
+
+Cost, so it is not a surprise: the recorder now runs for every show, and each camera is recorded during performances. Both are billed by LiveKit by the minute, and the camera files use storage (my estimate is about 1 GB for 30 minutes of performance with three cameras). Check the LiveKit billing page after the first shows.
+
+What I could not check: whether LiveKit's recorder can open the staging site from outside. If the recording shows a Vercel sign-in page, or the viewer never changes over to the finished stream, that is the cause, and the fix is on my side.
+
+Not in this piece: reactions replayed over a recording, and B-roll clips in the finished stream.
+
+Reviews needed before promotion (this piece): `app/api/artist/shows/[id]/recording/route.js` (new: the show's own artist asks whether the recording is ready; it writes that artist's own private row). `app/api/viewer/show/[id]/route.js` (now names a public recording by id for an ended show). `app/api/egress/webhook/route.js` and `app/api/egress/verify/route.js` (now ignore a camera's own file). `lib/pipeline/cameraRecordings.js` (per-camera recording is on by default where the real recorder runs: paid exports).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

@@ -587,6 +587,8 @@ function EndCard({ show, payload, onFollow, onRemind }) {
         <h1 style={{ fontSize: 34, lineHeight: 1.05 }}>{show.cancelled_at ? 'This show was cancelled' : "That's the show"}</h1>
         <p style={{ fontSize: 18, color: 'rgba(253,255,252,0.85)' }}>{show.cancelled_at ? `${name} will be back.` : `Thanks for watching ${name}`}</p>
         <div className="v-row" style={{ gap: 8, marginTop: 4 }}><button className="v-btn v-btn-teal" onClick={onFollow}>{payload.following ? 'Following' : 'Follow'}</button>{show.artist_id && <a className="v-btn v-btn-ghost-dark" href={`/artist/${show.artist_id}`}><Play />Recordings</a>}</div>
+        {/* The show itself, to watch back, once the artist has made its recording public (23 Dec). */}
+        {payload.replay && !show.cancelled_at ? <a className="v-btn v-btn-lg v-btn-teal" style={{ marginTop: 6 }} href={`/watch/${payload.replay.id}`} data-testid="end-card-replay"><Play />Watch the recording</a> : null}
       </div>
       {payload.nextShow && (
         <div className="v-row" style={{ padding: 14, borderRadius: 18, background: 'rgba(253,255,252,0.1)', gap: 12 }}>
