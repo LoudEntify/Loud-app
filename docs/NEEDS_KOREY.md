@@ -2,39 +2,40 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
-## Blocking recordings right now: the recorder's storage keys (24 Dec, corrected 16:30)
+## Blocking recordings right now: two keys only you can enter (24 Dec, 18:50)
 
-**I got the cause wrong the first time.** After the show of 00:51 I said the Supabase Free plan's 50 MB limit had refused the file. You upgraded to Pro and saved a 20 GB limit at 15:50. The show of 15:52 failed the same way. The upgrade was still needed (Free caps a file at 50 MB and holds 1 GB in all), but it was not what refused these uploads.
+**Confirmed.** The recorder on staging has been using the pilot's storage keys all along. Seen on your own screens on 24 Dec:
+- Supabase, project Staging, Storage, S3: "No access keys created". Staging has never had a key the recorder could use.
+- Vercel, `loud-app`: all five `LIVEKIT_S3_...` entries are marked "Production and Preview" and were added on 1 Aug. The Staging project was created on 1 Oct.
 
-What I found the second time (read-only, on Staging):
-- The Staging project's own logs cover both uploads. Its storage did not receive one upload request from LiveKit, at 00:57 or at 16:02.
-- No file from LiveKit has ever been written to Staging. The two files in its `recordings` bucket are backing tracks you uploaded in the app.
-- So the "413 EntityTooLarge" came from somewhere else. The recorder's five storage variables in Vercel (`LIVEKIT_S3_...`) were set for the pilot, before Staging existed, and nothing in the app ever checked them. The likeliest reading is that they still point at another Supabase project, the pilot's or Production, which has its own file size limit. Which one, the card in step 1 will say.
-- I cannot see Vercel, so this is not yet confirmed. This build makes the app check it and say so.
+So both failed recordings were refused by the pilot's storage, not by Staging. (My first diagnosis, the Free plan's 50 MB cap on Staging, was wrong. The Pro upgrade and the 20 GB limit are still needed for long shows.)
 
-**Step 1. Confirm it (one minute).** Open the post-show page of today's show again, after this build is on staging. The recording card will say one of two things:
-- "The recorder is set to save into a different Supabase project (...) than the one this site uses (htepkxumrwtpbkahdric)". That confirms it. Do step 2.
-- Still "It was too big for the storage it is kept in". Then the variables are right and the cause is something else. Tell me "still too big" and do not do step 2. I have one more lead (see the end of this section).
+**Done for you (in your Chrome, 24 Dec 18:45):** three new entries in Vercel, each for **Preview, branch `staging` only**, type Config:
+- `LIVEKIT_S3_ENDPOINT` = `https://htepkxumrwtpbkahdric.storage.supabase.co/storage/v1/s3` (read off the Staging S3 page)
+- `LIVEKIT_S3_REGION` = `eu-west-2` (read off the same page)
+- `LIVEKIT_S3_BUCKET` = `recordings`
 
-**Step 2. Give the recorder keys for Staging.**
-- [ ] Supabase, project **Staging**, then Storage, then **S3** (under Configuration, on the left). Switch on "S3 protocol connection" if it is off. The page shows an **Endpoint** and a **Region**. Keep the page open.
-- [ ] On the same page press **New access key**. Name it `livekit-staging`. It shows an **Access key ID** and a **Secret access key**. The secret is shown once. Do not paste either into this chat.
-- [ ] Vercel, project `loud-app`, Settings, Environment Variables. For each of the five names below, look at which environments the existing entry is ticked for. If it is ticked for **Production** as well, do not change its value: the live pilot site uses it. Untick **Preview** on it and save, then add a new entry with the same name ticked for **Preview** only.
-  - `LIVEKIT_S3_ENDPOINT`: the Endpoint from the Supabase page. It must contain `htepkxumrwtpbkahdric`.
-  - `LIVEKIT_S3_REGION`: the Region from the Supabase page.
-  - `LIVEKIT_S3_ACCESS_KEY`: the Access key ID.
-  - `LIVEKIT_S3_SECRET`: the Secret access key.
-  - `LIVEKIT_S3_BUCKET`: `recordings`
-- [ ] Vercel, Deployments, the latest staging one, **Redeploy**.
+The five old entries were not opened or changed. The live pilot site still uses them. A value set for one branch takes the place of the general Preview value on that branch, so staging gets the new ones and nothing else changes.
+
+**Left for you, because they are secrets and I do not create, read or type keys:**
+- [ ] Supabase, project **Staging**, Storage, **S3**. Press **New access key**. Name it `livekit-staging`. It shows an Access key ID and a Secret access key. The secret is shown once. Do not paste either into the chat.
+- [ ] Vercel, `loud-app`, Settings, Environment Variables, **Add Environment Variable**. Leave the type on **Secret**. Add two rows (use "Add new variable" for the second):
+  - Key `LIVEKIT_S3_ACCESS_KEY`, value: the Access key ID
+  - Key `LIVEKIT_S3_SECRET`, value: the Secret access key
+- [ ] Under **Environments**: open **Preview Branches** and tick `staging`. Then open **Environments** and **untick Production** (it is ticked by default). The box should read just `staging`. Save.
+- [ ] Vercel, Deployments, the latest one for branch `staging`, the three dots, **Redeploy**. Not the Production one.
 - [ ] Tell me "keys set" and run a show of two or three minutes with one performance. I will read Staging and confirm the recording and each camera file arrived, with their sizes.
 
-What this build does until then: the recorder is no longer handed storage in another project. The show, the finished stream, Perform, the cuts and the sound facts all work as before. The post-show card says "This show was not recorded" and why. Nothing more from a staging test show is sent to a project it does not belong in.
+Why this key deserves care: a Supabase S3 access key can read, write and delete every file in every bucket of the project, and it skips the row security rules. It belongs in Vercel as a Secret and nowhere else: not in the repo, not in a chat, not in the phone app.
 
-Not known:
-- Whether any small file from the staging test shows did land in that other project (a camera file of under a minute would have been under its 50 MB limit). I have not looked at the pilot project or at Production, and will not without your word.
-- One more possible cause, if step 1 says "still too big", or if a show after step 2 fails the same way: Staging's storage service is on version 1.112.1. Supabase's own notes say versions before 1.112.22 (released 21 Dec) refuse one kind of upload above 8 MB a piece with this same "413 EntityTooLarge". Whether LiveKit's uploads are of that kind I cannot tell from here. If it comes to that I will say what to do next.
+If the staging site is redeployed before the two keys are in, shows still run and are simply not saved: the storage will refuse the old keys.
 
-Still to do before the first real show on Production: raise its "Global file size limit" too (Production project, Storage, Settings; I have only seen Staging's), and give Vercel's Production environment recorder keys made in the Production project when staging is promoted.
+Housekeeping, when you have a minute (none of it blocks the test):
+- Vercel shows an "Enable 2FA" prompt on your account. This account holds the keys to the live site. Turn it on.
+- A staging test show may have left small files in the pilot's storage (a camera file of under a minute would have fitted). I have not looked at the pilot project or at Production and will not without your word.
+- Before the first real show on Production: its own "Global file size limit" (Production project, Storage, Settings), and its own recorder key in Vercel's Production environment at promotion. The pilot's keys must not follow the app to the new Production project.
+
+One more possible cause, if a show still fails with "413 EntityTooLarge" once the keys are right: Staging's storage service is on version 1.112.1. Supabase's notes say versions before 1.112.22 (21 Dec) refuse one kind of upload above 8 MB a piece with this same error. Whether LiveKit's uploads are of that kind I cannot tell from here. If it comes to that I will say what to do next.
 
 ## Blocking right now: the staging database URL has the wrong password
 
