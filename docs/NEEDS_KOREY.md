@@ -9,7 +9,7 @@ Claude Code adds blockers here with exact steps. Tick them off, then tell Claude
 What I found the second time (read-only, on Staging):
 - The Staging project's own logs cover both uploads. Its storage did not receive one upload request from LiveKit, at 00:57 or at 16:02.
 - No file from LiveKit has ever been written to Staging. The two files in its `recordings` bucket are backing tracks you uploaded in the app.
-- So the "413 EntityTooLarge" came from somewhere else. The recorder's five storage variables in Vercel (`LIVEKIT_S3_...`) were set for the pilot, before Staging existed, and nothing in the app ever checked them. The likeliest reading is that they still point at the pilot's Supabase project, which is on its own plan with its own 50 MB limit.
+- So the "413 EntityTooLarge" came from somewhere else. The recorder's five storage variables in Vercel (`LIVEKIT_S3_...`) were set for the pilot, before Staging existed, and nothing in the app ever checked them. The likeliest reading is that they still point at another Supabase project, the pilot's or Production, which has its own file size limit. Which one, the card in step 1 will say.
 - I cannot see Vercel, so this is not yet confirmed. This build makes the app check it and say so.
 
 **Step 1. Confirm it (one minute).** Open the post-show page of today's show again, after this build is on staging. The recording card will say one of two things:
@@ -34,7 +34,7 @@ Not known:
 - Whether any small file from the staging test shows did land in that other project (a camera file of under a minute would have been under its 50 MB limit). I have not looked at the pilot project or at Production, and will not without your word.
 - One more possible cause, if step 1 says "still too big", or if a show after step 2 fails the same way: Staging's storage service is on version 1.112.1. Supabase's own notes say versions before 1.112.22 (released 21 Dec) refuse one kind of upload above 8 MB a piece with this same "413 EntityTooLarge". Whether LiveKit's uploads are of that kind I cannot tell from here. If it comes to that I will say what to do next.
 
-Still true from before: Production's "Global file size limit" is still 50 MB until you raise it there too (Production project, Storage, Settings), and Production will need its own recorder keys in Vercel's Production environment when staging is promoted.
+Still to do before the first real show on Production: raise its "Global file size limit" too (Production project, Storage, Settings; I have only seen Staging's), and give Vercel's Production environment recorder keys made in the Production project when staging is promoted.
 
 ## Blocking right now: the staging database URL has the wrong password
 
