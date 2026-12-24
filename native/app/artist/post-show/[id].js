@@ -62,15 +62,20 @@ export default function PostShow() {
   const [recordingState, setRecordingState] = useState({ state: 'finalising', line: 'Checking the recording.' });
   useEffect(() => {
     if (!accessToken || !id) return undefined;
-    let stop = false; let timer = null; let misses = 0;
+    let stop = false; let timer = null; let misses = 0; let shown = false;
     const began = Date.now();
     async function ask() {
       const r = await api(`/api/artist/shows/${id}/recording`, { accessToken });
       if (stop) return;
       if (r.ok && r.data?.state) {
         setRecordingState(r.data);
-        if (r.data.state === 'ready' && r.data.recording) { setRecording(r.data.recording); setVisibility(r.data.recording.visibility || 'private'); return; }
-        if (r.data.state !== 'finalising') return;
+        if (r.data.state === 'ready' && r.data.recording) {
+          // Once: a later answer must not undo a choice made on this screen in the meantime.
+          if (!shown) { shown = true; setRecording(r.data.recording); setVisibility(r.data.recording.visibility || 'private'); }
+          if (!r.data.pending) return;
+        }
+        else if (r.data.state !== 'finalising' && !r.data.pending) return;
+        // `pending`: the answer is final, and a camera's own file is still uploading. Asking again is what writes its row.
       } else { misses += 1; }
       if (Date.now() - began < RECORDING_POLL_FOR_MS && misses < 6) timer = setTimeout(ask, RECORDING_POLL_MS);
       else setRecordingState((s) => (s.state === 'finalising' ? { ...s, line: recordingLine('finalising', { waitedMs: RECORDING_POLL_FOR_MS }) } : s));
