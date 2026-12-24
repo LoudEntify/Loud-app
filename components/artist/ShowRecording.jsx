@@ -38,9 +38,9 @@ export default function ShowRecording({ showId, title, accessToken, onReady }) {
         if (r.data.state === 'ready' && r.data.recording) {
           setVis((v) => v || r.data.recording.visibility || 'private');
           if (!told.current) { told.current = true; onReady?.(r.data.recording); }
-          return;
-        }
-        if (r.data.state !== 'finalising') return;
+          if (!r.data.pending) return;
+        } else if (r.data.state !== 'finalising' && !r.data.pending) return;
+        // `pending`: the answer is final, and a camera's own file is still uploading. Asking again is what writes its row.
       } else { misses += 1; }
       // Still being saved, or the question did not get through: ask again, for a while.
       if (waited < RECORDING_POLL_FOR_MS && misses < 6) timer = setTimeout(ask, RECORDING_POLL_MS);

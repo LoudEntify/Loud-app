@@ -2,6 +2,23 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
+## Blocking recordings right now: the storage plan (24 Dec)
+
+Your first show on the paid LiveKit plan (24 Dec, 00:51 to 00:57) was recorded for its whole six and a half minutes. Then the storage refused the file. LiveKit's own words: "S3 upload failed: 413 EntityTooLarge". The five camera files for training did not arrive either.
+
+The cause is not in the app. Recordings are kept in Supabase Storage, and your Supabase organisation ("Main Loudentify", which holds both Staging and Production) is on the Free plan. Supabase's Free plan refuses any single file over 50 MB and holds 1 GB in total. A six and a half minute show at full quality is about 200 MB (my estimate from the picture size, not measured: the file never arrived). No show longer than about a minute and a half fits.
+
+Only you can change this, because it is a paid plan on your account:
+
+- [ ] **Upgrade the Supabase organisation to Pro.** supabase.com, sign in, choose the organisation "Main Loudentify", then Billing, then change the plan to Pro. Supabase lists Pro at $25 a month for the organisation, plus about $10 a month for the second project, so about $35 a month for Staging and Production together. It includes 100 GB of file storage. Check the price on the page before you confirm: it is theirs to change.
+- [ ] **Raise the file size limit on Staging.** Open the Staging project, then Storage, then Settings. Set "Global file size limit" to 10 GB and save. (Pro allows up to 500 GB. 10 GB covers a show of about four hours.) Being on Pro is not enough by itself: the limit stays at 50 MB until you change this number.
+- [ ] **Do the same on Production** before the first real show there.
+- [ ] **Tell me "storage upgraded".** Then run a short show. I will read staging and confirm the recording and each camera file arrived, with their sizes.
+
+Until then: the show, the finished stream to viewers, Perform, the cuts, the sound facts and the thumbs all work. Only the files are not kept. The post-show page now says why in plain words.
+
+What I did not do, and why: I could have cut the recording into many small pieces so each one fits under 50 MB. I rejected it. The Free plan still holds only 1 GB in total, which is two or three shows, and the playback I built on 23 Dec would have to be rebuilt for pieces. The other option, lowering the picture quality until a show fits, would also lower what viewers see, because the recording and the stream are the same picture.
+
 ## Blocking right now: the staging database URL has the wrong password
 
 The `staging` workflow originally failed at "Apply migrations to staging" with "Access token not provided" — it was still using `supabase link` with an account-wide personal access token. Fixed: `.github/workflows/staging.yml` and `promote.yml` now connect straight to each environment's own database with `supabase db push --db-url`, never a token that can see every Supabase project in the account, guarded by a repository variable that checks the URL points at the right project before anything runs.
@@ -995,6 +1012,22 @@ What I could not check: whether LiveKit's recorder can open the staging site fro
 Not in this piece: reactions replayed over a recording, and B-roll clips in the finished stream.
 
 Reviews needed before promotion (this piece): `app/api/artist/shows/[id]/recording/route.js` (new: the show's own artist asks whether the recording is ready; it writes that artist's own private row). `app/api/viewer/show/[id]/route.js` (now names a public recording by id for an ended show). `app/api/egress/webhook/route.js` and `app/api/egress/verify/route.js` (now ignore a camera's own file). `lib/pipeline/cameraRecordings.js` (per-camera recording is on by default where the real recorder runs: paid exports).
+
+**Piece 12: the recording that was not saved (your screenshots of 24 Dec, 01:07).**
+
+What staging recorded for that show (I read it, I changed nothing there):
+- The recorder's first start failed with "requested room does not exist", because Go live came before the room was open. The keeper started it again two seconds later, as it is built to. Nothing for you to do.
+- The recorder then ran for 387 seconds, the whole show.
+- The upload of the file was refused: "S3 upload failed: 413 EntityTooLarge". The reason and the fix are at the top of this file ("Blocking recordings right now").
+- Perform worked: 1 performance (Auto director, about 4 minutes 16 seconds), 64 decisions written (47 cuts each with its sound facts, 17 camera moves), 16 chunks of sound facts, 5 camera recordings started.
+- All 5 camera rows said "complete". None of the 5 files is in storage. That was my fault: a row was marked complete when the recorder was asked to stop, before its upload.
+
+What this build changes:
+- [ ] **Open that show's post-show page again** (after this build is on staging). The card should now read: "The recording could not be saved. It was too big for the storage it is kept in, which refuses a file of that size. Nothing was wrong with your show or your devices. What the recorder said: S3 upload failed: 413 EntityTooLarge". That recording is gone: as far as I know LiveKit does not keep a file it could not upload, and I have no way in to LiveKit to look.
+- A camera's row now gets LiveKit's final answer after the upload: the file's size and name, or the recorder's error. Opening the post-show page is what fetches it. Opening that show's page again will write the true reason on its five rows, if LiveKit still holds its record of them.
+- The server no longer checks the bucket every five seconds for a recording the recorder has already said failed (that show wrote 65 health events).
+
+Reviews needed before promotion (this piece): `supabase/migrations/20261224090000_camera_recording_outcome.sql` (three new columns on a director table that stays closed to every key a browser holds). `app/api/egress/webhook/route.js` (a camera's finished file now writes its outcome on its own training row; still never a recording an artist can publish). `app/api/artist/shows/[id]/recording/route.js` (also brings the show's camera rows up to date; returns `cause` and `pending`).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

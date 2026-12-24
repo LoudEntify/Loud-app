@@ -170,7 +170,12 @@ On from 23 December, wherever the real recorder runs. One file per camera per pe
 | `role`, `slot`, `device_identity`, `track_sid` | Which camera and the job it held. |
 | `bucket`, `object_path` | Where the video file is. Video only. The table refuses a row that claims sound. |
 | `started_at`, `started_offset_ms`, `ended_at` | When in the show the file begins and ends. |
-| `status` | `recording`, `complete` or `failed`. |
+| `status` | `recording`, `complete` or `failed`. Until `checked_at` is set this is only what was hoped at the moment the recorder was asked to stop. |
+| `checked_at` | When LiveKit's final answer was written, after the upload. Since 24 December. |
+| `size_bytes` | The size of the saved file, from LiveKit. |
+| `error` | The recorder's own words when the file was not saved. |
+
+**Use a file only where `checked_at` is set and `status` is `complete`.** A recorder stops first and uploads second, and the upload can fail. On the first real show (24 December, show `fa369ba1`) five rows said `complete` and no file had been saved: storage refused every upload as too large, because the Supabase plan caps a file at 50 MB. Those files do not exist. Camera files will only arrive once the storage plan is upgraded (see `docs/NEEDS_KOREY.md`, top). The decisions, sound facts and performance rows of that show are real and usable: 1 performance, 47 cuts each with sound facts, 17 camera moves, 16 chunks of sound.
 
 ### Kept elsewhere, and joinable by show
 

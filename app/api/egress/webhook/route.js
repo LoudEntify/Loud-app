@@ -3,6 +3,7 @@ import { WebhookReceiver } from 'livekit-server-sdk';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyEgressResult } from '../../../../lib/egressVerification';
 import { isShowRecording } from '../../../../lib/pipeline/showRecording';
+import { isTrackEgress, recordCameraOutcome } from '../../../../lib/pipeline/cameraRecordings';
 
 // LiveKit's egress webhook — the automatic trigger for "did the
 // recording actually work".
@@ -82,6 +83,13 @@ export async function POST(request) {
   // recording, and neither may become a row an artist can publish
   // (lib/pipeline/showRecording.js).
   if (!isShowRecording(info)) {
+    // A camera's own file: write what became of it on its training row
+    // (size, or the recorder's error), and nothing else. 24 Dec: five
+    // such files failed to upload and their rows said 'complete'.
+    if (isTrackEgress(info)) {
+      const cam = await recordCameraOutcome(admin, info);
+      return NextResponse.json({ ok: true, ignored: 'not a show recording', camera: cam.written ? cam.status : null });
+    }
     return NextResponse.json({ ok: true, ignored: 'not a show recording' });
   }
 
