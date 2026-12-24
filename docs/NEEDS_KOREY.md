@@ -2,22 +2,39 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
-## Blocking recordings right now: the storage plan (24 Dec)
+## Blocking recordings right now: the recorder's storage keys (24 Dec, corrected 16:30)
 
-Your first show on the paid LiveKit plan (24 Dec, 00:51 to 00:57) was recorded for its whole six and a half minutes. Then the storage refused the file. LiveKit's own words: "S3 upload failed: 413 EntityTooLarge". The five camera files for training did not arrive either.
+**I got the cause wrong the first time.** After the show of 00:51 I said the Supabase Free plan's 50 MB limit had refused the file. You upgraded to Pro and saved a 20 GB limit at 15:50. The show of 15:52 failed the same way. The upgrade was still needed (Free caps a file at 50 MB and holds 1 GB in all), but it was not what refused these uploads.
 
-The cause is not in the app. Recordings are kept in Supabase Storage, and your Supabase organisation ("Main Loudentify", which holds both Staging and Production) is on the Free plan. Supabase's Free plan refuses any single file over 50 MB and holds 1 GB in total. A six and a half minute show at full quality is about 200 MB (my estimate from the picture size, not measured: the file never arrived). No show longer than about a minute and a half fits.
+What I found the second time (read-only, on Staging):
+- The Staging project's own logs cover both uploads. Its storage did not receive one upload request from LiveKit, at 00:57 or at 16:02.
+- No file from LiveKit has ever been written to Staging. The two files in its `recordings` bucket are backing tracks you uploaded in the app.
+- So the "413 EntityTooLarge" came from somewhere else. The recorder's five storage variables in Vercel (`LIVEKIT_S3_...`) were set for the pilot, before Staging existed, and nothing in the app ever checked them. The likeliest reading is that they still point at another Supabase project, the pilot's or Production, which has its own file size limit. Which one, the card in step 1 will say.
+- I cannot see Vercel, so this is not yet confirmed. This build makes the app check it and say so.
 
-Only you can change this, because it is a paid plan on your account:
+**Step 1. Confirm it (one minute).** Open the post-show page of today's show again, after this build is on staging. The recording card will say one of two things:
+- "The recorder is set to save into a different Supabase project (...) than the one this site uses (htepkxumrwtpbkahdric)". That confirms it. Do step 2.
+- Still "It was too big for the storage it is kept in". Then the variables are right and the cause is something else. Tell me "still too big" and do not do step 2. I have one more lead (see the end of this section).
 
-- [ ] **Upgrade the Supabase organisation to Pro.** supabase.com, sign in, choose the organisation "Main Loudentify", then Billing, then change the plan to Pro. Supabase lists Pro at $25 a month for the organisation, plus about $10 a month for the second project, so about $35 a month for Staging and Production together. It includes 100 GB of file storage. Check the price on the page before you confirm: it is theirs to change.
-- [ ] **Raise the file size limit on Staging.** Open the Staging project, then Storage, then Settings. Set "Global file size limit" to 10 GB and save. (Pro allows up to 500 GB. 10 GB covers a show of about four hours.) Being on Pro is not enough by itself: the limit stays at 50 MB until you change this number.
-- [ ] **Do the same on Production** before the first real show there.
-- [ ] **Tell me "storage upgraded".** Then run a short show. I will read staging and confirm the recording and each camera file arrived, with their sizes.
+**Step 2. Give the recorder keys for Staging.**
+- [ ] Supabase, project **Staging**, then Storage, then **S3** (under Configuration, on the left). Switch on "S3 protocol connection" if it is off. The page shows an **Endpoint** and a **Region**. Keep the page open.
+- [ ] On the same page press **New access key**. Name it `livekit-staging`. It shows an **Access key ID** and a **Secret access key**. The secret is shown once. Do not paste either into this chat.
+- [ ] Vercel, project `loud-app`, Settings, Environment Variables. For each of the five names below, look at which environments the existing entry is ticked for. If it is ticked for **Production** as well, do not change its value: the live pilot site uses it. Untick **Preview** on it and save, then add a new entry with the same name ticked for **Preview** only.
+  - `LIVEKIT_S3_ENDPOINT`: the Endpoint from the Supabase page. It must contain `htepkxumrwtpbkahdric`.
+  - `LIVEKIT_S3_REGION`: the Region from the Supabase page.
+  - `LIVEKIT_S3_ACCESS_KEY`: the Access key ID.
+  - `LIVEKIT_S3_SECRET`: the Secret access key.
+  - `LIVEKIT_S3_BUCKET`: `recordings`
+- [ ] Vercel, Deployments, the latest staging one, **Redeploy**.
+- [ ] Tell me "keys set" and run a show of two or three minutes with one performance. I will read Staging and confirm the recording and each camera file arrived, with their sizes.
 
-Until then: the show, the finished stream to viewers, Perform, the cuts, the sound facts and the thumbs all work. Only the files are not kept. The post-show page now says why in plain words.
+What this build does until then: the recorder is no longer handed storage in another project. The show, the finished stream, Perform, the cuts and the sound facts all work as before. The post-show card says "This show was not recorded" and why. Nothing more from a staging test show is sent to a project it does not belong in.
 
-What I did not do, and why: I could have cut the recording into many small pieces so each one fits under 50 MB. I rejected it. The Free plan still holds only 1 GB in total, which is two or three shows, and the playback I built on 23 Dec would have to be rebuilt for pieces. The other option, lowering the picture quality until a show fits, would also lower what viewers see, because the recording and the stream are the same picture.
+Not known:
+- Whether any small file from the staging test shows did land in that other project (a camera file of under a minute would have been under its 50 MB limit). I have not looked at the pilot project or at Production, and will not without your word.
+- One more possible cause, if step 1 says "still too big", or if a show after step 2 fails the same way: Staging's storage service is on version 1.112.1. Supabase's own notes say versions before 1.112.22 (released 21 Dec) refuse one kind of upload above 8 MB a piece with this same "413 EntityTooLarge". Whether LiveKit's uploads are of that kind I cannot tell from here. If it comes to that I will say what to do next.
+
+Still to do before the first real show on Production: raise its "Global file size limit" too (Production project, Storage, Settings; I have only seen Staging's), and give Vercel's Production environment recorder keys made in the Production project when staging is promoted.
 
 ## Blocking right now: the staging database URL has the wrong password
 
@@ -1028,6 +1045,18 @@ What this build changes:
 - The server no longer checks the bucket every five seconds for a recording the recorder has already said failed (that show wrote 65 health events).
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261224090000_camera_recording_outcome.sql` (three new columns on a director table that stays closed to every key a browser holds). `app/api/egress/webhook/route.js` (a camera's finished file now writes its outcome on its own training row; still never a recording an artist can publish). `app/api/artist/shows/[id]/recording/route.js` (also brings the show's camera rows up to date; returns `cause` and `pending`).
+
+**Piece 13: the recorder's storage is checked against the site's own project (your screenshots of 24 Dec, 16:03).**
+
+The show of 15:52 (10 minutes, 1 performance, 113 decisions, 25 chunks of sound facts) failed to save exactly as the first did, after the plan was Pro and the limit 20 GB. The reason and the steps are at the top of this file.
+
+Two things from PR #130 did work on this show, for the first time against real LiveKit:
+- The card gave the recorder's own words at once.
+- The three camera rows were marked `failed` with the recorder's error six seconds after the show ended, instead of `complete`.
+
+- [ ] **Open today's post-show page again** once this build is on staging, and tell me which of the two sentences in step 1 (top of this file) the card shows.
+
+Reviews needed before promotion (this piece): `lib/pipeline/recorderStorage.js` (new: reads the recorder's storage address and the site's own; never a key). `lib/pipeline/livekitEgress.js` and `lib/pipeline/cameraRecordings.js` (the recorder is given no storage when that storage is another Supabase project). `app/api/artist/shows/[id]/recording/route.js` (writes one `recorder_storage` health event per show with the storage host and the two project refs; returns `storage`).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

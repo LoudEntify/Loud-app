@@ -190,7 +190,7 @@ test('the webhook\'s way in: one finished camera file, written once, and never t
 test('wired: the post-show question writes both answers, the screens keep asking while a camera file uploads, and the table has its three columns', () => {
   const route = read('app/api/artist/shows/[id]/recording/route.js');
   assert.ok(route.includes('const cams = o.show.actual_ended_at ? await within(CAMERA_RECORDINGS_TIMEOUT_MS, reconcileCameraRecordings(admin, { show: o.show })) : null;'), 'never waited on for longer than the heartbeat would');
-  assert.ok(route.includes("cause: r.state === 'failed' ? recorderCause(r.reason) : null"));
+  assert.ok(route.includes("cause: r.state === 'failed' && !storageLine ? recorderCause(r.reason) : null"), 'and no cause is read from a refusal by another project (tests/recorder-storage.test.mjs)');
   assert.ok(route.includes('pending: Number(cams?.waiting) > 0'));
   assert.ok(!/error:\s*cams|cams\.lastError|cams\.reason/.test(route), 'what became of a training file is not the artist\'s to read');
   const card = read('components/artist/ShowRecording.jsx');
