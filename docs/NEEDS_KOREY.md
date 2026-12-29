@@ -1081,6 +1081,14 @@ What exists after this piece: the database allows a group show, and the rules ar
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261229200000_group_shows.sql` (three check constraints on `shows`, one on `show_slots`, one index; `show_slots` keeps zero policies).
 
+**Piece 16, part 2 of 6 (29 Dec): the server can book a group show, seat the artists and change the stage.**
+
+Still nothing to test on a device. No screen offers a group show yet. I tested it by calling the server directly on a local copy: booked a show with three invited artists, two accepted, the host put one on stage, she ended her own turn, and every person who should be refused was refused.
+
+- [ ] **Before the launch show, on production:** add the variable `LOUD_GROUP_SHOWS` with the value `on` in Vercel for Production. Without it nobody can book a group show there. After launch, remove it or set it to `off` and group shows stop being offered. I do not touch Production; this one is yours.
+
+Reviews needed before promotion (this piece): who may change the stage (`lib/pipeline/groupShow.js` `decideGroupStage`, `lib/pipeline/groupSeats.js` `loadSeatedShow` and `changeGroupStage`, `app/api/artist/shows/[id]/stage/route.js`); the accept route now claims the invited seat and leaves `artist_b_id` alone for a group show (`app/api/artist/invite/accept/route.js`); a guest is refused by every other show route.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

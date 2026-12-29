@@ -46,14 +46,32 @@ A last row that is not full is centred.
 
 | Piece | What | State |
 |---|---|---|
-| 1 | The database allows it; seats, stage rules and both layouts, with tests | This change |
-| 2 | Scheduling a group show with its invites; accepting a seat; the stage route; who is in the show, for every screen | Next |
-| 3 | The composing page draws the grid and the stage from the artists in the room | After 2 |
+| 1 | The database allows it; seats, stage rules and both layouts, with tests | Done, 29 Dec (#136) |
+| 2 | Booking a group show with its invites; accepting a seat; the stage route; who is in the show, for every screen | Done, 29 Dec (#137). Server only: no screen offers it yet |
+| 3 | The composing page draws the grid and the stage from the artists in the room | Next |
 | 4 | The host's board and a guest's screen on the website: join, see everybody, Talk, Perform and who | After 3 |
 | 5 | The same on the phone | After 4 |
 | 6 | What a viewer sees if the finished stream is not there; the schedule and Discover cards; a rehearsal run sheet | After 5 |
 
-Nothing can be run until piece 4. Nothing can be scheduled until piece 2.
+Nothing can be run until piece 4. Until then a group show can be booked only by calling the server directly, which is how piece 2 was tested.
+
+## What the server does (piece 2)
+
+| Call | Who | What |
+|---|---|---|
+| `POST /api/artist/shows` with `mode: "group"` and `invitees: [usernames]` | Any artist, where group shows are switched on | Books the show. Two to nine other artists. Every name is checked first; one wrong name books nothing. Each gets seat b onward, their own invite and a notification. |
+| `POST /api/artist/invite/accept` | The invited artist only | Takes the seat the invite is for. |
+| `GET /api/artist/shows/:id/stage` | The host and every artist who has accepted | Who is in the show, who has accepted, who is on stage. Never an invite or an account id. |
+| `POST /api/artist/shows/:id/stage` with `action: "perform"` and `seat`, or `action: "talk"` | The host. The artist on stage may send `talk` to end their own turn. | Changes the stage. Audited. |
+| `GET /api/artist/shows` | Any artist | Now also lists group shows the artist has a seat in, with `my_seat`. |
+
+A guest gets into the room through the same door a Versus guest uses (`/api/performer/join-show`), which already recognises any accepted seat by account.
+
+Everything else about a group show is still the host's alone: going live, ending, the look, the recording. Those routes ask `lib/artistShow.js`, which knows only the host of a group show. A route is opened to guests by name, not by default.
+
+**The switch.** `LOUD_GROUP_SHOWS`. Group shows can be booked on staging without it. On production they can be booked only when it is set to `on`. Setting it to `off`, or removing it on production, stops new ones being booked and changes nothing else. That is the roll back after launch.
+
+**Not built:** changing the line-up after booking (adding, removing or replacing an artist), inviting somebody with no account, a guest asking for the stage.
 
 ## Known before starting
 
