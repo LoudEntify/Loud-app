@@ -48,8 +48,8 @@ A last row that is not full is centred.
 |---|---|---|
 | 1 | The database allows it; seats, stage rules and both layouts, with tests | Done, 29 Dec (#136) |
 | 2 | Booking a group show with its invites; accepting a seat; the stage route; who is in the show, for every screen | Done, 29 Dec (#137). Server only: no screen offers it yet |
-| 3 | The composing page draws the grid and the stage from the artists in the room | Next |
-| 4 | The host's board and a guest's screen on the website: join, see everybody, Talk, Perform and who | After 3 |
+| 3 | The composing page draws the grid and the stage from the artists in the room; the performer's sound only while one performs | Done, 29 Dec (#138) |
+| 4 | Booking a group show from the schedule screen; the invite screen; the host's board and a guest's screen on the website: join, see everybody, Talk, Perform and who | Next. The first piece that can be tried |
 | 5 | The same on the phone | After 4 |
 | 6 | What a viewer sees if the finished stream is not there; the schedule and Discover cards; a rehearsal run sheet | After 5 |
 
@@ -72,6 +72,16 @@ Everything else about a group show is still the host's alone: going live, ending
 **The switch.** `LOUD_GROUP_SHOWS`. Group shows can be booked on staging without it. On production they can be booked only when it is set to `on`. Setting it to `off`, or removing it on production, stops new ones being booked and changes nothing else. That is the roll back after launch.
 
 **Not built:** changing the line-up after booking (adding, removing or replacing an artist), inviting somebody with no account, a guest asking for the stage.
+
+## What goes out to viewers (piece 3)
+
+The finished picture is drawn by the same page as every show (`components/ProgramFeedPage.jsx`), from the artists actually in the room. A seat nobody has joined from is not drawn. The stage reaches that page through the room's note, which the stage route writes the moment the host presses.
+
+**Sound.** While they talk, everybody is heard. While one performs, only the performer is heard in the stream and the recording. Nine other open microphones, each playing the performance back through a speaker, would otherwise sit under the song. This is the finished programme only. What the artists hear from each other is decided on their own screens in piece 4.
+
+Checked by running the real drawing code in a browser with ten stand-in cameras, tall and wide: the grid, the main stage, the thumbnails above it. Not yet seen with ten real cameras in a real room.
+
+**Known gap.** If the show's own stream cannot be started and the recorder falls back to the pilot's page, that page does not know a group show and will draw it as a solo show. The show still goes out.
 
 ## Known before starting
 

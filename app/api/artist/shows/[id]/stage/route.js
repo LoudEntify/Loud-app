@@ -17,6 +17,7 @@ import { correlationFrom, withCorrelation } from '../../../../../../lib/correlat
 import { recordAuditEvent } from '../../../../../../lib/audit';
 import { isGroupShow, seatOnStage } from '../../../../../../lib/pipeline/groupShow';
 import { loadSeatedShow, seatsForScreen, changeGroupStage } from '../../../../../../lib/pipeline/groupSeats';
+import { pushRoomState } from '../../../../../../lib/roomNote';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,11 @@ export async function POST(request, { params }) {
   let body; try { body = await request.json(); } catch { body = {}; }
   const r = await changeGroupStage(admin, { show, seats, by: slot, action: body.action, target: body.seat ?? null });
   if (!r.ok) return withCorrelation(NextResponse.json({ error: r.error, reason: r.reason }, { status: r.status }), cid);
+  // The page that composes the finished picture reads the stage from the
+  // room's note. It is written at once, so the picture changes when the
+  // host presses, not at the next heartbeat. It never throws; if it
+  // cannot be written the board's heartbeat writes it within seconds.
+  if (r.changed) await pushRoomState(show.room_name, { program: show.program || null, versusView: r.view, showLook: show.look || null, now: true });
   if (r.changed) await recordAuditEvent(admin, { actorType: 'artist', actorId: auth.user.id, action: 'show.group_stage_changed', subjectType: 'show', subjectId: show.id, correlationId: cid, before: { view: show.versus_view }, after: { view: r.view, by: slot } });
   return withCorrelation(NextResponse.json({ ok: true, ...(r.noop ? { noop: r.noop } : {}), ...(await reply(admin, { show, seats, slot, me: auth.user.id, view: r.view })) }), cid);
 }

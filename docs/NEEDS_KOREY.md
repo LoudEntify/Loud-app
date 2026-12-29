@@ -1089,6 +1089,14 @@ Still nothing to test on a device. No screen offers a group show yet. I tested i
 
 Reviews needed before promotion (this piece): who may change the stage (`lib/pipeline/groupShow.js` `decideGroupStage`, `lib/pipeline/groupSeats.js` `loadSeatedShow` and `changeGroupStage`, `app/api/artist/shows/[id]/stage/route.js`); the accept route now claims the invited seat and leaves `artist_b_id` alone for a group show (`app/api/artist/invite/accept/route.js`); a guest is refused by every other show route.
 
+**Piece 16, part 3 of 6 (29 Dec): what goes out to viewers.**
+
+The page that makes the finished picture now draws a group show: the grid while they talk, the performer with thumbnails while one performs. While one performs, only the performer's sound goes out. I ran the real drawing code in a browser with ten stand-in cameras and sent you the picture. Still nothing to try on a device: the screens come next.
+
+- [ ] **Say if you want the other artists heard while one performs.** I have made it the performer only, because nine open microphones in nine rooms would echo the song. It is a one-line change.
+
+Reviews needed before promotion (this piece): none on protected paths.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

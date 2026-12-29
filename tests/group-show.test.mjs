@@ -156,3 +156,64 @@ test('the composing page asks the one layout function, and solo and Versus are e
   assert.deepEqual(composeLayout({ mode: 'versus', view: 'conversation' }).layers.map((l) => l.role), ['half', 'half']);
   assert.deepEqual(composeLayout({ mode: 'versus', view: 'e_performing' }).view, 'conversation', 'a Versus has no seat e');
 });
+
+// ── Piece 3: the page that composes the finished picture ──────────
+import { stageFor } from '../lib/player/liveRoomRules.js';
+import { soundOnAir } from '../lib/pipeline/groupShow.js';
+
+const cam = (identity) => ({ identity, track: { sid: identity } });
+const room = (seats) => seats.map((s) => cam(`contestant-${s}-1a2b3c4d`));
+
+test('the composing page: a grid of the artists whose pictures are arriving, from the room itself', () => {
+  const five = stageFor({ cameras: room(['a', 'b', 'c', 'd', 'e']), mode: 'group', view: 'conversation', orientation: 'portrait' });
+  assert.deepEqual(five.map((l) => [l.slot, l.role, l.camera.identity]), [['a', 'cell', 'contestant-a-1a2b3c4d'], ['b', 'cell', 'contestant-b-1a2b3c4d'], ['c', 'cell', 'contestant-c-1a2b3c4d'], ['d', 'cell', 'contestant-d-1a2b3c4d'], ['e', 'cell', 'contestant-e-1a2b3c4d']]);
+  assert.deepEqual(five[0].rect, { x: 0, y: 0, w: 0.5, h: 1 / 3 }, 'as shares of the frame, which is what the stage draws from');
+  for (const l of five) assert.ok(l.rect.x >= 0 && l.rect.y >= 0 && l.rect.x + l.rect.w <= 1.0001 && l.rect.y + l.rect.h <= 1.0001);
+  // Seats nobody has joined from are simply not drawn: h and j with nobody between.
+  assert.deepEqual(stageFor({ cameras: room(['j', 'a', 'h']), mode: 'group', view: 'conversation', orientation: 'portrait' }).map((l) => l.slot), ['a', 'h', 'j']);
+  // Wide show.
+  assert.deepEqual(stageFor({ cameras: room(['a', 'b', 'c', 'd', 'e', 'f']), mode: 'group', view: 'conversation', orientation: 'landscape' })[5].rect, { x: 2 / 3, y: 0.5, w: 1 / 3, h: 0.5 });
+});
+
+test('the composing page: the performer full frame with the others as thumbnails; back to the grid if their picture drops', () => {
+  const on = stageFor({ cameras: room(['a', 'b', 'c', 'd']), mode: 'group', view: 'c_performing', orientation: 'portrait' });
+  assert.deepEqual(on.map((l) => `${l.slot}:${l.role}`), ['c:full', 'a:thumb', 'b:thumb', 'd:thumb']);
+  assert.deepEqual(on[0].rect, { x: 0, y: 0, w: 1, h: 1 });
+  assert.ok(on.slice(1).every((l) => l.rect.w < 0.2 && l.rect.y > 0.75), 'small, along the bottom');
+  const dropped = stageFor({ cameras: room(['a', 'b', 'd']), mode: 'group', view: 'c_performing', orientation: 'portrait' });
+  assert.deepEqual(dropped.map((l) => `${l.slot}:${l.role}`), ['a:cell', 'b:cell', 'd:cell']);
+  assert.deepEqual(stageFor({ cameras: room(['d']), mode: 'group', view: 'conversation' }).map((l) => `${l.slot}:${l.role}`), ['d:full'], 'one artist alone');
+  assert.deepEqual(stageFor({ cameras: [], mode: 'group', view: 'conversation' }), [], 'nobody yet: nothing to draw, and the stream still starts');
+  // An artist with a second camera on a stand is still one picture.
+  const two = stageFor({ cameras: [...room(['a', 'b', 'c']), cam('camfeed-b-close-9f9f9f9f')], mode: 'group', view: 'conversation', orientation: 'portrait' });
+  assert.deepEqual(two.map((l) => l.slot), ['a', 'b', 'c']);
+  // Solo and Versus are drawn as before.
+  assert.deepEqual(stageFor({ cameras: room(['a']), mode: 'solo' }).map((l) => l.role), ['full']);
+  assert.deepEqual(stageFor({ cameras: room(['a', 'b']), mode: 'versus', view: 'a_performing' }).map((l) => `${l.slot}:${l.role}`), ['a:full', 'b:corner']);
+});
+
+test('sound in the finished programme: everybody while they talk, only the performer while one performs', () => {
+  for (const slot of ['a', 'c', 'j']) assert.equal(soundOnAir({ mode: 'group', view: 'conversation', slot }), true);
+  assert.deepEqual(['a', 'b', 'c', 'j', null].map((slot) => soundOnAir({ mode: 'group', view: 'c_performing', slot })), [false, false, true, false, false]);
+  // Never applied to a solo show or a Versus.
+  assert.equal(soundOnAir({ mode: 'versus', view: 'a_performing', slot: 'b' }), true);
+  assert.equal(soundOnAir({ mode: 'solo', view: 'conversation', slot: 'a' }), true);
+  assert.equal(soundOnAir(), true);
+});
+
+test('the wiring: the recorder is told it is a group show, the page draws it, and the stage reaches the page at once', () => {
+  assert.match(read('lib/pipeline/livekitEgress.js'), /layout: performanceMode === 'versus' \|\| performanceMode === 'group' \? performanceMode : 'solo'/);
+  const page = read('components/ProgramFeedPage.jsx');
+  assert.match(page, /asked === 'versus' \|\| asked === 'group' \? asked : 'solo'/);
+  assert.match(page, /s\.el\.muted = !soundOnAir\(\{ mode: layout, view: state\.versusView \|\| 'conversation', slot: s\.slot \}\)/);
+  assert.match(page, /mode: layout,/);
+  // A viewer who is handed the cameras directly sees the same layout.
+  assert.match(read('lib/player/feedSession.js'), /s\.performance_mode === 'group' \? s\.performance_mode : 'solo'/);
+  // Thumbnails sit above the main picture, like the Versus corner.
+  const stage = read('lib/player/programStage.js');
+  assert.match(stage, /const isInset = \(role\) => role === 'corner' \|\| role === 'thumb';/);
+  assert.ok(!/L\.role === 'corner'/.test(stage), 'every placement asks isInset');
+  // The stage route writes the room's note itself, before the audit, only on a real change.
+  const route = read('app/api/artist/shows/[id]/stage/route.js');
+  assert.match(route, /if \(r\.changed\) await pushRoomState\(show\.room_name, \{ program: show\.program \|\| null, versusView: r\.view, showLook: show\.look \|\| null, now: true \}\);/);
+});
