@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reconcileShowRecording, recorderErrorOnRow, readRecorder, UPLOAD_GRACE_MS } from '../lib/pipeline/showRecording.js';
 import { recordingLine, recorderCause } from '../lib/pipeline/recordingWords.js';
-import { cameraOutcome, reconcileCameraRecordings, recordCameraOutcome, CAMERA_OUTCOME_GIVE_UP_MS } from '../lib/pipeline/cameraRecordings.js';
+import { cameraOutcome, reconcileCameraRecordings, recordCameraOutcome, CAMERA_OUTCOME_GIVE_UP_MS, fileOf, fileInStorage, NO_FILE_REPORTED, NO_FILE_IN_STORAGE } from '../lib/pipeline/cameraRecordings.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -59,8 +59,9 @@ async function verify(admin, info, { showId }) {
 const lk = (exports) => { const calls = []; return { calls, async listEgress(q) { calls.push(q); return exports; }, egress: { async listEgress(q) { calls.push(q); return exports; } } }; };
 
 /** director_camera_recordings, with the filters the outcome check uses. */
-function camAdmin(rows) {
-  const api = { rows: rows.map((r) => ({ checked_at: null, size_bytes: null, error: null, ...r })), reads: 0 };
+function camAdmin(rows, { listing = [], listError = null } = {}) {
+  const api = { rows: rows.map((r) => ({ checked_at: null, size_bytes: null, error: null, bucket: 'recordings', ...r })), reads: 0, lists: [] };
+  api.storage = { from: (bucket) => ({ async list(folder, opts) { api.lists.push([bucket, folder, opts]); return listError ? { data: null, error: { message: listError } } : { data: listing, error: null }; } }) };
   const match = (f, nulls) => (r) => Object.entries(f).every(([k, v]) => r[k] === v) && nulls.every((k) => r[k] == null);
   api.from = (table) => {
     assert.equal(table, 'director_camera_recordings');
@@ -206,4 +207,83 @@ test('wired: the post-show question writes both answers, the screens keep asking
   assert.ok(sql.trim().endsWith("notify pgrst, 'reload schema';"));
   const back = read('supabase/rollbacks/20261224090000_camera_recording_outcome.sql');
   for (const col of ['checked_at', 'size_bytes', 'error']) assert.ok(back.includes(`drop column if exists ${col}`), col);
+});
+
+// ── 29 Dec: the first show whose files reached storage, and the rows said they had not ──
+// Show e0e90346, 15:07 to 15:10. In the bucket at 15:10:24 to 15:10:26: the show's recording (75 MB) and three
+// camera files of 28, 50 and 51 MB, each with a small .json beside it. At 15:10:30 all three camera rows were
+// marked failed, "The recorder finished and reported no file". LiveKit had named the file in the older single
+// `result.file`, not in the `fileResults` list this module read.
+const E0 = 'e0e90346-df64-4ae1-ac90-0c4c53254db0';
+const FOLDER = `training/cameras/${E0}`;
+const base = (role, sid) => `p1-a-${role}-${sid}-1798556886811`;
+const BUCKET_29_DEC = [
+  { name: `${base('close', 'TR_VCHkhUVssqDdE3')}.webm`, metadata: { size: 28297567, mimetype: 'video/webm' } },
+  { name: 'EG_bg7Qpbhi6WPh.json', metadata: { size: 505, mimetype: 'application/json' } },
+  { name: 'EG_RWMzm2wGaZqE.json', metadata: { size: 503, mimetype: 'application/json' } },
+  { name: 'EG_BqsZEjyFK92P.json', metadata: { size: 503, mimetype: 'application/json' } },
+  { name: `${base('side', 'TR_VCZCGJLXXG3VVR')}.webm`, metadata: { size: 50645797, mimetype: 'video/webm' } },
+  { name: `${base('main', 'TR_VCwoUPgnt2BmkD')}.webm`, metadata: { size: 50091183, mimetype: 'video/webm' } },
+];
+const SHOW_E0 = { ...SHOW, id: E0, room_name: 'show-6dea49c7' };
+const rowE0 = (id, role, sid, over = {}) => ({ session_id: E0, egress_id: id, status: 'complete', object_path: `${FOLDER}/${base(role, sid)}`, started_at: '2026-12-29T15:08:06Z', ...over });
+
+test('the file LiveKit wrote is read from wherever LiveKit says it: the list, or the older single result', () => {
+  const f = { filename: `${FOLDER}/x.webm`, size: 50091183n };
+  assert.equal(fileOf({ fileResults: [f] }), f);
+  assert.equal(fileOf({ fileResults: [], result: { case: 'file', value: f } }), f, 'a track export, 29 Dec');
+  assert.equal(fileOf({ file_results: [f] }), f);
+  assert.equal(fileOf({ file: f }), f);
+  assert.equal(fileOf({ fileResults: [], result: { case: 'stream', value: {} } }), null);
+  assert.equal(fileOf({ fileResults: [], result: { case: undefined } }), null);
+  assert.equal(fileOf(null), null);
+  const done = cameraOutcome(cam('EG_1', 'TR_1', { fileResults: [], result: { case: 'file', value: f } }));
+  assert.deepEqual([done.status, done.size_bytes, done.object_path, done.error], ['complete', 50091183, `${FOLDER}/x.webm`, null]);
+});
+
+test('storage has the last word on whether a file exists', () => {
+  assert.deepEqual(fileInStorage(`${FOLDER}/${base('main', 'TR_VCwoUPgnt2BmkD')}`, BUCKET_29_DEC), { object_path: `${FOLDER}/${base('main', 'TR_VCwoUPgnt2BmkD')}.webm`, size_bytes: 50091183 });
+  assert.equal(fileInStorage(`${FOLDER}/${base('main', 'TR_other')}`, BUCKET_29_DEC), null, 'another track\'s file is not this one\'s');
+  assert.equal(fileInStorage(`${FOLDER}/EG_bg7Qpbhi6WPh`, BUCKET_29_DEC), null, 'the small .json LiveKit writes beside a file is not the file');
+  assert.equal(fileInStorage(`${FOLDER}/a`, [{ name: 'a.webm', metadata: { size: 0 } }]), null, 'an empty object is not a file');
+  assert.equal(fileInStorage(`${FOLDER}/a`, [{ name: 'ab.webm', metadata: { size: 9 } }]), null, 'a longer name is a different file');
+  assert.deepEqual(fileInStorage(`${FOLDER}/a.mp4`, [{ name: 'a.mp4', metadata: { size: 9 } }]), { object_path: `${FOLDER}/a.mp4`, size_bytes: 9 }, 'a path that already has its extension');
+  assert.equal(fileInStorage('', BUCKET_29_DEC), null);
+  assert.equal(fileInStorage(`${FOLDER}/a`, null), null);
+});
+
+test('29 Dec, put right: three rows closed as "reported no file" are found in storage and become complete, with their sizes', async () => {
+  const closed = { status: 'failed', error: NO_FILE_REPORTED, checked_at: '2026-12-29T15:10:30.000Z' };
+  const admin = camAdmin([rowE0('EG_BqsZEjyFK92P', 'main', 'TR_VCwoUPgnt2BmkD', closed), rowE0('EG_RWMzm2wGaZqE', 'side', 'TR_VCZCGJLXXG3VVR', closed), rowE0('EG_bg7Qpbhi6WPh', 'close', 'TR_VCHkhUVssqDdE3', closed)], { listing: BUCKET_29_DEC });
+  const asked = lk([]);
+  const r = await reconcileCameraRecordings(admin, { show: SHOW_E0, env: REAL, clients: asked, now: Date.parse('2026-12-29T15:30:00Z') });
+  assert.deepEqual(r, { ok: true, checked: 3, complete: 3, failed: 0, waiting: 0 });
+  assert.deepEqual(admin.rows.map((x) => [x.status, x.size_bytes, x.error, x.object_path.endsWith('.webm')]), [['complete', 50091183, null, true], ['complete', 50645797, null, true], ['complete', 28297567, null, true]]);
+  assert.deepEqual(admin.lists, [['recordings', FOLDER, { limit: 1000 }]], 'one look in the folder for all three');
+  assert.equal(asked.calls.length, 0, 'LiveKit is not asked: nothing is waiting on it');
+  // Asked again: nothing is doubted any more, so storage is not listed again.
+  assert.deepEqual(await reconcileCameraRecordings(admin, { show: SHOW_E0, env: REAL, clients: asked }), { ok: true, checked: 0, complete: 0, failed: 0, waiting: 0 });
+  assert.equal(admin.lists.length, 1);
+});
+
+test('a recorder that names no file and gives no error: the file is looked for before the row says there is none', async () => {
+  const silent = (id, sid) => cam(id, sid, { fileResults: [], endedAt: NS(Date.parse('2026-12-29T15:10:26Z')) });
+  // The file is there.
+  const there = camAdmin([rowE0('EG_m', 'main', 'TR_VCwoUPgnt2BmkD')], { listing: BUCKET_29_DEC });
+  assert.deepEqual(await reconcileCameraRecordings(there, { show: SHOW_E0, env: REAL, exports: [silent('EG_m', 'TR_VCwoUPgnt2BmkD')], now: 1 }), { ok: true, checked: 1, complete: 1, failed: 0, waiting: 0 });
+  assert.deepEqual([there.rows[0].status, there.rows[0].size_bytes, there.rows[0].ended_at], ['complete', 50091183, '2026-12-29T15:10:26.000Z']);
+  // The file is not there: failed, in words that say storage was looked in, and it is not looked for again.
+  const gone = camAdmin([rowE0('EG_x', 'main', 'TR_nowhere')], { listing: BUCKET_29_DEC });
+  assert.deepEqual(await reconcileCameraRecordings(gone, { show: SHOW_E0, env: REAL, exports: [silent('EG_x', 'TR_nowhere')], now: 1 }), { ok: true, checked: 1, complete: 0, failed: 1, waiting: 0, lastError: NO_FILE_IN_STORAGE });
+  assert.deepEqual([gone.rows[0].status, gone.rows[0].error], ['failed', NO_FILE_IN_STORAGE]);
+  await reconcileCameraRecordings(gone, { show: SHOW_E0, env: REAL, exports: [] });
+  assert.equal(gone.lists.length, 1);
+  // Storage cannot be listed: nothing is written, and the row waits for the next ask.
+  const down = camAdmin([rowE0('EG_y', 'main', 'TR_VCwoUPgnt2BmkD')], { listError: 'storage is unavailable' });
+  assert.deepEqual(await reconcileCameraRecordings(down, { show: SHOW_E0, env: REAL, exports: [silent('EG_y', 'TR_VCwoUPgnt2BmkD')], now: 1 }), { ok: true, checked: 0, complete: 0, failed: 0, waiting: 1, lastError: 'storage is unavailable' });
+  assert.deepEqual([down.rows[0].status, down.rows[0].checked_at], ['complete', null]);
+  // A recorder's own error is still believed without looking: storage is not asked.
+  const refusedRow = camAdmin([rowE0('EG_z', 'main', 'TR_VCwoUPgnt2BmkD')], { listing: BUCKET_29_DEC });
+  await reconcileCameraRecordings(refusedRow, { show: SHOW_E0, env: REAL, exports: [cam('EG_z', 'TR_z', { error: TOO_BIG, fileResults: [] })], now: 1 });
+  assert.deepEqual([refusedRow.rows[0].status, refusedRow.rows[0].error, refusedRow.lists.length], ['failed', TOO_BIG, 0]);
 });
