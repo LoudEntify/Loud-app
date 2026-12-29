@@ -59,16 +59,18 @@ export async function GET(request, { params }) {
 }
 
 /**
- * Write down, once per show, where the recorder was set to save when a
- * show ended with no recording: the storage host and the two project
- * refs. This is how a wrong storage setting is seen from the database,
+ * Write down where the recorder was set to save when a show ended with
+ * no recording: the storage host and the two project refs. Once per
+ * show for as long as the answer is the same; again when it changes, so
+ * that a setting put right can be seen to be right. This is how a wrong storage setting is seen from the database,
  * without anybody opening Vercel. Never a key. Never in the way of the
  * answer.
  */
 async function noteRecorderStorage(admin, showId, storage) {
   try {
-    const { data } = await admin.from('health_events').select('id').eq('show_id', String(showId)).eq('event_type', 'recorder_storage').limit(1);
-    if (data?.length) return;
+    const { data } = await admin.from('health_events').select('detail').eq('show_id', String(showId)).eq('event_type', 'recorder_storage').order('id', { ascending: false }).limit(1);
+    const last = data?.[0]?.detail;
+    if (last && last.state === storage.state && last.recorderRef === storage.recorderRef && last.siteRef === storage.siteRef) return;
     await admin.from('health_events').insert({ show_id: String(showId), participant_identity: null, role: 'egress', event_type: 'recorder_storage', detail: storage, client_ts: new Date().toISOString() });
   } catch { /* a note, not a gate */ }
 }
