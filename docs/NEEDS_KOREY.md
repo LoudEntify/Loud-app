@@ -1069,6 +1069,18 @@ Reviews needed before promotion (this piece): `lib/supabaseAdmin.js` (the servic
 
 Reviews needed before promotion (this piece): `lib/pipeline/cameraRecordings.js` (reads the file from either place LiveKit reports it; lists the show's training folder in storage with the service role to settle a doubtful row).
 
+**Piece 16: group shows, three to ten artists (your message of 29 Dec, 19:45). Piece 1 of 6.**
+
+Yes, we can, and it is started. The plan and the order are in `docs/GROUP_SHOW.md`.
+
+What exists after this piece: the database allows a group show, and the rules are written and tested for seats (host plus up to nine guests), for the stage (the host chooses who performs and calls everybody back to talk), and for the two pictures (the grid, and the main stage with thumbnails).
+
+- [ ] **Nothing to test on a device yet.** A group show cannot be scheduled until piece 2 and cannot be run until piece 4.
+- [ ] **Look at the picture of the two layouts I sent in the chat** and say if you want anything different: where the thumbnails sit, or how ten are arranged. It is cheap to change now.
+- [ ] **Run one Versus on staging when you can.** None has ever been run there. A group show reuses the same seats and invites, so a two-artist rehearsal will find problems that ten artists would also hit.
+
+Reviews needed before promotion (this piece): `supabase/migrations/20261229200000_group_shows.sql` (three check constraints on `shows`, one on `show_slots`, one index; `show_slots` keeps zero policies).
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

@@ -21,6 +21,7 @@ Reader codes: **K** Korey, **U** Ugo, **A** the build agent.
 | `docs/YOUTUBE_ADDENDUM.md` | The product behaviour of YouTube delivery: composed picture, the three Versus views, viewer screen rules, delay, metering, quota and verification. Wins over older docs on viewer delivery. | K U A | Current |
 | `docs/BUILD_PLAN.md` | The six-phase plan (foundations, viewer web, artist and pipeline, native, website, hardening) with a status line per phase as of 2 October. | K U A | Current |
 | `docs/USER_JOURNEY.md` | The user journey and app map (29 September, decisions of 30 September): principles, roles, eight journeys, settings map, website pages, handover notes for Ugo. YouTube addendum and architecture v2 override it on delivery and Versus. | K U | Current |
+| `docs/GROUP_SHOW.md` | Group shows (three to ten artists): the design, the two layouts, the build order and what is untested. | U A | Current (29 Dec 2026) |
 | `docs/SCREEN_INVENTORY.md` | Every designed screen board, grouped by flow, with surface; board names match the files in `design/`. | U | Current |
 | `docs/Loudentify_PRD_User_Stories (4).xlsx` | The product requirements spreadsheet: 176 user stories with a "Build plan phase (v2)" column, a change log of 1 October, a legend, and a Scaling and Infrastructure sheet of 24 rows. Every pull request cites its row ids. | K U A | Current. `docs/CLAUDE.md` cites it without the "(4)" suffix. |
 | `docs/PROMPTS.md` | The eight prompts Korey sends to cloud build sessions, one per phase. | K | Current |
