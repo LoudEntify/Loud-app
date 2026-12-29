@@ -2,26 +2,29 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
-## Recordings: your keys are right; my check was wrong, and is fixed (29 Dec)
+## Recordings: the first files are saved (29 Dec, 15:10)
 
-**You did your part correctly.** The staging health notes show the recorder pointed at Staging's storage from 25 December. The two keys you entered are in and the branch setting works.
+**It worked.** Your show of 15:07 (`e0e90346`, 3 minutes 19 seconds, one performance) is the first whose files reached Staging's storage. I read them there:
 
-**What stopped the shows of 25 and 29 December from being recorded was my own check** (PR #131). It was meant to stop the recorder writing into a different Supabase project from the site's. It read the site's address from the wrong place and got the pilot's project (`jwnzhlfhwznatkrgsrqc`) instead of Staging (`htepkxumrwtpbkahdric`). So with your keys in, it called the right storage "a different project" and withheld it. That is the sentence in your screenshot. Nothing was sent anywhere; those two shows were simply not recorded.
+| File | Size | Length |
+|---|---|---|
+| The show's recording (`recordings/show-6dea49c7-1798556826465.mp4`) | 75.5 MB | 3 min 13 s |
+| Main camera (`.webm`) | 50.1 MB | the performance, about 2 min 20 s |
+| Side camera (`.webm`) | 50.6 MB | the same |
+| Close camera (`.webm`) | 28.3 MB | the same |
 
-Fixed in this build. The site's own project is now worked out the same way the build works it out, in two independent ways.
+The show before it, at 15:00 (`37f1062c`), was not recorded: it ran on the older deployment, which still had my faulty check.
 
-- [ ] **Wait for this build to be on staging, then run a show of two or three minutes with one performance.** No more settings to change.
-- [ ] Tell me "show done". I will read Staging and confirm the recording and each camera file arrived, with their sizes.
-- A quick check before the show, if you want one: refresh the post-show page of today's show. The line should now read only "This show was not recorded." with nothing about a different project.
+- [ ] **Open the post-show page of the 15:07 show on the newest deployment and press "Watch it back".** Tell me whether it plays, with picture and sound. I have confirmed the file is saved and the page should offer it. I have not seen it play.
+- [ ] While you are there, "Who can see it" should start on Private.
 
-Also found and fixed while reading the logs: the server could answer a repeated database read from a cache instead of asking the database. Details in Piece 14.
+One more fault of mine, fixed in this build: the three camera rows for that show say `failed`, "the recorder finished and reported no file", although all three files are in storage. LiveKit reports a camera file in a different place from the show's file, and I read only one of the two. The files are safe. Opening that post-show page on the new build corrects the three rows from storage itself.
 
-What can still go wrong, said plainly: this will be the first time a file from LiveKit actually reaches Staging's storage. I have read LiveKit's public upload code and it does not use the kind of upload that Supabase's older storage version limits to 8 MB a piece, so I expect it to work. I cannot see which version LiveKit runs, so I do not know it.
-
-Housekeeping, when you have a minute (none of it blocks the test):
+Housekeeping, when you have a minute (none of it blocks anything):
 - Vercel shows an "Enable 2FA" prompt on your account. This account holds the keys to the live site. Turn it on.
 - A staging test show before 25 December may have left small files in the pilot's storage. I have not looked at the pilot project or at Production and will not without your word.
 - Before the first real show on Production: its own "Global file size limit" (Production project, Storage, Settings), and its own recorder key in Vercel's Production environment at promotion. The pilot's keys must not follow the app to the new Production project.
+- Storage use: this one three-minute show took about 205 MB (recording plus three cameras). The plan includes 100 GB. Camera files are the larger share; `CAMERA_RECORDINGS=off` in Vercel switches them off if you ever want to.
 
 ## Blocking right now: the staging database URL has the wrong password
 
@@ -1055,6 +1058,16 @@ Two faults, both mine, both found from Staging's own records:
 - [ ] Nothing to test for the second fault by hand. If a page ever showed you old information after a refresh on staging, this is the likeliest reason, and it should stop.
 
 Reviews needed before promotion (this piece): `lib/supabaseAdmin.js` (the service-role client: every request now carries `cache: 'no-store'`; this is the client behind every server read and every session check, so it is an identity and permissions path). `lib/pipeline/recorderStorage.js` (how the site's own project is worked out). `app/api/artist/shows/[id]/recording/route.js` (the storage note is written again when its answer changes).
+
+**Piece 15: the camera rows now agree with what is in storage (your "show done" of 29 Dec, 15:14).**
+
+- The show of 15:07 saved its recording and three camera files (sizes at the top of this file). First time.
+- The three camera rows said `failed`. LiveKit names a track recording's file in an older field (`result.file`), not in the list (`fileResults`) I read. Fixed: both are read.
+- A row that would be closed as "reported no file" on my inference alone is now looked for in storage first. Storage is the last word. Rows already closed that way are corrected the next time the show's post-show page is opened.
+
+- [ ] Nothing to test by hand beyond opening that post-show page. Tell me "page opened" and I will read the three rows.
+
+Reviews needed before promotion (this piece): `lib/pipeline/cameraRecordings.js` (reads the file from either place LiveKit reports it; lists the show's training folder in storage with the service role to settle a doubtful row).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

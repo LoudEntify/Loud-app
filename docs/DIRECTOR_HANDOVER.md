@@ -175,9 +175,11 @@ On from 23 December, wherever the real recorder runs. One file per camera per pe
 | `size_bytes` | The size of the saved file, from LiveKit. |
 | `error` | The recorder's own words when the file was not saved. |
 
-**Use a file only where `checked_at` is set and `status` is `complete`.** A recorder stops first and uploads second, and the upload can fail. On the first real show (24 December, show `fa369ba1`) five rows said `complete` and no file had been saved. Every upload was refused, and a second show on 24 December (`46aeaa4a`) ended the same way. The staging project's storage never received either upload. The likely reason, not yet confirmed, is that the recorder's storage keys point at another Supabase project. Those files do not exist. Camera files, and the show's own recording, will only arrive once the recorder has storage keys for the staging project (`docs/NEEDS_KOREY.md`, top).
+**Use a file only where `checked_at` is set and `status` is `complete`.** A recorder stops first and uploads second, and the upload can fail. `size_bytes` and `object_path` are then what storage itself holds; the path ends in the extension LiveKit chose (`.webm` so far).
 
-The numbers from both shows are real and usable. First show: 1 performance on Auto director, 47 cuts by the rules director each with sound facts, 17 camera moves, 16 chunks of sound. Second show (about 6 minutes of performance): 1 performance, 113 decisions, 25 chunks of sound. None of them is a human label yet.
+**The first saved files are from 29 December**, show `e0e90346` (one performance on Auto director, about 2 minutes 20 seconds): the show's recording as directed (`recordings/show-6dea49c7-1798556826465.mp4`, 75.5 MB) and one file per camera under `training/cameras/e0e90346-df64-4ae1-ac90-0c4c53254db0/` (main 50.1 MB, side 50.6 MB, close 28.3 MB). LiveKit also writes a small `.json` beside each file; it is not a recording.
+
+Shows before that have numbers and no pictures. From 24 to 29 December six shows were run and none of their files was saved: first because the recorder's storage keys in Vercel were the pilot's, then because of a fault in the app's own storage check. Their performances, decisions and sound facts are real and usable. None of the decisions so far is a human label: every show has been on Auto director.
 
 ### Kept elsewhere, and joinable by show
 
