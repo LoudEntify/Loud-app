@@ -31,7 +31,8 @@ import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { createProgramStage } from '../lib/player/programStage';
-import { parseRoomState, stageFor, isPerformerIdentity, roleOfIdentity, rolesInRoom } from '../lib/player/liveRoomRules';
+import { parseRoomState, stageFor, isPerformerIdentity, roleOfIdentity, rolesInRoom, slotOfIdentity } from '../lib/player/liveRoomRules';
+import { soundOnAir } from '../lib/pipeline/groupShow';
 import { lookFor } from '../lib/program';
 import { initHealthLog, logHealthEvent } from '../lib/healthLog';
 
@@ -50,7 +51,8 @@ export default function ProgramFeedPage() {
   const params = useSearchParams();
   const url = params.get('url');
   const token = params.get('token');
-  const layout = params.get('layout') === 'versus' ? 'versus' : 'solo';
+  const asked = params.get('layout');
+  const layout = asked === 'versus' || asked === 'group' ? asked : 'solo';
   const hostRef = useRef(null);
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export default function ProgramFeedPage() {
     // Every camera at full quality all the time: adaptive stream would
     // pause or shrink the ones underneath, and a cut would open soft.
     const room = new Room({ adaptiveStream: false, dynacast: false });
-    const sounds = new Map(); // track sid -> <audio>
+    const sounds = new Map(); // track sid -> { el: <audio>, slot }
     let lastCut = '';
 
     const camerasIn = () => {
@@ -96,6 +98,9 @@ export default function ProgramFeedPage() {
         slot: 'a',
         orientation: window.innerWidth > window.innerHeight ? 'landscape' : 'portrait',
       });
+      // A group show: while one artist performs, only theirs is heard
+      // (lib/pipeline/groupShow.js soundOnAir). Everybody again when they talk.
+      sounds.forEach((s) => { s.el.muted = !soundOnAir({ mode: layout, view: state.versusView || 'conversation', slot: s.slot }); });
       stage.setFeeds(cameras);
       const roles = rolesInRoom(cameras);
       stage.setProgram({
@@ -126,12 +131,12 @@ export default function ProgramFeedPage() {
       el.style.display = 'none';
       host.appendChild(el);
       el.play?.().catch(() => {});
-      sounds.set(track.sid, el);
+      sounds.set(track.sid, { el, slot: slotOfIdentity(participant.identity) });
     }
     function dropSound(track) {
-      const el = sounds.get(track.sid);
-      if (!el) return;
-      try { track.detach(el); el.remove(); } catch { /* already gone */ }
+      const s = sounds.get(track.sid);
+      if (!s) return;
+      try { track.detach(s.el); s.el.remove(); } catch { /* already gone */ }
       sounds.delete(track.sid);
     }
 
@@ -160,7 +165,7 @@ export default function ProgramFeedPage() {
       over = true;
       clearTimeout(anyway);
       cancelAnimationFrame(raf);
-      sounds.forEach((el) => el.remove());
+      sounds.forEach((s) => s.el.remove());
       sounds.clear();
       stage.destroy();
       room.disconnect();
