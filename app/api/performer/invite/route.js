@@ -209,6 +209,9 @@ export async function GET(request) {
       title: show.title,
       slatedAt: show.slated_at,
       performanceMode: show.performance_mode,
+      // A group show (docs/GROUP_SHOW.md): how many artists, so the
+      // invite can say what the artist is being asked into.
+      ...(show.performance_mode === 'group' ? { artists: 1 + ((await admin.from('show_slots').select('slot', { count: 'exact', head: true }).eq('show_id', show.id).neq('slot', 'a')).count || 0) } : {}),
       hostName,
       alreadyClaimed: !!slotRow.claimed_by_user_id,
     });
