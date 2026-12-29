@@ -2,40 +2,26 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
-## Blocking recordings right now: two keys only you can enter (24 Dec, 18:50)
+## Recordings: your keys are right; my check was wrong, and is fixed (29 Dec)
 
-**Confirmed.** The recorder on staging has been using the pilot's storage keys all along. Seen on your own screens on 24 Dec:
-- Supabase, project Staging, Storage, S3: "No access keys created". Staging has never had a key the recorder could use.
-- Vercel, `loud-app`: all five `LIVEKIT_S3_...` entries are marked "Production and Preview" and were added on 1 Aug. The Staging project was created on 1 Oct.
+**You did your part correctly.** The staging health notes show the recorder pointed at Staging's storage from 25 December. The two keys you entered are in and the branch setting works.
 
-So both failed recordings were refused by the pilot's storage, not by Staging. (My first diagnosis, the Free plan's 50 MB cap on Staging, was wrong. The Pro upgrade and the 20 GB limit are still needed for long shows.)
+**What stopped the shows of 25 and 29 December from being recorded was my own check** (PR #131). It was meant to stop the recorder writing into a different Supabase project from the site's. It read the site's address from the wrong place and got the pilot's project (`jwnzhlfhwznatkrgsrqc`) instead of Staging (`htepkxumrwtpbkahdric`). So with your keys in, it called the right storage "a different project" and withheld it. That is the sentence in your screenshot. Nothing was sent anywhere; those two shows were simply not recorded.
 
-**Done for you (in your Chrome, 24 Dec 18:45):** three new entries in Vercel, each for **Preview, branch `staging` only**, type Config:
-- `LIVEKIT_S3_ENDPOINT` = `https://htepkxumrwtpbkahdric.storage.supabase.co/storage/v1/s3` (read off the Staging S3 page)
-- `LIVEKIT_S3_REGION` = `eu-west-2` (read off the same page)
-- `LIVEKIT_S3_BUCKET` = `recordings`
+Fixed in this build. The site's own project is now worked out the same way the build works it out, in two independent ways.
 
-The five old entries were not opened or changed. The live pilot site still uses them. A value set for one branch takes the place of the general Preview value on that branch, so staging gets the new ones and nothing else changes.
+- [ ] **Wait for this build to be on staging, then run a show of two or three minutes with one performance.** No more settings to change.
+- [ ] Tell me "show done". I will read Staging and confirm the recording and each camera file arrived, with their sizes.
+- A quick check before the show, if you want one: refresh the post-show page of today's show. The line should now read only "This show was not recorded." with nothing about a different project.
 
-**Left for you, because they are secrets and I do not create, read or type keys:**
-- [ ] Supabase, project **Staging**, Storage, **S3**. Press **New access key**. Name it `livekit-staging`. It shows an Access key ID and a Secret access key. The secret is shown once. Do not paste either into the chat.
-- [ ] Vercel, `loud-app`, Settings, Environment Variables, **Add Environment Variable**. Leave the type on **Secret**. Add two rows (use "Add new variable" for the second):
-  - Key `LIVEKIT_S3_ACCESS_KEY`, value: the Access key ID
-  - Key `LIVEKIT_S3_SECRET`, value: the Secret access key
-- [ ] Under **Environments**: open **Preview Branches** and tick `staging`. Then open **Environments** and **untick Production** (it is ticked by default). The box should read just `staging`. Save.
-- [ ] Vercel, Deployments, the latest one for branch `staging`, the three dots, **Redeploy**. Not the Production one.
-- [ ] Tell me "keys set" and run a show of two or three minutes with one performance. I will read Staging and confirm the recording and each camera file arrived, with their sizes.
+Also found and fixed while reading the logs: the server could answer a repeated database read from a cache instead of asking the database. Details in Piece 14.
 
-Why this key deserves care: a Supabase S3 access key can read, write and delete every file in every bucket of the project, and it skips the row security rules. It belongs in Vercel as a Secret and nowhere else: not in the repo, not in a chat, not in the phone app.
-
-If the staging site is redeployed before the two keys are in, shows still run and are simply not saved: the storage will refuse the old keys.
+What can still go wrong, said plainly: this will be the first time a file from LiveKit actually reaches Staging's storage. I have read LiveKit's public upload code and it does not use the kind of upload that Supabase's older storage version limits to 8 MB a piece, so I expect it to work. I cannot see which version LiveKit runs, so I do not know it.
 
 Housekeeping, when you have a minute (none of it blocks the test):
 - Vercel shows an "Enable 2FA" prompt on your account. This account holds the keys to the live site. Turn it on.
-- A staging test show may have left small files in the pilot's storage (a camera file of under a minute would have fitted). I have not looked at the pilot project or at Production and will not without your word.
+- A staging test show before 25 December may have left small files in the pilot's storage. I have not looked at the pilot project or at Production and will not without your word.
 - Before the first real show on Production: its own "Global file size limit" (Production project, Storage, Settings), and its own recorder key in Vercel's Production environment at promotion. The pilot's keys must not follow the app to the new Production project.
-
-One more possible cause, if a show still fails with "413 EntityTooLarge" once the keys are right: Staging's storage service is on version 1.112.1. Supabase's notes say versions before 1.112.22 (21 Dec) refuse one kind of upload above 8 MB a piece with this same error. Whether LiveKit's uploads are of that kind I cannot tell from here. If it comes to that I will say what to do next.
 
 ## Blocking right now: the staging database URL has the wrong password
 
@@ -1058,6 +1044,17 @@ Two things from PR #130 did work on this show, for the first time against real L
 - [ ] **Open today's post-show page again** once this build is on staging, and tell me which of the two sentences in step 1 (top of this file) the card shows.
 
 Reviews needed before promotion (this piece): `lib/pipeline/recorderStorage.js` (new: reads the recorder's storage address and the site's own; never a key). `lib/pipeline/livekitEgress.js` and `lib/pipeline/cameraRecordings.js` (the recorder is given no storage when that storage is another Supabase project). `app/api/artist/shows/[id]/recording/route.js` (writes one `recorder_storage` health event per show with the storage host and the two project refs; returns `storage`).
+
+**Piece 14: the storage check read the wrong project, and server reads could come from a cache (your screenshot of 29 Dec, 13:14).**
+
+Two faults, both mine, both found from Staging's own records:
+
+1. *The storage check.* The health notes for the shows of 25 and 29 Dec read: recorder project `htepkxumrwtpbkahdric`, site project `jwnzhlfhwznatkrgsrqc`. The first is Staging, where your new keys point. The second is the pilot's project, which the staging site does not use: Vercel gives the pilot's address to every preview, and the staging build swaps in Staging's. My check read the address before the swap. Fixed: `lib/pipeline/recorderStorage.js` now uses the build's own rule, and the value the build compiled in.
+2. *Cached reads.* The note was meant to be written once per show. For the show of 25 Dec it was written four times over three days. Supabase's request log shows why: on the later three occasions the server's reads never reached the database. Next (the web framework) answered them from its own cache with the first, older answer. Only the write got through. This could affect any repeated server read, including the check that a signed-in session is still valid. Fixed: the server's database client now marks every request "do not cache" (`lib/freshFetch.js`, `lib/supabaseAdmin.js`).
+
+- [ ] Nothing to test for the second fault by hand. If a page ever showed you old information after a refresh on staging, this is the likeliest reason, and it should stop.
+
+Reviews needed before promotion (this piece): `lib/supabaseAdmin.js` (the service-role client: every request now carries `cache: 'no-store'`; this is the client behind every server read and every session check, so it is an identity and permissions path). `lib/pipeline/recorderStorage.js` (how the site's own project is worked out). `app/api/artist/shows/[id]/recording/route.js` (the storage note is written again when its answer changes).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
