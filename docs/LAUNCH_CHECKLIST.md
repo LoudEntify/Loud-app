@@ -2,7 +2,7 @@
 
 Checked 30 December 2026, at Korey's request, against the list "32 prompts before real users arrive". Website, phone app, database and release pipeline.
 
-How to read it. **Yes** means the proof is at the file and line given. **Fixed** means it was missing or wrong on 30 December and is now done, in PR #141. **Part** means some of it holds and the rest is named. **No** means missing, with who has to act. Staging facts were read from Staging itself (Supabase's own advisors, read-only).
+How to read it. **Yes** means the proof is at the file and line given. **Fixed** means it was missing or wrong on 30 December and is now done, in PR #141. **Part** means some of it holds and the rest is named. **No** means missing, with who has to act. Staging facts were read from Staging itself (Supabase's own advisors, read-only). After PR #141 the advisor no longer lists the 29 unindexed foreign keys or the duplicate index.
 
 The rules that keep this true for every future piece are in `docs/CLAUDE.md` section 12 and are tested in `tests/launch-checklist.test.mjs`.
 
@@ -14,7 +14,7 @@ The rules that keep this true for every future piece are in `docs/CLAUDE.md` sec
 | **A copy of the backups somewhere else, and a tested restore** (points 27, 28). | Supabase Pro keeps daily backups. Nobody has ever restored one, and there is no copy outside Supabase. | You: say yes to a nightly encrypted copy and a monthly restore drill. It needs one new secret (a passphrase) that only you create. |
 | **Leaked-password protection is off** in Supabase Auth (point 16). | Supabase can refuse passwords known from breaches. It is one switch. | You: Supabase, Authentication, Sign In / Providers, Password, turn on "Prevent use of leaked passwords". Staging and Production. |
 | **Automatic roll back after a bad release** (point 29). | The promote workflow has no check after it releases. | Claude, when the promote workflow is rewritten for the first promotion. That already needs your yes. |
-| **An alert when errors go up** (point 30). | There is now an alert when the site or database stops answering. There is nothing that counts errors. | You: choose Vercel's own alerts (Pro plan) or an error service. |
+| **An alert when errors go up** (point 30). | An alert for when the site or database stops answering is written but only starts running at the first promotion (GitHub runs scheduled checks from `main` only). There is nothing that counts errors. | You: choose Vercel's own alerts (Pro plan) or an error service. |
 | **Vercel is on the Hobby plan.** | Vercel's terms keep Hobby for personal, non-commercial use, and it has no alerts or log history. | You, before launch. |
 | **Sign-in tokens on the phone are kept in ordinary app storage** (point 20). | The phone's secure store is the right place. Moving them needs a new install and care not to sign everybody out. | Claude, with the next phone build. |
 | **Pictures are served at the size they were uploaded** (point 6). | Resizing costs money per picture on either Supabase or Vercel. | You: say which. Until then pictures are lazy-loaded, which is the larger half. |
@@ -72,7 +72,7 @@ The rules that keep this true for every future piece are in `docs/CLAUDE.md` sec
 | 27 | Daily backups | Part | Supabase's Pro plan (on since 24 Dec) takes a daily backup. No copy is kept anywhere else. See the table above. |
 | 28 | Test a restore | No | Never done. See the table above. |
 | 29 | Automatic roll back | No | `.github/workflows/promote.yml:28` says so itself. See the table above. |
-| 30 | Error alerts | Part | New: `.github/workflows/watch.yml` asks the health check every 15 minutes and opens an issue, which emails you, when the site or its database stops answering; it closes the issue when they are back. Nothing counts errors yet. No password, token or key is written to a log (searched; the health check logs only that the database did not answer). |
+| 30 | Error alerts | Part | Written, **not running yet**: `.github/workflows/watch.yml` asks the health check every 15 minutes and opens an issue, which emails you, when the site or its database stops answering, and closes it when they are back. GitHub only runs a scheduled workflow from the default branch, which is `main`, and this file is on `staging`. It starts at the first promotion. Nothing counts errors yet. No password, token or key is written to a log (searched; the health check logs only that the database did not answer). |
 | 31 | Health check | Fixed | `app/api/health/route.js`: `/api/health` answers ok or not for the site and for the database, in three seconds, and says nothing about why. |
 | 32 | Delete my data | Yes | Export `app/api/account/export/route.js` and close `app/api/account/close/route.js`, both on the account page `components/AccountDataControls.jsx:92`; the privacy page `app/privacy/page.js`. |
 

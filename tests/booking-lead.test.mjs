@@ -79,7 +79,7 @@ test('the server decides, from what it is; the screens follow from their address
   assert.match(read('app/api/artist/shows/route.js'), /validateBooking\(body, \{ leadMs: bookingLeadMs\(\{ vercelEnv: process\.env\.VERCEL_ENV, override: process\.env\.LOUD_BOOKING_LEAD_MINUTES \}\) \}\)/);
   const phone = read('native/app/artist/schedule.js');
   assert.match(phone, /bookingLeadMs\(\{ host: API_HOST \}\)/);
-  assert.match(phone, /validateBooking\(\{ \.\.\.form, startAt \}, \{ leadMs \}\)/);
+  assert.match(phone, /validateBooking\(\{ \.\.\.form, invitees, startAt \}, \{ leadMs \}\)/);
   assert.match(phone, /leadLine\(leadMs\)/);
   const web = read('components/artist/ScheduleScreen.jsx');
   assert.match(web, /bookingLeadMs\(\{ host: window\.location\.hostname \}\)/);

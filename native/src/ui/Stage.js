@@ -28,7 +28,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { View, Text } from 'react-native';
 import { color, space, face } from './tokens';
 import { MediaTile } from './Surface';
-import { roleOfIdentity, slotOfIdentity, rolesInRoom } from '@loud/lib/player/liveRoomRules.js';
+import { roleOfIdentity, slotOfIdentity, rolesInRoom, stageFor } from '@loud/lib/player/liveRoomRules.js';
 
 import { ProgramStage } from '../player/ProgramStage';
 import { lookFor } from '@loud/lib/program.js';
@@ -98,11 +98,13 @@ export function cameraForCut(cameras, cut, slot = 'a') {
  * @param room      the LiveKit room this phone is in
  * @param cut       the cut on air ('main' | 'side' | 'close' | 'broll')
  * @param versus    true for a two-artist show
+ * @param group     true for a group show (three to ten artists); `view` is who is on stage and
+ *                  `orientation` the show's own shape, so the layout drawn is the one that goes out
  * @param slot      this artist's slot
  * @param program   what is on air (lib/program.js), for each camera's look and the transition
  * @param showLook  the show's own look, for a camera with none of its own
  */
-export function Stage({ room, cut = 'main', versus = false, slot = 'a', program = null, showLook = null, showId = null, style }) {
+export function Stage({ room, cut = 'main', versus = false, group = false, view = 'conversation', orientation = 'portrait', slot = 'a', program = null, showLook = null, showId = null, style }) {
   // The room is a mutable object, not state: a camera joining or
   // dropping changes nothing React can see. Without this the stage
   // shows whatever was in the room at the moment it first rendered,
@@ -137,7 +139,13 @@ export function Stage({ room, cut = 'main', versus = false, slot = 'a', program 
   const otherSlot = slot === 'a' ? 'b' : 'a';
   const theirs = versus ? (cameras.find((c) => c.slot === otherSlot) || null) : null;
   const layers = [];
-  if (!versus) {
+  if (group) {
+    // A group show (docs/GROUP_SHOW.md): the one layout rule the
+    // finished show is composed by, from the cameras in this room.
+    // A grid while they talk; the performer above a row of the others
+    // while one performs. Every picture is fitted whole.
+    for (const l of stageFor({ cameras, mode: 'group', view, orientation })) layers.push({ identity: l.camera.identity, role: l.role, rect: l.rect, look: lookOf(l.camera.identity) });
+  } else if (!versus) {
     if (mine) layers.push({ identity: mine.identity, role: 'full', rect: WHOLE, look: lookOf(mine.identity) });
   } else {
     // Versus on the artist's own screen: you above, them below. The
@@ -153,14 +161,14 @@ export function Stage({ room, cut = 'main', versus = false, slot = 'a', program 
         <ProgramStage
           cameras={cameras}
           layers={layers}
-          transition={versus ? null : program?.transition || null}
+          transition={versus || group ? null : program?.transition || null}
           lookOf={lookOf}
           width={box.w}
           height={box.h}
           showId={showId}
         />
       ) : null}
-      {!mine ? <MediaTile label="Waiting for a camera" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: versus ? '50%' : 0 }} /> : null}
+      {(group ? !layers.length : !mine) ? <MediaTile label={group ? 'Waiting for the artists' : 'Waiting for a camera'} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: versus ? '50%' : 0 }} /> : null}
       {versus && !theirs ? <MediaTile label="Waiting for the other artist" style={{ position: 'absolute', left: 0, right: 0, top: '50%', bottom: 0 }} /> : null}
       {versus ? (
         <>

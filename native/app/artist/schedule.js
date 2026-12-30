@@ -145,8 +145,11 @@ export default function Schedule() {
   const [form, setForm] = useState({
     mode: 'solo', orientation: DEFAULT_ORIENTATION,
     date: localDate(first), time: localTime(first), minutes: 45,
-    title: '', genre: '', inviteeUsername: '', description: '', placeId: '',
+    title: '', genre: '', inviteeUsername: '', invitees: '', description: '', placeId: '',
   });
+  // Group shows are offered only where the server will book one.
+  const [groupOffered, setGroupOffered] = useState(false);
+  useEffect(() => { if (accessToken) api('/api/artist/shows', { accessToken }).then((r) => setGroupOffered(Boolean(r.ok && r.data?.offers?.group))); }, [accessToken]);
   const [places, setPlaces] = useState(null);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -193,12 +196,14 @@ export default function Schedule() {
   }
 
   async function book() {
-    const v = validateBooking({ ...form, startAt }, { leadMs });
+    // A group show's artists are typed as usernames, one a line (docs/GROUP_SHOW.md).
+    const invitees = form.mode === 'group' ? form.invitees.split(/[\s,]+/).filter(Boolean) : undefined;
+    const v = validateBooking({ ...form, invitees, startAt }, { leadMs });
     if (!v.ok) { setErrors(v.errors); return; }
     // A cover still on its way would be left off the show.
     if (coverBusy) { setErrors({ form: 'Your cover is still uploading. Book when it has finished.' }); return; }
     setErrors({}); setBusy(true);
-    const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, startAt, coverUrl: cover?.url || null } });
+    const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, invitees, startAt, coverUrl: cover?.url || null } });
     setBusy(false);
     if (!r.ok) { setErrors(r.data?.errors || { form: r.data?.error || 'Could not book the show. Try again.' }); return; }
     setResult(r.data);
@@ -242,7 +247,7 @@ export default function Schedule() {
         <Group title="Show type">
           <Segmented
             label="Show type"
-            options={[{ key: 'solo', label: 'Solo' }, { key: 'versus', label: 'Versus' }]}
+            options={[{ key: 'solo', label: 'Solo' }, { key: 'versus', label: 'Versus' }, ...(groupOffered ? [{ key: 'group', label: 'Group' }] : [])]}
             value={form.mode}
             onChange={set('mode')}
           />
@@ -256,6 +261,22 @@ export default function Schedule() {
               autoCorrect={false}
               error={errors.invitee}
               testID="invitee"
+            />
+          ) : null}
+          {form.mode === 'group' ? (
+            <Field
+              label="Artists to invite (two to nine)"
+              value={form.invitees}
+              onChangeText={set('invitees')}
+              placeholder={'@first_artist\n@second_artist'}
+              hint="Their usernames, one on each line. You are the host: on the night you choose who performs, and the others are shown small underneath."
+              multiline
+              numberOfLines={4}
+              autoCapitalize="none"
+              autoCorrect={false}
+              error={errors.invitees || errors.mode}
+              inputStyle={{ minHeight: 96, textAlignVertical: 'top' }}
+              testID="group-invitees"
             />
           ) : null}
         </Group>
@@ -400,7 +421,7 @@ function Booked({ result }) {
           <Text style={[text.rowTitle, { fontSize: 18 }]}>{result.show.title}</Text>
           <Text style={text.supporting}>
             {new Date(result.show.slated_at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-            {' · '}{result.show.duration_minutes} min{' · '}{result.show.performance_mode === 'versus' ? 'Versus' : 'Solo'}
+            {' · '}{result.show.duration_minutes} min{' · '}{result.show.performance_mode === 'versus' ? 'Versus' : result.show.performance_mode === 'group' ? `Group show, ${(result.invites?.length || 0) + 1} artists` : 'Solo'}
             {' · '}{result.show.orientation === 'landscape' ? 'Landscape' : 'Portrait'}
           </Text>
           {failed.length

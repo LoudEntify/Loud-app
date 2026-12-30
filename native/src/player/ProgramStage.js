@@ -19,17 +19,21 @@
 // possible: only the cameras on air are drawn, a cut is a change of
 // camera in the one view, and there are no looks or transitions. That
 // is how every phone behaved before 2 December.
+import { GROUP_ROLES, GROUP_BAR_COLOUR, GROUP_TILE_COLOUR } from '@loud/lib/pipeline/groupShow.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Animated, Easing } from 'react-native';
 import { settleStage, phoneTransition } from '@loud/lib/player/stageRules.js';
 import { CameraView, ownViewWorks } from './CameraView';
 import { report } from '../report';
 
+// A group show (lib/pipeline/groupShow.js): every picture is fitted whole into its box, never cut to it.
+const wholeRole = (role) => GROUP_ROLES.includes(role);
+
 const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 };
 
 /**
  * @param cameras     every camera that is sending: [{ identity, participant, publication }]
- * @param layers      what should be on screen: [{ identity, role: 'full' | 'half' | 'corner', rect: { x, y, w, h } as shares, look }]
+ * @param layers      what should be on screen: [{ identity, role: 'full' | 'half' | 'corner' | 'stage' | 'cell' | 'thumb', rect: { x, y, w, h } as shares, look }]
  * @param transition  { type, durationMs }
  * @param width, height  the space, in points
  * @param fit         'cover' | 'contain' for a full or half picture
@@ -39,6 +43,7 @@ const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 };
  * @param showId      for reports
  */
 export function ProgramStage({ cameras = [], layers = [], transition = null, width, height, fit = 'cover', mirrorOf = null, lookOf = null, onShown = null, showId = null }) {
+  const groupShow = layers.some((L) => wholeRole(L.role));
   const own = ownViewWorks();
   const ready = useRef(new Set());
   const [shown, setShown] = useState([]);
@@ -109,7 +114,7 @@ export function ProgramStage({ cameras = [], layers = [], transition = null, wid
   // ── LiveKit's view: only what is on air, one view per place ──
   if (!own) {
     return (
-      <View style={{ width, height, overflow: 'hidden' }} testID="program-stage">
+      <View style={{ width, height, overflow: 'hidden', backgroundColor: groupShow ? GROUP_BAR_COLOUR : undefined }} testID="program-stage">
         {layers.map((L, i) => {
           const cam = byId.get(shown[i]?.identity || L.identity);
           if (!cam) return null;
@@ -118,10 +123,10 @@ export function ProgramStage({ cameras = [], layers = [], transition = null, wid
             <CameraView
               key={`place-${i}`}
               camera={cam}
-              fit={corner ? 'cover' : fit}
+              fit={corner ? 'cover' : wholeRole(L.role) ? 'contain' : fit}
               mirror={cam.identity === mirrorOf}
               stockZ={corner ? 1 : 0}
-              style={{ position: 'absolute', left: L.rect.x * width, top: L.rect.y * height, width: L.rect.w * width, height: L.rect.h * height, borderRadius: corner ? 10 : 0, overflow: 'hidden' }}
+              style={{ position: 'absolute', left: L.rect.x * width, top: L.rect.y * height, width: L.rect.w * width, height: L.rect.h * height, borderRadius: corner ? 10 : L.role === 'thumb' ? 8 : 0, overflow: 'hidden', backgroundColor: L.role === 'thumb' ? GROUP_TILE_COLOUR : undefined }}
             />
           );
         })}
@@ -134,6 +139,8 @@ export function ProgramStage({ cameras = [], layers = [], transition = null, wid
   const veil = run ? { opacity: run.progress.interpolate(curve(run.type, 'veil')), backgroundColor: phoneTransition(run.type, 0.5).veilColour } : null;
   return (
     <View style={{ width, height, overflow: 'hidden' }} testID="program-stage">
+      {/* A group show's pictures do not cover the frame: a navy sheet keeps cameras that are off air from showing through. */}
+      {groupShow ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width, height, zIndex: 1, backgroundColor: GROUP_BAR_COLOUR }} /> : null}
       {cameras.map((cam) => {
         const i = placeOf.get(cam.identity);
         const L = i === undefined ? null : layers[i];
@@ -144,7 +151,7 @@ export function ProgramStage({ cameras = [], layers = [], transition = null, wid
         const leaving = run && run.from === cam.identity;
         const arriving = run && run.to === cam.identity;
         const z = L ? (corner ? 4 : arriving ? 3 : 2) : leaving ? 1 : 0;
-        const box = { position: 'absolute', left: rect.x * width, top: rect.y * height, width: rect.w * width, height: rect.h * height, zIndex: z, elevation: 0, borderRadius: corner ? 10 : 0, overflow: 'hidden' };
+        const box = { position: 'absolute', left: rect.x * width, top: rect.y * height, width: rect.w * width, height: rect.h * height, zIndex: z, elevation: 0, borderRadius: corner ? 10 : L?.role === 'thumb' ? 8 : 0, overflow: 'hidden', ...(L?.role === 'thumb' ? { backgroundColor: GROUP_TILE_COLOUR } : null) };
         const moving = arriving ? {
           opacity: run.progress.interpolate(curve(run.type, 'opacity')),
           transform: [
@@ -157,7 +164,7 @@ export function ProgramStage({ cameras = [], layers = [], transition = null, wid
           <Animated.View key={cam.identity} style={[box, moving]} testID={L ? `on-air-${i}` : undefined}>
             <CameraView
               camera={cam}
-              fit={L && !corner ? fit : 'cover'}
+              fit={L && wholeRole(L.role) ? 'contain' : L && !corner ? fit : 'cover'}
               look={L ? L.look : lookOf ? lookOf(cam.identity) : null}
               mirror={cam.identity === mirrorOf}
               onReady={() => { if (!ready.current.has(cam.identity)) { ready.current.add(cam.identity); settle(); } }}
