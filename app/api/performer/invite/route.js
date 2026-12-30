@@ -188,7 +188,7 @@ export async function GET(request) {
 
     const { data: show } = await admin
       .from('shows')
-      .select('id, title, slated_at, performance_mode, artist_id, state')
+      .select('id, title, slated_at, duration_minutes, genre, performance_mode, artist_id, state')
       .eq('id', slotRow.show_id)
       .maybeSingle();
     if (!show) return NextResponse.json({ error: 'This invite is no longer valid.' }, { status: 404 });
@@ -209,6 +209,9 @@ export async function GET(request) {
       title: show.title,
       slatedAt: show.slated_at,
       performanceMode: show.performance_mode,
+      // The invite screen shows how long the show is. It used to fall back to 45 minutes for every show.
+      durationMinutes: show.duration_minutes || null,
+      genre: show.genre || null,
       // A group show (docs/GROUP_SHOW.md): how many artists, so the
       // invite can say what the artist is being asked into.
       ...(show.performance_mode === 'group' ? { artists: 1 + ((await admin.from('show_slots').select('slot', { count: 'exact', head: true }).eq('show_id', show.id).neq('slot', 'a')).count || 0) } : {}),

@@ -1108,6 +1108,13 @@ Reviews needed before promotion (this piece): none on protected paths.
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261230150000_group_stage_sound.sql` (one column on `shows` with a check); the stage route's new `sound` action (host only).
 
+**Piece 16, part 4 of 6 (30 Dec): the screens on the website. You can now try a group show.**
+
+- [ ] **Run a first rehearsal with three artist accounts.** The ten steps are in `docs/GROUP_SHOW.md` under "Run sheet for a first rehearsal on staging". Everybody wears earphones. It needs a laptop or phone browser each; the phone app does not have these screens yet.
+- [ ] **Tell me what any step did that the list does not say.** I walked the pages on a local copy, but there is no LiveKit there, so three real cameras and three real microphones together have not been seen by anybody yet.
+
+Reviews needed before promotion (this piece): the stage route now also returns nine plain facts about the show to anybody seated in it (`showFacts` in `app/api/artist/shows/[id]/stage/route.js`); `GET /api/artist/shows` returns `offers.group`.
+
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
 ## Viewers receive one finished stream (2 Dec, 15:00 correction)

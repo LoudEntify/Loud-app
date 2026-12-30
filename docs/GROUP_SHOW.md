@@ -54,7 +54,7 @@ A last row that is not full is centred.
 | 2 | Booking a group show with its invites; accepting a seat; the stage route; who is in the show, for every screen | Done, 29 Dec (#137). Server only: no screen offers it yet |
 | 3 | The composing page draws the grid and the stage from the artists in the room; the performer's sound only while one performs | Done, 29 Dec (#138) |
 | 3b | Korey's changes of 30 Dec: thumbnails below the main screen; every picture fitted whole with navy bars; the host can open everybody's sound | Done, 30 Dec (#139) |
-| 4 | Booking a group show from the schedule screen; the invite screen; the host's board and a guest's screen on the website: join, see everybody, Talk, Perform and who | Next. The first piece that can be tried |
+| 4 | Booking a group show from the schedule screen; the invite screen; the host's board and a guest's screen on the website: join, see everybody, hear everybody, Talk, Put on stage, the sound switch | Done, 30 Dec (#140). The first piece that can be tried. Run sheet below |
 | 5 | The same on the phone | After 4 |
 | 6 | What a viewer sees if the finished stream is not there; the schedule and Discover cards; a rehearsal run sheet | After 5 |
 
@@ -77,7 +77,7 @@ Everything else about a group show is still the host's alone: going live, ending
 
 **The switch.** `LOUD_GROUP_SHOWS`. Group shows can be booked on staging without it. On production they can be booked only when it is set to `on`. Setting it to `off`, or removing it on production, stops new ones being booked and changes nothing else. That is the roll back after launch.
 
-**Not built:** changing the line-up after booking (adding, removing or replacing an artist), inviting somebody with no account, a guest asking for the stage.
+**Not built:** changing the line-up after booking (adding, removing or replacing an artist), inviting somebody with no account, a guest asking for the stage, Kit Check for a guest (they choose camera and microphone in Settings, Devices), the phone app's screens (piece 5).
 
 ## What goes out to viewers (piece 3)
 
@@ -88,6 +88,36 @@ The finished picture is drawn by the same page as every show (`components/Progra
 Checked by running the real drawing code in a browser with ten stand-in cameras, tall and wide: the grid, the main stage, the thumbnails above it. Not yet seen with ten real cameras in a real room.
 
 **Known gap.** If the show's own stream cannot be started and the recorder falls back to the pilot's page, that page does not know a group show and will draw it as a solo show. The show still goes out.
+
+## The screens on the website (piece 4)
+
+| Who | Where | What |
+|---|---|---|
+| Host | Schedule | Show type has **Group** where group shows are switched on. The invited artists are typed as usernames, one a line. |
+| Guest | The invite in their inbox | Says it is a group show and how it works. Accept leads to **Open my screen for this show**. |
+| Guest | `/artist/group/:id` (also listed on their profile under Upcoming) | Before the show: waiting. When the host goes live: their camera and sound go into the show, they see what viewers see and hear the others. While they are on stage: **End my turn**. Nothing of the host's. |
+| Host | The studio board, `/artist/console/:id` | **Stage** section: **Talk**, a row for each artist with **Put on stage**, and during a performance **Performer only** or **Let everybody be heard**. "Viewers see" shows the group picture. The board plays the other artists' sound. |
+
+What the artists hear from each other follows the same rule as the finished show: everybody while they talk; only the performer while one performs, unless the host has opened it. Nobody hears their own seat.
+
+Walked on a local copy with real pages and a real database: booked, invite opened and accepted on a phone-width screen, the guest's waiting screen, the host's board, go live, the host put a guest on stage and opened everybody's sound from the board, the guest's screen followed and they ended their own turn, the board followed. No LiveKit locally, so cameras, sound and the finished picture with real people are not yet seen. That is the first rehearsal.
+
+### Run sheet for a first rehearsal on staging
+
+Three people (or three browsers signed in as three artist accounts), each with earphones.
+
+1. Host: Schedule, **Group**, type the other two usernames, book it 35 minutes ahead.
+2. Each guest: open the invite from the inbox, **Accept**, **Open my screen for this show**. Leave it open.
+3. Host: Kit Check, then the studio board. **Go live** inside the booked window.
+4. Everybody: you should see all three in the picture and hear each other.
+5. Host: Stage, **Put on stage** next to a guest. The picture becomes that guest large with two thumbnails below. Only that guest is heard.
+6. That guest: turn the phone on its side, if on a phone. The main screen should follow with nothing cut.
+7. Host: **Let everybody be heard**, say something, then **Performer only**.
+8. The guest: **End my turn**. Everybody is back in the grid.
+9. Host: put yourself on stage, then **Talk**.
+10. Host: end the show. Open the post-show page and watch the recording: it should show what the viewers saw, with the performer's sound only during each performance.
+
+Tell me what any step did that this list does not say.
 
 ## Known before starting
 
