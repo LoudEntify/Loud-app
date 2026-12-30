@@ -135,7 +135,7 @@ export async function POST(request, { params }) {
       payload: programmeDecision({ before: normaliseProgram(before), after: result.program, by, startedAtMs: Date.parse(show.actual_started_at), audio: soundBeside(body.audio), context: contextOf({ cameras: cutsPresent(inputs), settings: inputs?.settings, show }) }),
     });
   })().catch(() => null) : null;
-  const noted = await pushRoomState(show.room_name, { program: result.program, versusView: show.versus_view, showLook, now: true });
+  const noted = await pushRoomState(show.room_name, { program: result.program, versusView: show.versus_view, showLook, stageSound: show.stage_sound || null, now: true });
   if (marking) await marking;
   if (logging) await logging;
   return json({ ok: true, program: result.program, look: showLook, changed: result.changed, roomTold: Boolean(noted?.ok) }, 200, cid);

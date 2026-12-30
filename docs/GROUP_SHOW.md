@@ -38,7 +38,11 @@ Rules in `lib/pipeline/groupShow.js`, drawn by the same compositor as every othe
 
 A last row that is not full is centred.
 
-**Performing.** The performer fills the frame. The others are a single row of thumbnails along the bottom, on the right, each in the frame's own shape. With nine others the row runs the width of the frame and each thumbnail is about a tenth of it.
+**Performing (changed 30 Dec, Korey: "a main screen with thumbnails below").** The main screen is the frame above a strip at the bottom. The strip is one row of thumbnails, centred, each box in the frame's own shape and 12% of the frame's height. With more than seven others the boxes shrink in step to fit across. Nothing is drawn over the performer. The main screen is the same size for three artists as for ten.
+
+**A camera held either way (30 Dec).** Every picture in a group show is fitted whole into its box: never cut, never stretched. A performer who holds the phone upright in a wide show, or on its side in an upright show, is shown whole with bars in the app's navy (`#011627`). If they turn the phone in the middle of a song the main screen follows by itself and the strip does not move. The same goes for each tile while they talk and for each thumbnail.
+
+**Talking.** Each artist's tile is the frame's own shape. The tiles sit together and the block is centred.
 
 **When a picture drops.** The show never stops. If the performer's picture is missing, everybody else goes back to the grid until it returns. One artist alone fills the frame.
 
@@ -49,6 +53,7 @@ A last row that is not full is centred.
 | 1 | The database allows it; seats, stage rules and both layouts, with tests | Done, 29 Dec (#136) |
 | 2 | Booking a group show with its invites; accepting a seat; the stage route; who is in the show, for every screen | Done, 29 Dec (#137). Server only: no screen offers it yet |
 | 3 | The composing page draws the grid and the stage from the artists in the room; the performer's sound only while one performs | Done, 29 Dec (#138) |
+| 3b | Korey's changes of 30 Dec: thumbnails below the main screen; every picture fitted whole with navy bars; the host can open everybody's sound | Done, 30 Dec (#139) |
 | 4 | Booking a group show from the schedule screen; the invite screen; the host's board and a guest's screen on the website: join, see everybody, Talk, Perform and who | Next. The first piece that can be tried |
 | 5 | The same on the phone | After 4 |
 | 6 | What a viewer sees if the finished stream is not there; the schedule and Discover cards; a rehearsal run sheet | After 5 |
@@ -63,6 +68,7 @@ Nothing can be run until piece 4. Until then a group show can be booked only by 
 | `POST /api/artist/invite/accept` | The invited artist only | Takes the seat the invite is for. |
 | `GET /api/artist/shows/:id/stage` | The host and every artist who has accepted | Who is in the show, who has accepted, who is on stage. Never an invite or an account id. |
 | `POST /api/artist/shows/:id/stage` with `action: "perform"` and `seat`, or `action: "talk"` | The host. The artist on stage may send `talk` to end their own turn. | Changes the stage. Audited. |
+| `POST /api/artist/shows/:id/stage` with `action: "sound"` and `sound: "everyone"` or `"performer"` | The host only, during a performance | Opens or closes everybody's sound for this performance. Audited. |
 | `GET /api/artist/shows` | Any artist | Now also lists group shows the artist has a seat in, with `my_seat`. |
 
 A guest gets into the room through the same door a Versus guest uses (`/api/performer/join-show`), which already recognises any accepted seat by account.
@@ -77,7 +83,7 @@ Everything else about a group show is still the host's alone: going live, ending
 
 The finished picture is drawn by the same page as every show (`components/ProgramFeedPage.jsx`), from the artists actually in the room. A seat nobody has joined from is not drawn. The stage reaches that page through the room's note, which the stage route writes the moment the host presses.
 
-**Sound.** While they talk, everybody is heard. While one performs, only the performer is heard in the stream and the recording. Nine other open microphones, each playing the performance back through a speaker, would otherwise sit under the song. This is the finished programme only. What the artists hear from each other is decided on their own screens in piece 4.
+**Sound.** While they talk, everybody is heard. While one performs, only the performer is heard in the stream and the recording. The host can open everybody's sound for that performance and close it again (`shows.stage_sound`, 30 Dec). Nobody else can, and every new performance starts with only the performer. Nine other open microphones, each playing the performance back through a speaker, would otherwise sit under the song. This is the finished programme only. What the artists hear from each other is decided on their own screens in piece 4.
 
 Checked by running the real drawing code in a browser with ten stand-in cameras, tall and wide: the grid, the main stage, the thumbnails above it. Not yet seen with ten real cameras in a real room.
 
@@ -93,6 +99,6 @@ Checked by running the real drawing code in a browser with ten stand-in cameras,
 ## Decisions made without asking (reasons in `docs/DECISIONS.md`, 29 Dec)
 
 - The host runs the stage. Ten people asking each other for it, as two do in a Versus, does not work.
-- Thumbnails sit at the bottom right, where a Versus has kept its small window since 1 October.
+- Thumbnails: first built over the picture at the bottom right. Changed on 30 Dec to a row below the main screen, on Korey's word.
 - Ten in a tall frame is 3 by 4 with the tenth centred, not 2 by 5. In 2 by 5 each cell is wide and short and would show only the middle of a portrait picture.
 - One camera per artist.

@@ -2,6 +2,9 @@
 //
 // GET   who is in the show and who is on stage. For the host and for
 //       every artist who has accepted a seat. Never an invite token.
+// POST  { action: 'sound', sound: 'everyone' | 'performer' }
+//       The host opens everybody's sound during a performance, or
+//       closes it. Only the host.
 // POST  { action: 'talk' | 'perform', seat? }
 //       The host puts an artist on stage or calls everybody back to
 //       talk. The artist on stage may end their own turn. Nobody else
@@ -16,7 +19,7 @@ import { verifyArtistAuth } from '../../../../../../lib/verifyArtistAuth';
 import { correlationFrom, withCorrelation } from '../../../../../../lib/correlation';
 import { recordAuditEvent } from '../../../../../../lib/audit';
 import { isGroupShow, seatOnStage } from '../../../../../../lib/pipeline/groupShow';
-import { loadSeatedShow, seatsForScreen, changeGroupStage } from '../../../../../../lib/pipeline/groupSeats';
+import { loadSeatedShow, seatsForScreen, changeGroupStage, changeGroupSound } from '../../../../../../lib/pipeline/groupSeats';
 import { pushRoomState } from '../../../../../../lib/roomNote';
 
 export const dynamic = 'force-dynamic';
@@ -32,15 +35,15 @@ async function seated(request, params) {
   return { cid, auth, admin, ...s };
 }
 
-const reply = async (admin, { show, seats, slot, me, view }) => ({
-  mode: 'group', view, onStage: seatOnStage(view), mySeat: slot, host: slot === 'a',
+const reply = async (admin, { show, seats, slot, me, view, sound }) => ({
+  mode: 'group', view, onStage: seatOnStage(view), sound: seatOnStage(view) ? sound || 'performer' : 'everyone', mySeat: slot, host: slot === 'a',
   seats: await seatsForScreen(admin, { show: { ...show, versus_view: view }, seats, me }),
 });
 
 export async function GET(request, { params }) {
   const c = await seated(request, params);
   if (c.out) return c.out;
-  return withCorrelation(NextResponse.json(await reply(c.admin, { show: c.show, seats: c.seats, slot: c.slot, me: c.auth.user.id, view: c.show.versus_view })), c.cid);
+  return withCorrelation(NextResponse.json(await reply(c.admin, { show: c.show, seats: c.seats, slot: c.slot, me: c.auth.user.id, view: c.show.versus_view, sound: c.show.stage_sound })), c.cid);
 }
 
 export async function POST(request, { params }) {
@@ -48,13 +51,22 @@ export async function POST(request, { params }) {
   if (c.out) return c.out;
   const { cid, admin, auth, show, seats, slot } = c;
   let body; try { body = await request.json(); } catch { body = {}; }
+  const note = (view, sound) => pushRoomState(show.room_name, { program: show.program || null, versusView: view, showLook: show.look || null, stageSound: sound, now: true });
+  // The host opens everybody's sound during a performance, or closes it.
+  if (body.action === 'sound') {
+    const r = await changeGroupSound(admin, { show, seats, by: slot, want: body.sound });
+    if (!r.ok) return withCorrelation(NextResponse.json({ error: r.error, reason: r.reason }, { status: r.status }), cid);
+    if (r.changed) await note(show.versus_view, r.sound);
+    if (r.changed) await recordAuditEvent(admin, { actorType: 'artist', actorId: auth.user.id, action: 'show.group_sound_changed', subjectType: 'show', subjectId: show.id, correlationId: cid, before: { sound: show.stage_sound || 'performer' }, after: { sound: r.sound, by: slot } });
+    return withCorrelation(NextResponse.json({ ok: true, ...(r.noop ? { noop: r.noop } : {}), ...(await reply(admin, { show, seats, slot, me: auth.user.id, view: show.versus_view, sound: r.sound })) }), cid);
+  }
   const r = await changeGroupStage(admin, { show, seats, by: slot, action: body.action, target: body.seat ?? null });
   if (!r.ok) return withCorrelation(NextResponse.json({ error: r.error, reason: r.reason }, { status: r.status }), cid);
   // The page that composes the finished picture reads the stage from the
   // room's note. It is written at once, so the picture changes when the
   // host presses, not at the next heartbeat. It never throws; if it
   // cannot be written the board's heartbeat writes it within seconds.
-  if (r.changed) await pushRoomState(show.room_name, { program: show.program || null, versusView: r.view, showLook: show.look || null, now: true });
+  if (r.changed) await note(r.view, 'performer');
   if (r.changed) await recordAuditEvent(admin, { actorType: 'artist', actorId: auth.user.id, action: 'show.group_stage_changed', subjectType: 'show', subjectId: show.id, correlationId: cid, before: { view: show.versus_view }, after: { view: r.view, by: slot } });
-  return withCorrelation(NextResponse.json({ ok: true, ...(r.noop ? { noop: r.noop } : {}), ...(await reply(admin, { show, seats, slot, me: auth.user.id, view: r.view })) }), cid);
+  return withCorrelation(NextResponse.json({ ok: true, ...(r.noop ? { noop: r.noop } : {}), ...(await reply(admin, { show, seats, slot, me: auth.user.id, view: r.view, sound: r.changed ? 'performer' : show.stage_sound })) }), cid);
 }

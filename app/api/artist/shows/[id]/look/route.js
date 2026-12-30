@@ -28,6 +28,6 @@ export async function PUT(request, { params }) {
   await recordAuditEvent(admin, { actorType: 'artist', actorId: auth.user.id, action: 'show.look_changed', subjectType: 'show', subjectId: show.id, correlationId: cid, before: { look: show.look ?? null }, after: { look } });
   // Tell the room, so the screens drawing the show change with it. Until
   // 2 December only the recorder ever learned a look had been chosen.
-  await pushRoomState(show.room_name, { program: show.program || null, versusView: show.versus_view, showLook: look, now: true });
+  await pushRoomState(show.room_name, { program: show.program || null, versusView: show.versus_view, showLook: look, stageSound: show.stage_sound || null, now: true });
   return withCorrelation(NextResponse.json({ ok: true, look }), cid);
 }
