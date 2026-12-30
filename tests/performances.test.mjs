@@ -219,7 +219,7 @@ test('the data only fires inside a performance: every place that writes for trai
 
 test('the button is on every screen that runs a show: the board, the stand-alone controller and the phone', () => {
   const board = read('components/artist/StudioBoard.jsx');
-  assert.ok(board.includes('{live && !isVersus ? <PerformBar program={program}'));
+  assert.ok(board.includes('{live && !isVersus && !isGroup ? <PerformBar program={program}'), 'a solo show; a Versus and a group show have their own stage');
   assert.ok(board.includes("onStart={(direction) => change({ perform: 'start', direction })} onEnd={() => change({ perform: 'end' })}"));
   assert.ok(board.includes('cueBlocked={publish.elsewhere ? null : cueChoiceBlocked({ cues: cueList.length, trackLoaded: Boolean(cueSheet) || cueList.length > 0 })}'), 'a computer that is not the one performing cannot know which track is loaded, and does not say no');
   assert.ok(board.includes('{live && program.perf.on ? <CutThumbs'), 'a cut is only judged where it is recorded');

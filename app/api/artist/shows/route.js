@@ -36,7 +36,9 @@ export async function GET(request) {
   const all = [...mine, ...(guestOf || [])]
     .map((s) => ({ ...s, my_seat: s.artist_id === auth.user.id ? 'a' : s.artist_b_id === auth.user.id ? 'b' : seatByShow.get(s.id) || null }))
     .sort((x, y) => Date.parse(y.slated_at) - Date.parse(x.slated_at)).slice(0, 50);
-  return withCorrelation(NextResponse.json({ shows: all }), cid);
+  // `offers.group`: whether a group show can be booked here, so the
+  // booking screen only offers what the server will accept.
+  return withCorrelation(NextResponse.json({ shows: all, offers: { group: groupShowsOn(process.env) } }), cid);
 }
 
 export async function POST(request) {

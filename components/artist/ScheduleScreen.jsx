@@ -24,7 +24,10 @@ export default function ScheduleScreen() {
   const router = useRouter();
   const { session, profile, loading, accessToken } = useSession();
   const first = earliestStart();
-  const [form, setForm] = useState({ mode: 'solo', orientation: DEFAULT_ORIENTATION, date: localDate(first), time: localTime(first), minutes: 45, title: '', genre: '', inviteeUsername: '', description: '', placeId: '' });
+  const [form, setForm] = useState({ mode: 'solo', orientation: DEFAULT_ORIENTATION, date: localDate(first), time: localTime(first), minutes: 45, title: '', genre: '', inviteeUsername: '', invitees: '', description: '', placeId: '' });
+  // Group shows (three to ten artists) are offered only where the server will book one (docs/GROUP_SHOW.md).
+  const [groupOffered, setGroupOffered] = useState(false);
+  useEffect(() => { if (accessToken) api('/api/artist/shows', { accessToken }).then((r) => setGroupOffered(Boolean(r.ok && r.data?.offers?.group))); }, [accessToken]);
   const [places, setPlaces] = useState(null);
   // 30 minutes ahead, or straight away on the staging site (lib/schedule.js).
   // Worked out once the page is in the browser, where its own address is known.
@@ -45,10 +48,12 @@ export default function ScheduleScreen() {
   const startAt = form.date && form.time ? new Date(`${form.date}T${form.time}:00`).toISOString() : '';
   async function book(e) {
     e.preventDefault();
-    const v = validateBooking({ ...form, startAt }, { leadMs });
+    // A group show's artists are typed as usernames, one per line or with commas between.
+    const invitees = form.mode === 'group' ? form.invitees.split(/[\s,]+/).filter(Boolean) : undefined;
+    const v = validateBooking({ ...form, invitees, startAt }, { leadMs });
     if (!v.ok) { setErrors(v.errors); return; }
     setErrors({}); setBusy(true);
-    const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, startAt } });
+    const r = await api('/api/artist/shows', { method: 'POST', accessToken, body: { ...form, invitees, startAt } });
     setBusy(false);
     if (!r.ok) { setErrors(r.data?.errors || { form: r.data?.error || 'Could not book the show.' }); return; }
     track('show.scheduled', { mode: form.mode, minutes: form.minutes });
@@ -63,9 +68,10 @@ export default function ScheduleScreen() {
         <h1 className="v-h1" style={{ fontSize: 30 }}>Booked</h1>
         <div className="v-card-light" style={{ padding: 16 }} className2="">
           <p style={{ fontSize: 18, fontWeight: 700 }}>{result.show.title}</p>
-          <p className="v-muted">{new Date(result.show.slated_at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {result.show.duration_minutes} min · {result.show.performance_mode === 'versus' ? 'Versus' : 'Solo'}</p>
+          <p className="v-muted">{new Date(result.show.slated_at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {result.show.duration_minutes} min · {result.show.performance_mode === 'versus' ? 'Versus' : result.show.performance_mode === 'group' ? `Group show, ${(result.invites?.length || 0) + 1} artists` : 'Solo'}</p>
           {failed.length ? <div className="v-error" role="alert" style={{ marginTop: 10 }}><span style={{ color: 'var(--red)' }}><Warn /></span><span style={{ fontSize: 15 }}>{explainYouTubeError(failed[0].last_error)} The show itself is booked.</span></div> : <p className="v-muted" style={{ marginTop: 6 }}>{result.watchOn === 'loudentify' ? 'Viewers will watch it live on Loudentify.' : 'Your YouTube broadcast is created and waiting.'} Reminders set: {result.remindersDue.map((m) => m >= 60 ? `${m / 60}h` : `${m}m`).join(', ') || 'none still ahead'}.</p>}
           {result.inviteToken && <p style={{ marginTop: 6 }}>Invite sent. The show confirms when they accept.</p>}
+          {result.invites?.length ? <p style={{ marginTop: 6 }} data-testid="group-invites-sent">Invites sent to {result.invites.map((i) => `@${i.username}`).join(', ')}. Each of them accepts from their inbox. You are the host: on the night you choose who performs.</p> : null}
         </div>
         <div className="v-card-light v-col" style={{ padding: 16, gap: 6 }}><span className="v-kicker">Share your show</span><span className="v-muted" style={{ fontSize: 15 }}>{typeof window !== 'undefined' ? `${window.location.origin}/show/${result.show.id}` : ''}</span><button className="v-btn v-btn-ghost-light" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/show/${result.show.id}`)}>Copy link</button></div>
         <a className="v-btn v-btn-lg v-btn-teal" href={`/artist/kit-check?show=${result.show.id}`} data-testid="go-kit-check">Run Kit Check</a>
@@ -88,8 +94,10 @@ export default function ScheduleScreen() {
         <span className="v-muted" style={{ fontSize: 14 }}>{ORIENTATION_CHOICES.find((o) => o.key === form.orientation)?.note}</span>
         <span className="v-muted" style={{ fontSize: 14 }}>{ORIENTATION_CHOICES.find((o) => o.key === form.orientation)?.watch}</span>
       </section>
-      <section className="v-col" style={{ gap: 8 }}><h2 className="v-h2" style={{ fontSize: 18 }}>Show type</h2><div className="v-row" style={{ gap: 8 }}>{[['solo', 'Solo'], ['versus', 'Versus']].map(([k, l]) => <button type="button" key={k} className="v-chip v-chip-light" aria-pressed={form.mode === k} onClick={() => setForm((f) => ({ ...f, mode: k }))}>{l}</button>)}</div>
+      <section className="v-col" style={{ gap: 8 }}><h2 className="v-h2" style={{ fontSize: 18 }}>Show type</h2><div className="v-row" style={{ gap: 8 }}>{[['solo', 'Solo'], ['versus', 'Versus'], ...(groupOffered ? [['group', 'Group']] : [])].map(([k, l]) => <button type="button" key={k} className="v-chip v-chip-light" aria-pressed={form.mode === k} onClick={() => setForm((f) => ({ ...f, mode: k }))}>{l}</button>)}</div>
         {form.mode === 'versus' && <label className="v-field">Invite an artist<input placeholder="@their_username" value={form.inviteeUsername} onChange={set('inviteeUsername')} />{errors.invitee && <span className="v-err">{errors.invitee}</span>}</label>}
+        {form.mode === 'group' && <label className="v-field">Invite two to nine artists<textarea rows={4} placeholder={'@first_artist\n@second_artist'} value={form.invitees} onChange={set('invitees')} data-testid="group-invitees" /><span className="v-muted" style={{ fontSize: 14 }}>Their usernames, one on each line. You are the host. Everybody takes turns: you choose who performs, and the others are shown small underneath.</span>{errors.invitees && <span className="v-err">{errors.invitees}</span>}</label>}
+        {errors.mode && <span className="v-err">{errors.mode}</span>}
       </section>
       <section className="v-col" style={{ gap: 8 }}><h2 className="v-h2" style={{ fontSize: 18 }}>When</h2>
         <div className="v-row" style={{ gap: 10 }}><label className="v-field" style={{ flex: 1 }}>Date<input type="date" value={form.date} onChange={set('date')} min={localDate(Date.now())} /></label><label className="v-field" style={{ flex: 1 }}>Start time<input type="time" value={form.time} onChange={set('time')} /></label></div>

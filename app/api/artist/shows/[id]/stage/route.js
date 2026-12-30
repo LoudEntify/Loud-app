@@ -35,7 +35,13 @@ async function seated(request, params) {
   return { cid, auth, admin, ...s };
 }
 
+// What a guest's screen needs to know about the show itself. A guest
+// cannot read the host's console, so the few facts come from here: no
+// stream keys, no programme, nothing a viewer's page is not also given.
+const showFacts = (show) => ({ id: show.id, title: show.title, room_name: show.room_name, orientation: show.orientation || null, slated_at: show.slated_at, duration_minutes: show.duration_minutes, actual_started_at: show.actual_started_at || null, actual_ended_at: show.actual_ended_at || null, cancelled_at: show.cancelled_at || null });
+
 const reply = async (admin, { show, seats, slot, me, view, sound }) => ({
+  show: showFacts(show),
   mode: 'group', view, onStage: seatOnStage(view), sound: seatOnStage(view) ? sound || 'performer' : 'everyone', mySeat: slot, host: slot === 'a',
   seats: await seatsForScreen(admin, { show: { ...show, versus_view: view }, seats, me }),
 });

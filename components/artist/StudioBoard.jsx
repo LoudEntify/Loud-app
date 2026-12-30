@@ -59,6 +59,9 @@ import { Eye, Plus } from '../viewer/Icons';
 import AudioDeckPanel from '../AudioDeckPanel';
 import AddCamera from './AddCamera';
 import { StageBox, FeedTile, WHOLE, cameraLabel } from './board/Stage';
+import { GroupStage, GroupVoices } from './board/GroupStage';
+import { useGroupStage } from '../../lib/board/useGroupStage';
+import { onAirLine } from '../../lib/board/groupStageWords';
 import CameraRemote from './board/CameraRemote';
 import Techniques from './board/Techniques';
 import CutThumbs from './board/CutThumbs';
@@ -227,12 +230,19 @@ export default function StudioBoard({ showId }) {
   }, [live, part.part]);
 
   // ── the room: every camera, and what the room has been told ───
-  const onNote = useCallback((note) => { hear(note); if (note.seq > 0 || note.look) setShowLook(note.look || { lut: 'none', strength: 1 }); }, [hear, setShowLook]);
+  const [roomNote, setRoomNote] = useState(null);
+  const onNote = useCallback((note) => { setRoomNote(note); hear(note); if (note.seq > 0 || note.look) setShowLook(note.look || { lut: 'none', strength: 1 }); }, [hear, setShowLook]);
   // A Versus stage is both artists, so the room is read for both; the
   // cameras this board lists and cuts between are this artist's own.
   const isVersus = show?.performance_mode === 'versus';
-  const { cameras: roomCameras, linkState } = useShowRoom({ roomName: live ? show?.room_name : null, slot, onNote, allSlots: isVersus });
-  const cameras = useMemo(() => (isVersus ? roomCameras.filter((c) => (slotOfIdentity(c.identity) || 'a') === slot) : roomCameras), [isVersus, roomCameras, slot]);
+  // A group show (docs/GROUP_SHOW.md): up to ten artists, each their own
+  // picture. The host's board reads the whole room, hears the others,
+  // and has the Stage section to choose who performs.
+  const isGroup = show?.performance_mode === 'group';
+  const { cameras: roomCameras, voices, linkState } = useShowRoom({ roomName: live ? show?.room_name : null, slot, onNote, allSlots: isVersus || isGroup, withVoices: isGroup });
+  const cameras = useMemo(() => (isVersus || isGroup ? roomCameras.filter((c) => (slotOfIdentity(c.identity) || 'a') === slot) : roomCameras), [isVersus, isGroup, roomCameras, slot]);
+  const group = useGroupStage({ showId, accessToken, enabled: isGroup, note: live ? roomNote : null });
+  const groupInRoom = useMemo(() => [...new Set(roomCameras.map((c) => slotOfIdentity(c.identity) || 'a'))], [roomCameras]);
   const versusView = tick?.versusView || show?.versus_view || 'conversation';
 
   // Which cut each picture holds depends on who else is in the room: a
@@ -467,10 +477,12 @@ export default function StudioBoard({ showId }) {
             <div className="v-col" style={{ gap: 6, minWidth: 0 }}>
               <span className="v-board-label">VIEWERS SEE</span>
               <StageBox testid="board-program" tone="air" cameras={cameras} transition={program.transition} landscape={landscape}
-                layers={isVersus
+                layers={isGroup
+                  ? stageFor({ cameras: roomCameras, mode: 'group', view: group.stage?.view || 'conversation', orientation: show.orientation }).map((l) => ({ identity: l.camera.identity, role: l.role, rect: l.rect, look: lookOf(l.camera.identity) }))
+                  : isVersus
                   ? stageFor({ cameras: roomCameras, mode: 'versus', view: versusView, cut: program.cut, slot, orientation: show.orientation }).map((l) => ({ identity: l.camera.identity, role: l.role, rect: l.rect, look: lookOf(l.camera.identity) }))
                   : onAirCam ? [{ identity: onAirCam.identity, role: 'full', rect: WHOLE, look: lookOf(onAirCam.identity) }] : []} />
-              <strong style={{ fontSize: 14 }} data-testid="board-on-air">{isVersus ? (versusView === 'conversation' ? 'ON AIR · CONVERSATION' : `ON AIR · ${(names[versusView === 'a_performing' ? 'a' : 'b'] || 'Artist').toUpperCase()} PERFORMING`) : onAirRole ? `ON AIR · ${cameraLabel(onAirRole).toUpperCase()}` : 'NOTHING ON AIR YET'}</strong>
+              <strong style={{ fontSize: 14 }} data-testid="board-on-air">{isGroup ? onAirLine(group.stage) : isVersus ? (versusView === 'conversation' ? 'ON AIR · CONVERSATION' : `ON AIR · ${(names[versusView === 'a_performing' ? 'a' : 'b'] || 'Artist').toUpperCase()} PERFORMING`) : onAirRole ? `ON AIR · ${cameraLabel(onAirRole).toUpperCase()}` : 'NOTHING ON AIR YET'}</strong>
             </div>
             <div className="v-col" style={{ gap: 6, minWidth: 0 }}>
               <span className="v-board-label">PREVIEW</span>
@@ -486,7 +498,7 @@ export default function StudioBoard({ showId }) {
           </button>
           {/* Good cut or bad cut, for the cut on air (Korey, 20 Dec). */}
           {/* Perform, and End performance (Korey, 20 Dec): a song inside the show. A Versus has its own Perform, in Stage. */}
-          {live && !isVersus ? <PerformBar program={program} cameras={cameras.length} busy={Boolean(busy)}
+          {live && !isVersus && !isGroup ? <PerformBar program={program} cameras={cameras.length} busy={Boolean(busy)}
             /* The track, and so its saved cuts, is on whichever device is performing. When that is not this computer it cannot know, and does not say no. */
             cueBlocked={publish.elsewhere ? null : cueChoiceBlocked({ cues: cueList.length, trackLoaded: Boolean(cueSheet) || cueList.length > 0 })}
             onStart={(direction) => change({ perform: 'start', direction })} onEnd={() => change({ perform: 'end' })} /> : null}
@@ -528,7 +540,13 @@ export default function StudioBoard({ showId }) {
   const onStage = versusView === myView;
   const askedByMe = pending && pending.from_slot === slot;
   const askedOfMe = pending && pending.to_slot === slot;
-  const stageSection = isVersus ? (
+  const groupStageSection = isGroup ? (
+    <Section id="stage">
+      <GroupStage stage={group.stage} inRoom={groupInRoom} live={live} busy={group.busy} onPerform={group.perform} onTalk={group.talk} onSound={group.setSound} say={say} />
+      {live ? <GroupVoices voices={voices} mySeat={slot} view={group.stage?.view || 'conversation'} sound={group.stage?.sound || 'performer'} /> : null}
+    </Section>
+  ) : null;
+  const stageSection = isGroup ? groupStageSection : isVersus ? (
     <Section id="stage">
       <div className="v-row" style={{ gap: 8, flexWrap: 'wrap' }} data-testid="versus-controls">
         <button type="button" className="v-board-choice" aria-pressed={versusView === 'conversation'} onClick={() => versus('conversation')} data-testid="conversation"><strong>Conversation</strong><span>Both of you, side by side</span></button>
@@ -554,7 +572,7 @@ export default function StudioBoard({ showId }) {
           <button type="button" aria-pressed={(program.perf.on || isVersus) && program.mode !== 'manual'} disabled={!program.perf.on && !isVersus} onClick={() => change({ mode: 'auto' })} data-testid="board-auto">Auto</button>
           <button type="button" aria-pressed={(program.perf.on || isVersus) && program.mode === 'manual'} disabled={!program.perf.on && !isVersus} onClick={() => change({ mode: 'manual' })} data-testid="board-manual">Manual</button>
         </div>
-        <span style={{ fontSize: 14, flex: '1 1 200px' }} data-testid="board-director-line">{directorLine(program, { cameras: live ? cameras.length : 2 })}</span>
+        <span style={{ fontSize: 14, flex: '1 1 200px' }} data-testid="board-director-line">{isGroup ? 'In a group show each artist is one picture, and you choose who performs in Stage. The director does not cut.' : directorLine(program, { cameras: live ? cameras.length : 2 })}</span>
       </div>
       {direction ? (
         <>
@@ -739,7 +757,7 @@ export default function StudioBoard({ showId }) {
       {notice ? <div className="v-error" role="alert"><span>{notice}</span><button type="button" className="v-btn v-btn-ghost-light" onClick={() => setNotice(null)}>Dismiss</button></div> : null}
       {layout === 'stacked' ? (
         <nav className="v-board-jump" aria-label="Sections of the board">
-          {sectionsFor({ versus: isVersus }).map((s) => <a key={s.key} href={`#board-${s.key}`} className="v-board-chip">{s.title}</a>)}
+          {sectionsFor({ versus: isVersus || isGroup }).map((s) => <a key={s.key} href={`#board-${s.key}`} className="v-board-chip">{s.title}</a>)}
         </nav>
       ) : null}
       <div className="v-board-grid">
