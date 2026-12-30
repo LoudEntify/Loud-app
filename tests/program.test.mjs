@@ -210,7 +210,7 @@ test('a heartbeat no longer says what is on air', () => {
   const tick = read('app/api/artist/shows/[id]/tick/route.js');
   assert.match(tick, /let program = normaliseProgram\(show\.program\)/);
   assert.match(tick, /if \(body\.v !== 2 && CUT_ROLES\.includes\(body\.cut\)\)/, 'only an app from before 2 Dec cuts from a heartbeat');
-  assert.match(tick, /pushRoomState\(show\.room_name, \{ program, versusView: show\.versus_view, showLook: show\.look \|\| null \}\)/);
+  assert.match(tick, /pushRoomState\(show\.room_name, \{ program, versusView: show\.versus_view, showLook: show\.look \|\| null, stageSound: show\.stage_sound \|\| null \}\)/);
   assert.doesNotMatch(tick, /pushRoomState\(show\.room_name, \{ cut,/, 'a heartbeat with no camera in it is not read as the main camera any more');
   // Both consoles say so.
   assert.match(read('native/app/artist/console/[id].js'), /body: \{ v: 2, healthy: \{ a: true, b: true \}, audio: /);
@@ -222,7 +222,7 @@ test('a change goes to the server, is saved, and the room is told before the ans
   assert.match(route, /verifyArtistAuth\(request\)/);
   assert.match(route, /loadOwnedShow\(admin, params\.id, auth\.user\.id\)/, 'only the artist of the show');
   assert.match(route, /applyProgramChange\(show\.program, change/);
-  assert.match(route, /await pushRoomState\(show\.room_name, \{ program: result\.program, versusView: show\.versus_view, showLook, now: true \}\)/);
+  assert.match(route, /await pushRoomState\(show\.room_name, \{ program: result\.program, versusView: show\.versus_view, showLook, stageSound: show\.stage_sound \|\| null, now: true \}\)/);
   assert.match(route, /if \(result\.showLook\) update\.look = result\.showLook;/, 'a look for the whole show is the recorder\'s look too');
   assert.match(route, /if \(show\.actual_ended_at\)/, 'nothing is changed on a show that has ended');
   // The look route tells the room as well.

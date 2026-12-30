@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanInvitees, groupShowsOn } from '../lib/pipeline/groupShow.js';
 import { validateBooking } from '../lib/schedule.js';
-import { resolveInvitees, inviteToGroup, seatsOfShow, takenSeats, seatOfUser, loadSeatedShow, seatsForScreen, changeGroupStage } from '../lib/pipeline/groupSeats.js';
+import { resolveInvitees, inviteToGroup, seatsOfShow, takenSeats, seatOfUser, loadSeatedShow, seatsForScreen, changeGroupStage, changeGroupSound } from '../lib/pipeline/groupSeats.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -179,12 +179,12 @@ test('the stage: the host puts an artist on, the artist can step off, a guest ca
   const admin = booked({ accepted: ['b', 'c'] });
   const { seats } = await seatsOfShow(admin, SHOW);
   const show = () => admin.tables.shows[0];
-  assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'a', action: 'perform', target: 'c' }), { ok: true, view: 'c_performing', changed: true });
+  assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'a', action: 'perform', target: 'c' }), { ok: true, view: 'c_performing', sound: 'performer', changed: true });
   assert.equal(show().versus_view, 'c_performing');
   assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'b', action: 'talk' }), { ok: false, status: 403, reason: 'host_only', error: 'The host chooses who performs.' });
   assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'b', action: 'perform', target: 'b' }), { ok: false, status: 403, reason: 'host_only', error: 'The host chooses who performs.' });
   assert.equal(show().versus_view, 'c_performing', 'a refusal writes nothing');
-  assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'c', action: 'talk' }), { ok: true, view: 'conversation', changed: true }, 'the artist on stage ends their own turn');
+  assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'c', action: 'talk' }), { ok: true, view: 'conversation', sound: 'performer', changed: true }, 'the artist on stage ends their own turn');
   assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'a', action: 'perform', target: 'd' }), { ok: false, status: 409, reason: 'seat_empty', error: 'Nobody has taken that seat yet.' }, 'Mina has not accepted');
   assert.deepEqual(await changeGroupStage(admin, { show: show(), seats, by: 'a', action: 'talk' }), { ok: true, view: 'conversation', changed: false, noop: 'already_talking' });
   const writes = admin.log.filter((l) => l.table === 'shows' && l.op === 'update');
@@ -194,6 +194,35 @@ test('the stage: the host puts an artist on, the artist can step off, a guest ca
   }
   const broken = fakeAdmin({ shows: [{ ...SHOW }] }, { fail: { 'shows.update': true } });
   assert.deepEqual(await changeGroupStage(broken, { show: SHOW, seats, by: 'a', action: 'perform', target: 'b' }), { ok: false, status: 503, reason: 'not_saved', error: 'That could not be saved. Try again.' });
+});
+
+test('sound while one performs: only the performer, unless the host opens it; every new performance starts closed', async () => {
+  // Korey, 30 Dec: "no other user's audio should come up. However host should have control to overturn."
+  const admin = booked({ accepted: ['b', 'c'] });
+  const { seats } = await seatsOfShow(admin, SHOW);
+  const show = () => admin.tables.shows[0];
+  assert.deepEqual(await changeGroupSound(admin, { show: show(), seats, by: 'a', want: 'everyone' }), { ok: false, status: 409, reason: 'nobody_performing', error: 'Everybody is already heard while you talk.' });
+  await changeGroupStage(admin, { show: show(), seats, by: 'a', action: 'perform', target: 'c' });
+  assert.equal(show().stage_sound, 'performer');
+  for (const by of ['b', 'c']) assert.deepEqual(await changeGroupSound(admin, { show: show(), seats, by, want: 'everyone' }), { ok: false, status: 403, reason: 'host_only_sound', error: 'Only the host can open everybody\'s sound.' }, 'not a guest, and not the performer');
+  assert.deepEqual(await changeGroupSound(admin, { show: show(), seats, by: 'd', want: 'everyone' }), { ok: false, status: 403, reason: 'not_in_show', error: 'You are not in this show.' });
+  assert.equal(show().stage_sound, 'performer', 'a refusal writes nothing');
+  assert.deepEqual(await changeGroupSound(admin, { show: show(), seats, by: 'a', want: 'everyone' }), { ok: true, sound: 'everyone', changed: true });
+  assert.equal(show().stage_sound, 'everyone');
+  assert.deepEqual(await changeGroupSound(admin, { show: show(), seats, by: 'a', want: 'everyone' }), { ok: true, sound: 'everyone', changed: false, noop: 'already_set' });
+  assert.deepEqual(await changeGroupSound(admin, { show: show(), seats, by: 'a', want: 'loud' }), { ok: true, sound: 'everyone', changed: false, noop: 'unknown_sound' });
+  // The next performer starts with only their own sound, whatever the last one had.
+  await changeGroupStage(admin, { show: show(), seats, by: 'a', action: 'perform', target: 'b' });
+  assert.deepEqual([show().versus_view, show().stage_sound], ['b_performing', 'performer']);
+  await changeGroupSound(admin, { show: show(), seats, by: 'a', want: 'everyone' });
+  await changeGroupStage(admin, { show: show(), seats, by: 'b', action: 'talk' });
+  assert.deepEqual([show().versus_view, show().stage_sound], ['conversation', 'performer'], 'and so does going back to talk');
+  assert.deepEqual(await changeGroupSound(admin, { show: { ...show(), versus_view: 'b_performing', actual_ended_at: '2027-01-30T21:00:00Z' }, seats, by: 'a', want: 'everyone' }), { ok: false, status: 409, reason: 'show_over', error: 'This show is over.' });
+  const route = read('app/api/artist/shows/[id]/stage/route.js');
+  assert.match(route, /if \(body\.action === 'sound'\) \{\s*const r = await changeGroupSound\(admin, \{ show, seats, by: slot, want: body\.sound \}\);/, 'the seat comes from the session');
+  assert.match(route, /action: 'show\.group_sound_changed'/, 'audited');
+  // Every writer of the room's note carries it, or a heartbeat would close what the host opened.
+  for (const r of ['tick', 'program', 'look']) assert.match(read(`app/api/artist/shows/[id]/${r}/route.js`), /stageSound: show\.stage_sound \|\| null/, r);
 });
 
 test('the routes: a seat is the door to the stage; everything else about a group show stays the host\'s', () => {

@@ -153,7 +153,7 @@ export async function POST(request, { params }) {
     // Tell the room which camera is on air, for viewers watching there
     // (lib/roomNote.js). Not waited on past the heartbeat's own work and
     // never a reason to fail it.
-    const noted = pushRoomState(show.room_name, { program, versusView: show.versus_view, showLook: show.look || null });
+    const noted = pushRoomState(show.room_name, { program, versusView: show.versus_view, showLook: show.look || null, stageSound: show.stage_sound || null });
     delivery = await deliveryTick(supabaseLifecycleStore(admin), egress, { showId: show.id, correlationId: cid });
     await noted;
   }

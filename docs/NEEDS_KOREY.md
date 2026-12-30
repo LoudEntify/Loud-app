@@ -1076,7 +1076,7 @@ Yes, we can, and it is started. The plan and the order are in `docs/GROUP_SHOW.m
 What exists after this piece: the database allows a group show, and the rules are written and tested for seats (host plus up to nine guests), for the stage (the host chooses who performs and calls everybody back to talk), and for the two pictures (the grid, and the main stage with thumbnails).
 
 - [ ] **Nothing to test on a device yet.** A group show cannot be scheduled until piece 2 and cannot be run until piece 4.
-- [ ] **Look at the picture of the two layouts I sent in the chat** and say if you want anything different: where the thumbnails sit, or how ten are arranged. It is cheap to change now.
+- [x] Look at the picture of the two layouts. Answered 30 Dec: thumbnails below the main screen. Done.
 - [ ] **Run one Versus on staging when you can.** None has ever been run there. A group show reuses the same seats and invites, so a two-artist rehearsal will find problems that ten artists would also hit.
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261229200000_group_shows.sql` (three check constraints on `shows`, one on `show_slots`, one index; `show_slots` keeps zero policies).
@@ -1093,9 +1093,20 @@ Reviews needed before promotion (this piece): who may change the stage (`lib/pip
 
 The page that makes the finished picture now draws a group show: the grid while they talk, the performer with thumbnails while one performs. While one performs, only the performer's sound goes out. I ran the real drawing code in a browser with ten stand-in cameras and sent you the picture. Still nothing to try on a device: the screens come next.
 
-- [ ] **Say if you want the other artists heard while one performs.** I have made it the performer only, because nine open microphones in nine rooms would echo the song. It is a one-line change.
+- [x] The other artists while one performs. Answered 30 Dec: not heard, and the host can overrule. Done.
 
 Reviews needed before promotion (this piece): none on protected paths.
+
+**Piece 16, your three points of 30 Dec.**
+
+1. Done: a main screen with the thumbnails below it, for upright and wide shows. Every picture is fitted whole, never cut and never squeezed, with bars in the app's navy. If a performer turns the phone mid-song the main screen follows. The picture `group-show-layouts.png` in the chat shows it, drawn by the app's real code.
+2. Done on the server: only the performer is heard while performing. The host can open everybody's sound for that performance and close it again. The button for it comes with the host's board (next piece).
+3. Waiting on one press from you: I filled in `LOUD_GROUP_SHOWS` = `on`, Production only, in Vercel. The Save on a Production setting was blocked for me, so press **Save** on that form (or add the same four values yourself). Do not redeploy.
+
+- [ ] **Vercel will require two-factor sign-in by 20 January 2027.** It said so when I opened the settings. Set it up with an authenticator app before then; the launch is the week after.
+- [ ] **One thing to know about "portrait or landscape by the performer's preference".** The main screen follows the performer's camera. The show's own frame (upright or wide, chosen when booking) stays fixed for the whole show, because the stream and the recording cannot change shape part way through. So a wide performer in an upright show is shown whole with bars above and below.
+
+Reviews needed before promotion (this piece): `supabase/migrations/20261230150000_group_stage_sound.sql` (one column on `shows` with a check); the stage route's new `sound` action (host only).
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 

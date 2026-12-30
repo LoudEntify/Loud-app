@@ -100,7 +100,7 @@ export default function ProgramFeedPage() {
       });
       // A group show: while one artist performs, only theirs is heard
       // (lib/pipeline/groupShow.js soundOnAir). Everybody again when they talk.
-      sounds.forEach((s) => { s.el.muted = !soundOnAir({ mode: layout, view: state.versusView || 'conversation', slot: s.slot }); });
+      sounds.forEach((s) => { s.el.muted = !soundOnAir({ mode: layout, view: state.versusView || 'conversation', slot: s.slot, sound: state.stageSound }); });
       stage.setFeeds(cameras);
       const roles = rolesInRoom(cameras);
       stage.setProgram({
