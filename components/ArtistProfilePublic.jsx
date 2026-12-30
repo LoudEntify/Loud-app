@@ -84,7 +84,7 @@ export default function ArtistProfilePublic({ artistId }) {
         <div style={{ width: 280, flexShrink: 0 }}>
           {profile.avatar_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={profile.avatar_url} alt="" style={{ width: 106, height: 106, borderRadius: '50%', objectFit: 'cover' }} />
+            <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" style={{ width: 106, height: 106, borderRadius: '50%', objectFit: 'cover' }} />
           ) : (
             <AvatarRing name={profile.display_name} size={106} />
           )}

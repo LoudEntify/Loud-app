@@ -73,6 +73,14 @@ const AUTH_MARKERS = [
 // Clearing a `pending` means fixing the route and DELETING the entry —
 // not editing it into a `settled`.
 const ALLOWLIST = {
+  // ── The health check (30 Dec 2026, docs/LAUNCH_CHECKLIST.md point 31) ──
+  'health/route.js': {
+    status: 'settled',
+    reason:
+      'Public by design: says whether this server and its database answer, and which build is running. ' +
+      'Takes no input, reads one row id with a three-second limit, writes nothing, rate-limited per address, ' +
+      'and never says why something is down. The watch workflow has no session to send.',
+  },
   // ── Spike: native device zoom (12 Oct 2026, branch spike/native-device-zoom) ──
   'spike/clock/route.js': {
     status: 'settled',

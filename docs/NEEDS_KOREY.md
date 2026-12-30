@@ -2,6 +2,20 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
+## The 32-point check before launch (30 Dec)
+
+All of it is in `docs/LAUNCH_CHECKLIST.md`: every point, where the proof is, and what was fixed. These are the ones only you can do or decide.
+
+- [ ] **Say yes to the web framework upgrade.** The site runs on the last release of Next.js 14, and the package audit lists 26 security advisories that are only fixed in the next major versions. It touches every page, so I do it as one piece and you run a full test show after it. I think this should happen before launch.
+- [ ] **Turn on "Prevent use of leaked passwords"** in Supabase, Authentication, for Staging and Production. One switch.
+- [ ] **Backups.** Say yes to a nightly encrypted copy kept outside Supabase and a monthly restore drill. It needs one secret, a passphrase, that only you create. Today there is Supabase's own daily backup, never restored by anybody.
+- [ ] **Vercel plan.** The account is on Hobby. Vercel's terms keep that plan for non-commercial use, and it has no alerts. Look at Pro before launch.
+- [ ] **Two-factor sign-in for Vercel by 20 January 2027.** We do this together: the codes have to come from your own authenticator app, so I cannot do it for you. Tell me when you are at the computer with your phone and I will walk you through each screen.
+- [ ] **Watch for an issue called "Site health check failing".** A new check asks the staging site every 15 minutes whether it and its database are alive. If it ever opens that issue, tell me.
+- [ ] **Pictures.** Say whether to pay for resized pictures through Supabase or through Vercel. Until then they are full size but only load when near the screen.
+
+Reviews needed before promotion (this piece): `supabase/migrations/20261230170000_launch_checklist.sql` (29 indexes, the rate-limit table and function, seven function search paths, two revokes, two duplicate indexes dropped); `lib/verifyArtistAuth.js` (the per-account ceiling and the signed-out wording); `middleware.js` (the ceiling per address); the three search routes.
+
 ## Recordings: the first files are saved (29 Dec, 15:10)
 
 **It worked.** Your show of 15:07 (`e0e90346`, 3 minutes 19 seconds, one performance) is the first whose files reached Staging's storage. I read them there:

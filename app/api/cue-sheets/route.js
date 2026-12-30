@@ -1,3 +1,4 @@
+import { eqValue } from '../../../lib/safeFilter';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../lib/verifyArtistAuth';
@@ -48,7 +49,7 @@ export async function GET(request) {
       const { data, error } = await admin
         .from('cue_sheets')
         .select('id, track_hash, artist_email, artist_id, name, track_label, fallback_behaviour, cues, updated_at')
-        .or(`artist_id.eq.${auth.user.id},artist_email.eq.${normalizeEmail(auth.user.email)}`)
+        .or(`artist_id.eq.${auth.user.id},artist_email.eq.${eqValue(normalizeEmail(auth.user.email))}`)
         .order('updated_at', { ascending: false })
         .limit(200);
       if (error) {

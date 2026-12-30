@@ -1,6 +1,8 @@
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
+import { containsAny, plainTerm } from '../../../../lib/safeFilter';
 
 // Find an artist to invite into a Versus show.
 //
@@ -42,10 +44,12 @@ export async function GET(request) {
   // Two characters, not one. A single letter matches most of the
   // directory and returns a list nobody can use; it is a wasted query
   // rather than a useful one.
-  if (term.length < 2) return NextResponse.json({ artists: [] });
+  if (plainTerm(term).length < 2) return NextResponse.json({ artists: [] });
 
   try {
     const admin = getSupabaseAdmin();
+    const stop = await limited(admin, 'artist_search', { userId: auth.user.id });
+    if (stop) return stop;
     const { data, error } = await admin
       .from('profiles')
       .select('id, username, display_name, avatar_url, genres')
@@ -57,7 +61,9 @@ export async function GET(request) {
       // Never yourself. A Versus with one artist twice is not a state
       // worth having a rule about later.
       .neq('id', auth.user.id)
-      .or(`display_name.ilike.%${term}%,username.ilike.%${term}%`)
+      // The typed text goes in quoted (lib/safeFilter.js): it used to be
+      // pasted into the filter, where a comma could add a condition.
+      .or(containsAny(['display_name', 'username'], term))
       .order('display_name', { ascending: true })
       .limit(10);
 

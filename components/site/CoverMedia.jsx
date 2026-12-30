@@ -16,7 +16,7 @@ export default function CoverMedia({ url, soundKey = null, button = true }) {
   useEffect(() => { if (ref.current) ref.current.muted = !heard; }, [heard]);
   useEffect(() => () => coverSound.release(key), [key]);
   if (!kind) return null;
-  if (kind === 'picture') return <img src={url} alt="" />;
+  if (kind === 'picture') return <img src={url} alt="" loading="lazy" decoding="async" />;
   return (
     <>
       <video ref={ref} src={url} autoPlay loop muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />

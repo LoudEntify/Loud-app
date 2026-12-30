@@ -1,3 +1,4 @@
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../lib/verifyArtistAuth';
@@ -114,6 +115,8 @@ export async function POST(request) {
     }
 
     const admin = getSupabaseAdmin();
+    const stop = await limited(admin, 'cashout', { userId: auth.user.id });
+    if (stop) return stop;
 
     const { balance, complete, error: balErr } = await readBalance(admin, auth.user.id);
     if (balErr) {

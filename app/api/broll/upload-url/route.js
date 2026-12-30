@@ -1,3 +1,4 @@
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
@@ -81,6 +82,8 @@ export async function POST(request) {
     }
 
     const admin = getSupabaseAdmin();
+    const stop = await limited(admin, 'upload_link', { userId: auth.user.id });
+    if (stop) return stop;
 
     // Quota, checked here so an over-quota upload is refused BEFORE the
     // artist waits for 50MB to transfer. Re-checked at registration

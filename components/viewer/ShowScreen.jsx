@@ -261,7 +261,7 @@ export default function ShowScreen({ showId, initialShow = null }) {
         </div>
       ) : (
         <a href={show.artist?.username ? `/@${show.artist.username}` : `/artist/${show.artist_id}`} className="v-row" style={{ flex: 1, minWidth: 0, gap: 8 }}>
-          <span className="v-avatar" style={{ width: 36, height: 36 }}>{show.artist?.avatar_url ? <img src={show.artist.avatar_url} alt="" /> : <Person size={20} />}</span>
+          <span className="v-avatar" style={{ width: 36, height: 36 }}>{show.artist?.avatar_url ? <img src={show.artist.avatar_url} alt="" loading="lazy" decoding="async" /> : <Person size={20} />}</span>
           <span className="v-col" style={{ gap: 3 }}>
             <span className="v-ellipsis" style={{ fontSize: 19, fontWeight: 700, lineHeight: 1 }}>{artistName}</span>
             <span className="v-row" style={{ gap: 8 }}><span className={`v-badge ${live ? 'v-badge-live' : 'v-badge-soon'}`}>{live ? 'LIVE' : 'SOON'}</span><span className="v-row" style={{ gap: 5, fontSize: 14 }}><Eye size={15} />{payload.viewers} watching</span></span>

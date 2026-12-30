@@ -58,3 +58,41 @@ Also: no payments in the native apps (balances only); 18+ gate by date of birth,
 ## 7. Testing and gates
 
 Permission tests per endpoint and role; ledger property tests (balances derivable, idempotency holds, no path creates money); realistic load test; failure drills (camera stall, mic dies, connection drops). Device testing on real phones is Korey's gate: list each build's device checklist in `docs/NEEDS_KOREY.md`. Nothing is called pilot-ready before a dress rehearsal on real devices.
+
+## 12. The launch checklist (every piece, from 30 December 2026)
+
+Korey, 30 Dec: "ensure any future build is based on these considerations". The 32 points and where each stands are in `docs/LAUNCH_CHECKLIST.md`. What they mean for a piece of work:
+
+**Speed**
+- A list comes from the server in pages of 25 to 50, with a limit in the query. Never a whole table.
+- One call for a list and one for the people or things it mentions. Never a call per row.
+- A new column that is filtered, joined or sorted on gets its index in the same migration. Every foreign key has one.
+- A picture somebody uploaded is `loading="lazy"` inside a box of fixed size.
+- What rarely changes and is the same for everybody may be cached. Anything about one person is `private, no-store`.
+
+**Looks**
+- A screen that waits shows a `Skeleton` in the shape of what is coming. Never a blank page.
+- An empty list says what belongs there and has one button to start (`Empty`).
+- An error says what happened and what to do next, in words (`ErrorState`). Never a code, a status number or a variable name.
+- 375px wide with nothing scrolling sideways; tap targets 44 by 44; text contrast 4.5 to 1 (section 6).
+
+**Security**
+- No secret in anything a browser or the phone runs. Only `NEXT_PUBLIC_` and `EXPO_PUBLIC_` values leave the server.
+- Every route states who may call it and checks on the server that this user owns this record.
+- A route where a loop would cost money or fill a table asks a named limit in `lib/rateLimit.js` (`LIMITS`), through `limited()` in `lib/apiGuard.js`.
+- Text a person typed never goes into a filter string. Use `containsAny()` in `lib/safeFilter.js`. Never build SQL from text.
+- Every field is validated on the server, whatever the screen already checked.
+
+**Scale**
+- Every call to another company's server has a time limit. Retry only what is safe to do twice, with a pause.
+- Anything that takes money carries an idempotency key.
+- Uploads go to object storage by signed link, never through the app server.
+- Nothing a show depends on lives in one server's memory.
+- The first email the app sends itself, or the first report it builds, goes through a queue with retries. Do not add one inline.
+
+**Trust**
+- Never log a password, a token or a key.
+- A new outside dependency is added to `/api/health` only if the site cannot work without it.
+- Personal data a new table holds is added to the export and to account closing in the same piece.
+
+`tests/launch-checklist.test.mjs` fails a piece that breaks the points a machine can check. Each pull request names the checklist points it touches, beside its PRD rows.

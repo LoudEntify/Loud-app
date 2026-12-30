@@ -1,0 +1,71 @@
+name: watch
+# Is the site alive, and can it reach its database?
+# docs/LAUNCH_CHECKLIST.md points 30 and 31.
+#
+# Every 15 minutes this asks /api/health on each address in the repository
+# variable WATCH_URLS (space separated). With no variable set it asks the
+# staging site. When an address does not answer "ok", it opens an issue
+# titled "Site health check failing" (or adds a line to the one already
+# open), which emails whoever watches the repository. When everything
+# answers again, it closes the issue.
+#
+# It holds no secret and reads nothing but the health reply.
+# For production: add the production address to WATCH_URLS once the new
+# site has been promoted there (the site that is live today has no
+# /api/health).
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: watch
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask each address
+        id: ask
+        env:
+          WATCH_URLS: ${{ vars.WATCH_URLS || 'https://loud-app-git-staging-korey-alashe.vercel.app' }}
+        run: |
+          failed=""
+          for base in $WATCH_URLS; do
+            ok=no
+            for try in 1 2 3; do
+              body=$(curl -sS -m 20 -H 'accept: application/json' "$base/api/health" || true)
+              if echo "$body" | grep -q '"ok":true'; then ok=yes; break; fi
+              sleep 20
+            done
+            echo "$base -> $ok"
+            if [ "$ok" = no ]; then failed="$failed $base"; fi
+          done
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: ${{ steps.ask.outputs.failed }}
+          REPO: ${{ github.repository }}
+        run: |
+          title="Site health check failing"
+          open=$(gh issue list --repo "$REPO" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          now=$(date -u +'%Y-%m-%d %H:%M UTC')
+          if [ -n "$FAILED" ]; then
+            line="$now: no healthy answer from:$FAILED (asked three times, 20 seconds apart)."
+            if [ -n "$open" ]; then gh issue comment "$open" --repo "$REPO" --body "$line"
+            else gh issue create --repo "$REPO" --title "$title" --body "$line
+
+          The \`watch\` workflow asks \`/api/health\` every 15 minutes. That page says whether the site and its database answer. This issue closes itself when they do. Why it is down is in the Vercel and Supabase logs, not here."
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "$now: every address answers again."
+            gh issue close "$open" --repo "$REPO"
+          fi

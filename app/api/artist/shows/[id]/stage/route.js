@@ -13,6 +13,7 @@
 // Auth: an artist's session (verifyArtistAuth), then their seat in this
 // show (loadSeatedShow). The stage is a show-level fact; every change is
 // audited.
+import { limited } from '../../../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../../../lib/verifyArtistAuth';
@@ -56,6 +57,8 @@ export async function POST(request, { params }) {
   const c = await seated(request, params);
   if (c.out) return c.out;
   const { cid, admin, auth, show, seats, slot } = c;
+  const stop = await limited(admin, 'stage', { userId: auth.user.id });
+  if (stop) return withCorrelation(stop, cid);
   let body; try { body = await request.json(); } catch { body = {}; }
   const note = (view, sound) => pushRoomState(show.room_name, { program: show.program || null, versusView: view, showLook: show.look || null, stageSound: sound, now: true });
   // The host opens everybody's sound during a performance, or closes it.

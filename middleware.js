@@ -11,9 +11,24 @@
 import { NextResponse } from 'next/server';
 import { shouldGate, GATE_PAGE } from './lib/siteGate';
 import { showPathFor } from './lib/pilotJourney';
+import { rateLimit, clientKey } from './lib/rateLimit';
+
+export const API_NET = { limit: 1200, windowMs: 60000 };
+export const API_NET_EXEMPT = ['/api/egress/webhook', '/api/wallet/webhook'];
 
 export function middleware(request) {
   const url = request.nextUrl;
+
+  // A ceiling per address on every API route (docs/LAUNCH_CHECKLIST.md
+  // point 15). Counted in this server's memory, so it is a net for a
+  // script in a loop, not an exact number. It is set high: a whole
+  // household or a venue shares one address. The two doors other
+  // companies' servers knock on (LiveKit's and the payment provider's
+  // webhooks) are left out; they prove who they are by signature.
+  if (url.pathname.startsWith('/api/') && !API_NET_EXEMPT.some((p) => url.pathname.startsWith(p))) {
+    const net = rateLimit(clientKey(request, 'api'), API_NET);
+    if (!net.ok) return NextResponse.json({ error: 'Too many requests from this connection. Wait a moment and try again.' }, { status: 429, headers: { 'retry-after': String(net.retryAfterSec) } });
+  }
 
   if (shouldGate(url.pathname, process.env)) {
     const to = url.clone();
