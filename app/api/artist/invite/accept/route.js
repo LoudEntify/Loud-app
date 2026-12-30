@@ -5,7 +5,7 @@
 // "who is B"). A group show does not: its artists are its seats, and
 // artist_b_id would make it look like a pair everywhere a pair is drawn.
 // Audited.
-import { limited } from '../../../../lib/apiGuard';
+import { limited } from '../../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../../lib/verifyArtistAuth';

@@ -178,3 +178,18 @@ test('the rules for every future piece are written where the build reads them', 
   const list = read('docs/LAUNCH_CHECKLIST.md');
   for (let n = 1; n <= 32; n += 1) assert.match(list, new RegExp(`\\n\\| ${n} \\|`), `point ${n} has a row`);
 });
+
+test('every file a route or a screen imports by path is there', () => {
+  // A wrong number of "../" passes every unit test and fails only when the site is built.
+  // Found on 30 Dec, in the first build of this very change.
+  const missing = [];
+  const files = [...walk('app', (p) => /\.(js|jsx)$/.test(p)), ...walk('components', (p) => /\.(js|jsx)$/.test(p)), ...walk('lib', (p) => p.endsWith('.js')), 'middleware.js'];
+  for (const f of files) {
+    for (const m of read(f).matchAll(/^\s*import\s[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+      const target = path.join(root, path.dirname(f), m[1]);
+      const found = ['', '.js', '.jsx', '.cjs', '.mjs', '.json', '.css', '/index.js', '/index.jsx'].some((ext) => fs.existsSync(target + ext) && fs.statSync(target + ext).isFile());
+      if (!found) missing.push(`${f} -> ${m[1]}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
