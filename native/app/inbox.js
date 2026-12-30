@@ -70,8 +70,8 @@ function KindIcon({ kind }) {
 }
 
 /**
- * `href` is a path on the website. Only these two have a screen here, so
- * only these two are offered; anything else renders without navigation.
+ * `href` is a path on the website. Only these four have a screen here, so
+ * only these are offered; anything else renders without navigation.
  * Verified against native/app by tests/native-screens.test.mjs.
  */
 function nativeRouteFor(href) {
@@ -79,6 +79,10 @@ function nativeRouteFor(href) {
   if (show) return `/show/${show[1]}`;
   const desk = /^\/artist\/console\/([^/?#]+)/.exec(href || '');
   if (desk) return `/artist/console/${desk[1]}`;
+  const invite = /^\/artist\/invite\/([^/?#]+)/.exec(href || '');
+  if (invite) return `/artist/invite/${invite[1]}`;
+  const guest = /^\/artist\/group\/([^/?#]+)/.exec(href || '');
+  if (guest) return `/artist/group/${guest[1]}`;
   return null;
 }
 

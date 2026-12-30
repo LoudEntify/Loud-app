@@ -55,7 +55,7 @@ A last row that is not full is centred.
 | 3 | The composing page draws the grid and the stage from the artists in the room; the performer's sound only while one performs | Done, 29 Dec (#138) |
 | 3b | Korey's changes of 30 Dec: thumbnails below the main screen; every picture fitted whole with navy bars; the host can open everybody's sound | Done, 30 Dec (#139) |
 | 4 | Booking a group show from the schedule screen; the invite screen; the host's board and a guest's screen on the website: join, see everybody, hear everybody, Talk, Put on stage, the sound switch | Done, 30 Dec (#140). The first piece that can be tried. Run sheet below |
-| 5 | The same on the phone | After 4 |
+| 5 | The same on the phone: Group on the booking screen; an invite screen (the phone had none); a guest's own screen; the host's Stage sheet in the studio; hearing each other by the same rule | Done, 30 Dec (#142). Compiles in CI. Not yet run on a device |
 | 6 | What a viewer sees if the finished stream is not there; the schedule and Discover cards; a rehearsal run sheet | After 5 |
 
 Nothing can be run until piece 4. Until then a group show can be booked only by calling the server directly, which is how piece 2 was tested.
@@ -77,7 +77,7 @@ Everything else about a group show is still the host's alone: going live, ending
 
 **The switch.** `LOUD_GROUP_SHOWS`. Group shows can be booked on staging without it. On production they can be booked only when it is set to `on`. Setting it to `off`, or removing it on production, stops new ones being booked and changes nothing else. That is the roll back after launch.
 
-**Not built:** changing the line-up after booking (adding, removing or replacing an artist), inviting somebody with no account, a guest asking for the stage, Kit Check for a guest (they choose camera and microphone in Settings, Devices), the phone app's screens (piece 5).
+**Not built:** changing the line-up after booking (adding, removing or replacing an artist), inviting somebody with no account, a guest asking for the stage, Kit Check for a guest (they choose camera and microphone in Settings, Devices), a guest's shows listed on the phone's profile (they are reached from the inbox).
 
 ## What goes out to viewers (piece 3)
 
@@ -101,6 +101,17 @@ Checked by running the real drawing code in a browser with ten stand-in cameras,
 What the artists hear from each other follows the same rule as the finished show: everybody while they talk; only the performer while one performs, unless the host has opened it. Nobody hears their own seat.
 
 Walked on a local copy with real pages and a real database: booked, invite opened and accepted on a phone-width screen, the guest's waiting screen, the host's board, go live, the host put a guest on stage and opened everybody's sound from the board, the guest's screen followed and they ended their own turn, the board followed. No LiveKit locally, so cameras, sound and the finished picture with real people are not yet seen. That is the first rehearsal.
+
+### On the phone (piece 5)
+
+| Who | Where | What |
+|---|---|---|
+| Host | Schedule | **Group** beside Solo and Versus where group shows are switched on; usernames one a line. |
+| Guest | Inbox, then the invite | An invite row now opens on the phone. Accept, then **Open my screen for this show**. |
+| Guest | The show's guest screen | Waiting; then their camera and sound go in when the host is live; what viewers see, in the show's own shape; **End my turn** on stage. The screen stays awake. |
+| Host | The studio, **Stage** button in the bottom row | A sheet with **Talk**, **Put on stage** beside each artist, and **Performer only** or **Everybody heard**. |
+
+The phone applies the sound rule to what it fetches: a voice it is not meant to hear is not downloaded. It needs a new install (the next `android` build from staging).
 
 ### Run sheet for a first rehearsal on staging
 

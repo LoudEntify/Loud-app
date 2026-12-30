@@ -79,5 +79,5 @@ test('the phone screen has both layouts, and the full one is the wireframe', () 
   // The room player can show a landscape picture whole.
   // Since 2 Dec the room player draws through the stage, which is where the fit is applied.
   assert.match(read('native/src/player/LiveRoom.js'), /<ProgramStage[\s\S]*fit=\{fit\}/);
-  assert.match(read('native/src/player/ProgramStage.js'), /fit=\{L && !corner \? fit : 'cover'\}/);
+  assert.match(read('native/src/player/ProgramStage.js'), /fit=\{L && wholeRole\(L\.role\) \? 'contain' : L && !corner \? fit : 'cover'\}/);
 });

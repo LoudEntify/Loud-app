@@ -44,6 +44,9 @@ import { cueChoiceBlocked, performLine } from '@loud/lib/director/performances.j
 import { PerformBar, PerformChoices } from '../../../src/console/PerformBar';
 import { useProgram, useRoomRoles } from '../../../src/useProgram';
 import { camerasInRoom } from '../../../src/ui/Stage';
+import { useGroupStage } from '../../../src/group/useGroupStage';
+import { useGroupVoices } from '../../../src/group/voices';
+import { GroupStagePanel } from '../../../src/group/GroupStagePanel';
 import { ControllerPage } from '../../../src/console/ControllerPage';
 import { bottomAboveKeyboard } from '@loud/lib/keyboardSpace.js';
 import { report } from '../../../src/report';
@@ -148,7 +151,12 @@ export default function Console() {
     return () => { soundRef.current = null; };
   }, [sound]);
   const orientation = showOrientation(show);
-  const versus = show?.performance_mode === 'versus';
+  // A group show (docs/GROUP_SHOW.md): three to ten artists, each their
+  // own picture, and this artist is the host. `versus` below means
+  // "more than one artist": everything it switches off for two artists
+  // (the Perform bar, the director's cuts) is off for ten as well.
+  const group = show?.performance_mode === 'group';
+  const versus = show?.performance_mode === 'versus' || group;
 
 
   // The artist's phone IS the main camera. It joins the show's own room
@@ -178,6 +186,11 @@ export default function Console() {
   // the camera on air was this screen's own state, sent up with every
   // heartbeat, and two consoles on one show overwrote each other.
   const room = ownCamera.session?.room || null;
+  // The host's stage in a group show, and who this phone hears.
+  const groupStage = useGroupStage({ showId: id, accessToken, enabled: Boolean(group && accessToken), room });
+  const [stageNotice, setStageNotice] = useState(null);
+  useGroupVoices(room, { enabled: group, mySeat: data?.slot || 'a', view: groupStage.stage?.view || 'conversation', sound: groupStage.stage?.sound || 'performer' });
+  const groupInRoom = group ? [...new Set(camerasInRoom(room).map((c) => c.slot || 'a'))] : [];
   const { program, showLook, refused: programRefused, clearRefused, change, hear } = useProgram({
     showId: id, accessToken, room, initial: data?.program || null, initialLook: data?.show?.look || null,
     getAudio: () => soundRef.current?.now() || null,
@@ -501,7 +514,7 @@ export default function Console() {
           versus splits, and the small window is the other artist, which
           is the only thing a small window was ever for. */}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-        {page === 'perform' ? <Stage room={room} cut={cut} versus={versus} slot={data?.slot || 'a'} program={program} showLook={showLook || show.look || null} showId={id} /> : null}
+        {page === 'perform' ? <Stage room={room} cut={cut} versus={versus && !group} group={group} view={groupStage.stage?.view || 'conversation'} orientation={show.orientation || 'portrait'} slot={data?.slot || 'a'} program={program} showLook={showLook || show.look || null} showId={id} /> : null}
       </View>
 
       {/* The label stays, over the picture rather than instead of it. */}
@@ -684,6 +697,7 @@ export default function Console() {
           with 18 between, five of them are 412 across, and on a phone
           360 wide the first and last ran off the sides. */}
       <View style={{ position: 'absolute', left: 6, right: 6, bottom: 108, flexDirection: 'row', justifyContent: 'space-evenly' }}>
+        {group ? <Action label="Stage" onPress={() => setSheet('stage')} testID="console-stage"><Icon.Mic size={24} color={color.porcelain} /></Action> : null}
         <Action label="Prompt" onPress={() => { setPromptError(null); setSheet('prompt'); }} testID="console-prompt"><Icon.Chat size={24} color={color.porcelain} /></Action>
         <Action label="Vote" onPress={() => { setPromptError(null); setSheet('vote'); }} testID="console-vote"><Icon.Chart size={24} color={color.porcelain} /></Action>
         <Action label="Cuts" onPress={() => setSheet('cuts')} testID="cuts"><Icon.Camera size={24} color={color.porcelain} /></Action>
@@ -735,6 +749,16 @@ export default function Console() {
       </ScrollView>
 
       {/* ── Who cuts this performance (20 Dec) ───────────────────────── */}
+      {/* The host's stage in a group show: Talk, who performs, and the sound switch. */}
+      {sheet === 'stage' ? (
+        <Sheet dark label="Stage" onDismiss={() => setSheet(null)}>
+          <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: space.m, paddingBottom: space.l }}>
+            <Text style={textOnDark.sectionHeading}>Stage</Text>
+            {stageNotice ? <Text style={[textOnDark.body, { color: color.orange }]} accessibilityRole="alert">{stageNotice}</Text> : null}
+            <GroupStagePanel stage={groupStage.stage} inRoom={groupInRoom} live={live} busy={groupStage.busy} onPerform={groupStage.perform} onTalk={groupStage.talk} onSound={groupStage.setSound} say={setStageNotice} />
+          </ScrollView>
+        </Sheet>
+      ) : null}
       {sheet === 'perform' ? (
         <Sheet dark label="Perform" onDismiss={() => setSheet(null)}>
           <View style={{ gap: 4 }}>

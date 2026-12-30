@@ -11,7 +11,7 @@ All of it is in `docs/LAUNCH_CHECKLIST.md`: every point, where the proof is, and
 - [ ] **Backups.** Say yes to a nightly encrypted copy kept outside Supabase and a monthly restore drill. It needs one secret, a passphrase, that only you create. Today there is Supabase's own daily backup, never restored by anybody.
 - [ ] **Vercel plan.** The account is on Hobby. Vercel's terms keep that plan for non-commercial use, and it has no alerts. Look at Pro before launch.
 - [ ] **Two-factor sign-in for Vercel by 20 January 2027.** We do this together: the codes have to come from your own authenticator app, so I cannot do it for you. Tell me when you are at the computer with your phone and I will walk you through each screen.
-- [ ] **Watch for an issue called "Site health check failing".** A new check asks the staging site every 15 minutes whether it and its database are alive. If it ever opens that issue, tell me.
+- [ ] **The health watch starts at the first promotion.** A check that asks the site every 15 minutes whether it and its database are alive is written, but GitHub only runs it from `main`. Once it runs, an issue called "Site health check failing" means the site is down.
 - [ ] **Pictures.** Say whether to pay for resized pictures through Supabase or through Vercel. Until then they are full size but only load when near the screen.
 
 Reviews needed before promotion (this piece): `supabase/migrations/20261230170000_launch_checklist.sql` (29 indexes, the rate-limit table and function, seven function search paths, two revokes, two duplicate indexes dropped); `lib/verifyArtistAuth.js` (the per-account ceiling and the signed-out wording); `middleware.js` (the ceiling per address); the three search routes.
@@ -1128,6 +1128,17 @@ Reviews needed before promotion (this piece): `supabase/migrations/2026123015000
 - [ ] **Tell me what any step did that the list does not say.** I walked the pages on a local copy, but there is no LiveKit there, so three real cameras and three real microphones together have not been seen by anybody yet.
 
 Reviews needed before promotion (this piece): the stage route now also returns nine plain facts about the show to anybody seated in it (`showFacts` in `app/api/artist/shows/[id]/stage/route.js`); `GET /api/artist/shows` returns `offers.group`.
+
+**Piece 16, part 5 of 6 (30 Dec): group shows on the phone.**
+
+- [ ] **Install the newest phone build** (the `android` run on the latest staging commit, artifact `loudentify-release-apk`) on each phone that will be in the rehearsal.
+- [ ] **Host:** Schedule now has **Group**. In the studio, the bottom row has a **Stage** button.
+- [ ] **Guest:** the invite in the inbox now opens. Accept, then **Open my screen for this show**.
+- [ ] The same ten steps as the website's run sheet in `docs/GROUP_SHOW.md`. Phones and browsers can be mixed in one show.
+
+Nobody has run this on a device yet. CI compiles both phone bundles, and the rules are the website's own, but the first install is the first real look.
+
+Reviews needed before promotion (this piece): none on protected paths.
 
 **The ten-artist launch show.** Not started, on my advice (my message of 7 Dec). Your answers are recorded in `docs/DECISIONS.md`: the ten are in different places and take turns to perform; while one performs they are on the main stage with the others as thumbnails; when they talk, all ten are in a grid like a video meeting, all on one page; one control for Performing (with a choice of who) and one for Talking. Nothing more is needed from you until it is built.
 
