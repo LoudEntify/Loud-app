@@ -32,7 +32,7 @@ export function ScheduleRow({ show }) {
   return (
     <div className="w-row" data-testid="schedule-row">
       <span className="w-time"><LocalTime iso={show.slated_at} /></span>
-      <span className="w-rthumb" aria-hidden="true">{coverKindOfUrl(show.cover_url) === 'picture' ? <img src={show.cover_url} alt="" /> : null}</span>
+      <span className="w-rthumb" aria-hidden="true">{coverKindOfUrl(show.cover_url) === 'picture' ? <img src={show.cover_url} alt="" loading="lazy" decoding="async" /> : null}</span>
       <span className="w-rbody">
         <a href={`/s/${show.id}`} className="w-rtitle">{show.title || 'Live show'}</a>
         <span className="w-rmeta">{whoLabel(show)}{show.performance_mode === 'versus' ? ' · Versus' : ''}{show.genre ? ` · ${show.genre}` : ''}{show.duration_minutes ? ` · ${show.duration_minutes} min` : ''}</span>

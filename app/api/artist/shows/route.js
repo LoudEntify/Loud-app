@@ -4,6 +4,7 @@
 // written; a Versus invite reuses the pilot's show_slots mechanics, and
 // so does each seat of a group show (docs/GROUP_SHOW.md).
 // GET lists the artist's own shows, and group shows they have a seat in.
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { directionFromRow } from '../../../../lib/direction';
 import { randomUUID } from 'node:crypto';
@@ -45,6 +46,8 @@ export async function POST(request) {
   const cid = correlationFrom(request);
   const auth = await verifyArtistAuth(request);
   if (auth.error) return withCorrelation(NextResponse.json({ error: auth.error }, { status: auth.status }), cid);
+  const stop = await limited(getSupabaseAdmin(), 'booking', { userId: auth.user.id });
+  if (stop) return withCorrelation(stop, cid);
   let body; try { body = await request.json(); } catch { body = {}; }
   // How far ahead a show must be booked: 30 minutes, except on the
   // staging site while we are building (lib/schedule.js bookingLeadMs).

@@ -62,7 +62,7 @@ export default function FanProfileScreen() {
         </div>
       )}
       <div className="v-col" style={{ alignItems: 'center', gap: 6, textAlign: 'center' }}>
-        <span className="v-avatar" style={{ width: 88, height: 88 }}>{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : <Person size={40} />}</span>
+        <span className="v-avatar" style={{ width: 88, height: 88 }}>{profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" /> : <Person size={40} />}</span>
         <h1 style={{ fontSize: 30, lineHeight: 1 }}>{name}</h1>
         <span className="v-muted">{(profile.genres || []).slice(0, 3).join(' · ') || 'Pick the music you love in Settings'}</span>
         <span data-testid="fan-following"><strong>{state.follows}</strong> {state.follows === 1 ? 'artist followed' : 'artists followed'}</span>

@@ -1,3 +1,4 @@
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
@@ -51,6 +52,8 @@ export async function POST(request) {
     }
 
     const admin = getSupabaseAdmin();
+    const stop = await limited(admin, 'checkout', { userId: auth.user.id });
+    if (stop) return stop;
 
     // The intent row is written FIRST, before the provider is called. A
     // provider that times out then leaves a row saying exactly that,

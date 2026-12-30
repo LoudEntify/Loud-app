@@ -54,7 +54,7 @@ export default function OnboardingScreen({ next = '/discover' }) {
           <div className="v-col" style={{ gap: 4 }}><h1 style={{ fontSize: 34, lineHeight: 1.05 }}>Follow a few artists</h1><p className="v-muted" style={{ fontSize: 18 }}>Including some who are new. You'll hear when they go live.</p></div>
           {artists === null ? <Skeleton h={64} /> : artists.length ? artists.map((a) => (
             <div key={a.id} className="v-card-light v-list-row">
-              <span className="v-avatar" style={{ width: 44, height: 44 }}>{a.avatar_url ? <img src={a.avatar_url} alt="" /> : <Person />}</span>
+              <span className="v-avatar" style={{ width: 44, height: 44 }}>{a.avatar_url ? <img src={a.avatar_url} alt="" loading="lazy" decoding="async" /> : <Person />}</span>
               <span className="v-col" style={{ flex: 1, gap: 0 }}><span style={{ fontSize: 17, fontWeight: 700 }}>{a.display_name}</span><span className="v-muted" style={{ fontSize: 14 }}>{(a.genres || []).slice(0, 2).join(', ') || 'New artist'}</span></span>
               <button className={`v-btn ${followed.has(a.id) ? 'v-btn-ghost-light' : 'v-btn-teal'}`} style={{ height: 40 }} onClick={async () => { if (followed.has(a.id)) return; await followArtist(session.user.id, a.id); setFollowed((s) => new Set([...s, a.id])); track('follow', { onboarding: true }); }}>{followed.has(a.id) ? 'Following' : 'Follow'}</button>
             </div>

@@ -1,3 +1,4 @@
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
@@ -70,6 +71,8 @@ export async function POST(request) {
     }
 
     const admin = getSupabaseAdmin();
+    const stop = await limited(admin, 'upload_link', { userId: auth.user.id });
+    if (stop) return stop;
 
     // ── ALREADY HAVE IT? ────────────────────────────────────────
     // Same artist, same bytes: no second upload and no second object.

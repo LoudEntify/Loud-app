@@ -1,3 +1,4 @@
+import { limited } from '../../../../lib/apiGuard';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
@@ -124,6 +125,10 @@ export async function POST(request) {
 
     // ── Device redeeming a code (no auth — the code IS the claim) ──
     if (body.code) {
+      // A code is six characters and this door has no sign-in: without a
+      // limit a script could guess until one opened a camera into a show.
+      const stop = await limited(admin, 'camera_pair', { request });
+      if (stop) return stop;
       return redeemCode({ admin, caps, body, apiKey, apiSecret, livekitUrl });
     }
 

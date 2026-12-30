@@ -51,7 +51,7 @@ export default async function SharePage({ params }) {
           </div>
           {show.description && <p className="w-lead">{show.description}</p>}
           <div className="w-card" style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }} data-testid="artist-card">
-            <span className="w-avatar">{a?.avatar_url ? <img src={a.avatar_url} alt="" /> : null}</span>
+            <span className="w-avatar">{a?.avatar_url ? <img src={a.avatar_url} alt="" loading="lazy" decoding="async" /> : null}</span>
             <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 6 }}>
               <strong style={{ fontSize: 22 }}>{who}</strong>
               <span style={{ opacity: .75 }}>{[a?.genres?.[0] || show.genre, a?.city].filter(Boolean).join(' · ')}</span>
@@ -65,7 +65,7 @@ export default async function SharePage({ params }) {
           <ShareBox url={url} showId={show.id} title={show.title || who} />
           {more?.length > 0 && (
             <div className="w-card"><h2 className="w-h3" style={{ fontSize: 22 }}>More from {a?.display_name || who}</h2>
-              {more.map((m) => <a key={m.id} href={`/s/${m.id}`} style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="w-rthumb" style={{ width: 76, height: 56, borderRadius: 10, background: 'var(--silk-card)', flexShrink: 0, overflow: 'hidden' }}>{coverKindOfUrl(m.cover_url) === 'picture' ? <img src={m.cover_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span><span style={{ display: 'flex', flexDirection: 'column' }}><strong>{m.title || 'Live show'}</strong><span style={{ opacity: .72, fontSize: 15 }}>{m.actual_ended_at || m.state === 'ended' ? 'Recording' : 'Upcoming'} · <LocalTime iso={m.slated_at} mode="day" /></span></span></a>)}
+              {more.map((m) => <a key={m.id} href={`/s/${m.id}`} style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="w-rthumb" style={{ width: 76, height: 56, borderRadius: 10, background: 'var(--silk-card)', flexShrink: 0, overflow: 'hidden' }}>{coverKindOfUrl(m.cover_url) === 'picture' ? <img src={m.cover_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span><span style={{ display: 'flex', flexDirection: 'column' }}><strong>{m.title || 'Live show'}</strong><span style={{ opacity: .72, fontSize: 15 }}>{m.actual_ended_at || m.state === 'ended' ? 'Recording' : 'Upcoming'} · <LocalTime iso={m.slated_at} mode="day" /></span></span></a>)}
             </div>
           )}
         </aside>

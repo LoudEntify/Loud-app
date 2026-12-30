@@ -5,6 +5,7 @@
 // "who is B"). A group show does not: its artists are its seats, and
 // artist_b_id would make it look like a pair everywhere a pair is drawn.
 // Audited.
+import { limited } from '../../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../../lib/supabaseAdmin';
 import { verifyArtistAuth } from '../../../../../lib/verifyArtistAuth';
@@ -19,6 +20,8 @@ export async function POST(request) {
   if (auth.error) return withCorrelation(NextResponse.json({ error: auth.error }, { status: auth.status }), cid);
   let body; try { body = await request.json(); } catch { body = {}; }
   const admin = getSupabaseAdmin();
+  const stop = await limited(admin, 'invite_accept', { userId: auth.user.id });
+  if (stop) return withCorrelation(stop, cid);
   const { data: slot } = await admin.from('show_slots').select('show_id, slot, invited_user_id, claimed_by_user_id').eq('invite_token', body.token || '').maybeSingle();
   if (!slot) return withCorrelation(NextResponse.json({ error: 'This invite is no longer valid.' }, { status: 404 }), cid);
   if (slot.invited_user_id && slot.invited_user_id !== auth.user.id) return withCorrelation(NextResponse.json({ error: 'This invite was sent to someone else.' }, { status: 403 }), cid);

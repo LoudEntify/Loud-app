@@ -2,6 +2,7 @@
 // near spellings and the closest genre when nothing matches (PRD row 97:
 // "never dead-ends"). Open and rate-limited. Search history lives on the
 // device, not here (guests get search without saved history).
+import { containsAny, plainTerm } from '../../../../lib/safeFilter';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { rateLimit, clientKey } from '../../../../lib/rateLimit';
@@ -36,10 +37,11 @@ export async function GET(request) {
   if (!gate.ok) return withCorrelation(NextResponse.json({ error: 'Rate limited' }, { status: 429 }), cid);
   const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 60);
   const admin = getSupabaseAdmin();
-  const like = `%${q.replace(/[%_]/g, '')}%`;
+  // Quoted for the filter (lib/safeFilter.js): typed text is never pasted into it.
+  const q2 = plainTerm(q);
   const [{ data: artists }, { data: shows }, { data: liveShows }] = await Promise.all([
-    q ? admin.from('public_profiles').select(PUBLIC_PROFILE_COLUMNS).eq('role', 'artist').or(`display_name.ilike.${like},username.ilike.${like}`).limit(20) : { data: [] },
-    q ? admin.from('shows').select(SHOW_COLUMNS).eq('visibility', 'public').is('cancelled_at', null).or(`title.ilike.${like},genre.ilike.${like}`).gte('slated_at', new Date(Date.now() - 4 * 3600000).toISOString()).order('slated_at').limit(20) : { data: [] },
+    q2 ? admin.from('public_profiles').select(PUBLIC_PROFILE_COLUMNS).eq('role', 'artist').or(containsAny(['display_name', 'username'], q2)).limit(20) : { data: [] },
+    q2 ? admin.from('shows').select(SHOW_COLUMNS).eq('visibility', 'public').is('cancelled_at', null).or(containsAny(['title', 'genre'], q2)).gte('slated_at', new Date(Date.now() - 4 * 3600000).toISOString()).order('slated_at').limit(20) : { data: [] },
     admin.from('shows').select(SHOW_COLUMNS).eq('visibility', 'public').is('cancelled_at', null).not('actual_started_at', 'is', null).is('actual_ended_at', null).order('actual_started_at', { ascending: false }).limit(6),
   ]);
   const genreList = GENRES.map((g) => (typeof g === 'string' ? g : g.label || g.name || String(g)));

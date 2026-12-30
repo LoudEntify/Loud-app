@@ -1,3 +1,4 @@
+import { limited } from '../../../../lib/apiGuard';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { verifySession } from '../../../../lib/verifyArtistAuth';
@@ -91,6 +92,8 @@ export async function POST(request) {
 
     const userId = auth.user.id;
     const admin = getSupabaseAdmin();
+    const stop = await limited(admin, 'account_close', { userId });
+    if (stop) return stop;
     const now = new Date().toISOString();
     const reason = String(body.reason || '').slice(0, 2000) || null;
 

@@ -190,5 +190,7 @@ test('a server read is never answered from a cache: every request of the service
   await freshFetch('https://x', undefined, fake);
   assert.deepEqual(seen[2][1], { cache: 'no-store' });
   const admin = read('lib/supabaseAdmin.js');
-  assert.ok(admin.includes("import { freshFetch } from './freshFetch';") && admin.includes('global: { fetch: (input, init) => freshFetch(input, init) },'), 'the one client every server read and every session check passes through');
+  // Since 30 Dec it goes through timedFetch, which is freshFetch with a time limit on the call (docs/LAUNCH_CHECKLIST.md point 26).
+  assert.match(read('lib/freshFetch.js'), /export function timedFetch\([^)]*\) \{[\s\S]*?return freshFetch\(input, \{ \.\.\.init, \.\.\.\(signal \? \{ signal \} : \{\}\) \}, fetchImpl\);/);
+  assert.ok(admin.includes("import { timedFetch } from './freshFetch';") && admin.includes('global: { fetch: (input, init) => timedFetch(input, init) },'), 'the one client every server read and every session check passes through');
 });
