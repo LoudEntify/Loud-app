@@ -81,7 +81,7 @@ test('a guest\'s phone: its camera goes in when the host is live, and it has not
 test('the host\'s phone: a Stage sheet in the studio, and everything solo-only stays off', () => {
   const c = read('native/app/artist/console/[id].js');
   assert.match(c, /const group = show\?\.performance_mode === 'group';\s*const versus = show\?\.performance_mode === 'versus' \|\| group;/);
-  assert.match(c, /\{group \? <Action label="Stage" onPress=\{\(\) => setSheet\('stage'\)\} testID="console-stage">/);
+  assert.match(c, /\{group \? <Action tone="violet" label="Stage" onPress=\{\(\) => setSheet\('stage'\)\} testID="console-stage">/);
   assert.match(c, /<GroupStagePanel stage=\{groupStage\.stage\} inRoom=\{groupInRoom\} live=\{live\} busy=\{groupStage\.busy\} onPerform=\{groupStage\.perform\} onTalk=\{groupStage\.talk\} onSound=\{groupStage\.setSound\} say=\{setStageNotice\} \/>/);
   assert.match(c, /<Stage room=\{room\} cut=\{cut\} versus=\{versus && !group\} group=\{group\} view=\{groupStage\.stage\?\.view \|\| 'conversation'\}/);
   assert.match(c, /useGroupVoices\(room, \{ enabled: group, mySeat: data\?\.slot \|\| 'a'/);

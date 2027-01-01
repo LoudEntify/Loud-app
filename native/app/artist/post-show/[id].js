@@ -23,6 +23,7 @@ import { api } from '../../../src/api';
 import { supabase, useSession } from '../../../src/session';
 import { formatDuration } from '@loud/lib/insights.js';
 import { RECORDING_POLL_MS, RECORDING_POLL_FOR_MS, recordingLine } from '@loud/lib/pipeline/recordingWords.js';
+import { FloatPressable, glow } from '../../../src/ui/Float';
 
 const VISIBILITY = [
   { key: 'public', label: 'Public' },
@@ -130,9 +131,9 @@ export default function PostShow() {
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, paddingTop: 56, paddingBottom: 40, gap: space.l }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1 }} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.replace('/profile')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.07)' }}>
+          <FloatPressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.replace('/profile')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', ...glow('ink', { radius: 12 }) }}>
             <Icon.Close size={22} color={color.ink} />
-          </Pressable>
+          </FloatPressable>
         </View>
 
         <View style={{ gap: 4 }}>

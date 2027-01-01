@@ -10,24 +10,25 @@
 import { View, Text, Pressable } from 'react-native';
 import { color, space, text, textOnDark, radius, surface, size } from './tokens';
 import { Back, Chevron } from './Icon';
+import { FloatPressable, glow } from './Float';
 
-/** The round 44px icon button the boards put in headers and over video. */
+/** The 44px icon button the boards put in headers and over video. */
 export function IconButton({ children, onPress, label, dark = false, style, testID }) {
   return (
-    <Pressable
+    <FloatPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
       onPress={onPress}
       style={({ pressed }) => [{
-        width: size.touch, height: size.touch, borderRadius: size.touch / 2,
+        width: size.touch, height: size.touch,
         alignItems: 'center', justifyContent: 'center',
-        backgroundColor: dark ? surface.quietDark : surface.quiet,
+        ...glow(dark ? 'porcelain' : 'ink', { radius: 12 }),
         opacity: pressed ? 0.85 : 1,
       }, style]}
     >
       {children}
-    </Pressable>
+    </FloatPressable>
   );
 }
 

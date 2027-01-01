@@ -25,6 +25,7 @@ import {
 import { api } from '../../../src/api';
 import { useSession } from '../../../src/session';
 import { handoverState, HANDOVER_COUNTDOWN_SECONDS } from '@loud/lib/showWindow.js';
+import { FloatPressable, glow } from '../../../src/ui/Float';
 
 export default function Countdown() {
   const { id } = useLocalSearchParams();
@@ -174,7 +175,7 @@ export default function Countdown() {
           <Icon.Camera size={24} color={color.porcelain} />
         </RoundAction>
         <RoundAction label="Fix something" caption="Fix" strong onPress={() => router.push(`/artist/fix/${id}`)}>
-          <Icon.Wrench size={24} color={color.ink} />
+          <Icon.Wrench size={24} color={color.orange} />
         </RoundAction>
       </View>
     </Screen>
@@ -184,17 +185,17 @@ export default function Countdown() {
 /** The board's 56px round action with its label under it; 64 wide, so the tap target clears 44. */
 function RoundAction({ label, caption, onPress, strong = false, children }) {
   return (
-    <Pressable
+    <FloatPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => ({ width: 64, alignItems: 'center', gap: 6, opacity: pressed ? 0.85 : 1 })}
     >
-      <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: strong ? color.orange : surface.quietDark }}>
+      <View style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center', ...glow(strong ? 'orange' : 'porcelain', { radius: 16, strong }) }}>
         {children}
       </View>
       <Text style={{ fontFamily: strong ? face.bold : face.regular, fontSize: 14, fontWeight: strong ? '700' : '400', color: color.porcelain }}>{caption}</Text>
-    </Pressable>
+    </FloatPressable>
   );
 }
 

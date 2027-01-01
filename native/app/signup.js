@@ -19,6 +19,7 @@ import {
 import { api } from '../src/api';
 import { supabase } from '../src/session';
 import { validateSignup } from '../src/shared';
+import { glow } from '../src/ui/Float';
 
 const ROLE_CHOICES = [
   { key: 'viewer', label: "I'm here to watch" },
@@ -93,7 +94,7 @@ export default function SignUp() {
             <View
               accessibilityRole="radiogroup"
               accessibilityLabel="Why you are here"
-              style={{ flexDirection: 'row', backgroundColor: 'rgba(1,22,39,0.07)', borderRadius: 999, padding: 4, gap: 4 }}
+              style={{ flexDirection: 'row', backgroundColor: 'rgba(1,22,39,0.07)', borderRadius: 12, padding: 4, gap: 4 }}
             >
               {ROLE_CHOICES.map((c) => {
                 const on = f.role === c.key;
@@ -103,7 +104,7 @@ export default function SignUp() {
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on }}
                     onPress={() => set('role')(c.key)}
-                    style={{ flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? color.porcelain : 'transparent', borderWidth: on ? 2 : 0, borderColor: color.ink }}
+                    style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', ...(on ? glow('teal', { radius: 10, strong: true }) : null) }}
                   >
                     <Text style={{ fontFamily: on ? face.bold : face.regular, fontSize: 16, fontWeight: on ? '700' : '400', color: color.ink }}>{c.label}</Text>
                   </Pressable>

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, face, text, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET } from '../ui';
 import { SETUP_NAME_MAX, cleanSetupName, describeSetup, stampLine, stampText } from '@loud/lib/kitSetup.js';
 import { Panel, Pill, kitText } from './KitChrome';
+import { glow } from '../ui/Float';
 
 const nameBox = (dark) => ({
   height: 52, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14,
@@ -150,7 +151,7 @@ export function SaveSetupSheet({ draft, defaultName, onSave, onCancel, saving, e
         {error ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.red }} accessibilityRole="alert">{error}</Text> : null}
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Pill onPress={onCancel} height={52} style={{ flex: 1, backgroundColor: 'transparent', borderColor: color.ink }} testID="kit-save-cancel">
+          <Pill onPress={onCancel} height={52} style={{ flex: 1, ...glow('ink', { radius: 14 }) }} testID="kit-save-cancel">
             <Text style={{ fontFamily: face.regular, fontSize: 18, color: color.ink }}>Cancel</Text>
           </Pill>
           <Pill kind="go" onPress={() => onSave(clean)} disabled={!clean || saving} height={52} style={{ flex: 1 }} testID="kit-save-confirm">

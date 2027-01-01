@@ -319,7 +319,7 @@ export function StepReady({ rows, verdict, line, goLabel, onGo, onJump, busy, no
 
       <View style={{ paddingHorizontal: 12, paddingTop: 16, gap: 6 }}>
         <Pill kind="go" onPress={onGo} disabled={!verdict.canGo || busy} height={60} testID="kit-finish">
-          <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 22, color: color.ink }}>{busy ? 'Saving' : goLabel}</Text>
+          <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 22, color: color.porcelain }}>{busy ? 'Saving' : goLabel}</Text>
         </Pill>
         <Text style={[kitText.small, { textAlign: 'center' }]} accessibilityLiveRegion="polite">{verdict.canGo ? line : verdict.line}</Text>
         {note ? <Text style={[kitText.small, { textAlign: 'center', color: color.porcelain }]} testID="kit-ready-note">{note}</Text> : null}

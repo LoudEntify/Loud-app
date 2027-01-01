@@ -40,6 +40,7 @@ import { checkCover, MAX_COVER_MB } from '@loud/lib/showCover.js';
 import { pickFile, uploadFile } from '../../src/upload';
 import { contentTypeFor } from '../../src/uploadFlow';
 import { ShowCover } from '../../src/ShowCover';
+import { FloatPressable, glow } from '../../src/ui/Float';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -106,7 +107,7 @@ function Segmented({ options, value, onChange, label }) {
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      style={{ flexDirection: 'row', backgroundColor: surface.quiet, borderRadius: 999, padding: 4, gap: 4 }}
+      style={{ flexDirection: 'row', backgroundColor: surface.quiet, borderRadius: 12, padding: 4, gap: 4 }}
     >
       {options.map((o) => {
         const on = value === o.key;
@@ -116,7 +117,7 @@ function Segmented({ options, value, onChange, label }) {
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.key)}
-            style={{ flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? color.porcelain : 'transparent', borderWidth: on ? 2 : 0, borderColor: color.ink }}
+            style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', ...(on ? glow('teal', { radius: 10, strong: true }) : null) }}
           >
             <Text style={{ fontFamily: on ? face.bold : face.regular, fontSize: 17, fontWeight: on ? '700' : '400', color: color.ink }}>{o.label}</Text>
           </Pressable>
@@ -436,14 +437,14 @@ function Booked({ result }) {
 }
 
 const BackButton = () => (
-  <Pressable
+  <FloatPressable
     accessibilityRole="button"
     accessibilityLabel="Back"
     onPress={() => router.back()}
-    style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: surface.quiet, opacity: pressed ? 0.85 : 1 })}
+    style={({ pressed }) => ({ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', ...glow('ink', { radius: 12 }), opacity: pressed ? 0.85 : 1 })}
   >
     <Icon.Back size={22} color={color.ink} />
-  </Pressable>
+  </FloatPressable>
 );
 
 function ScheduleSkeleton() {

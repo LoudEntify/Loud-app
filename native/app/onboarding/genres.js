@@ -82,7 +82,7 @@ export default function Genres() {
                   accessibilityState={{ checked: on }}
                   onPress={() => toggle(g)}
                   style={{
-                    width: '48%', height: 72, borderRadius: 18, paddingHorizontal: space.l,
+                    width: '48%', height: 72, borderRadius: 14, paddingHorizontal: space.l,
                     justifyContent: 'center', overflow: 'hidden',
                     borderWidth: on ? 2 : 0, borderColor: color.ink,
                     backgroundColor: on ? 'transparent' : 'rgba(255,255,255,0.72)',

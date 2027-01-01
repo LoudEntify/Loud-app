@@ -26,7 +26,7 @@ import { NotStored } from '../../src/settings';
 
 export default function BlockedWords() {
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Blocking and filters" onBack={() => goBack('/settings/privacy')} />
 

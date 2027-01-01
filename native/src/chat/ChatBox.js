@@ -27,6 +27,7 @@ import { color, face, surface } from '../ui';
 import { EMOJI_GROUPS, emojiFor, splitEmoji } from '@loud/lib/emojiSet.js';
 import { REACTION_EMOJI } from '@loud/lib/reactions.js';
 import { EMOJI_IMAGE } from './emojiImages';
+import { FloatPressable, glow } from '../ui/Float';
 
 const TOUCH = 44;
 
@@ -112,17 +113,17 @@ export function ChatBox({ value, onChangeText, onSend, onReact, onFocus, placeho
   return (
     <View style={{ backgroundColor: pane ? 'rgba(1,22,39,0.94)' : 'transparent' }} testID="chat-box">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: pane ? 8 : 8 + bottomInset }}>
-        <View style={{ flex: 1, minHeight: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(1,22,39,0.72)', borderWidth: 1, borderColor: 'rgba(253,255,252,0.35)', paddingLeft: 2, paddingRight: 2 }}>
-          <Pressable
+        <View style={{ flex: 1, minHeight: 48, borderRadius: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(1,22,39,0.72)', borderWidth: 1, borderColor: 'rgba(253,255,252,0.35)', paddingLeft: 2, paddingRight: 2 }}>
+          <FloatPressable
             accessibilityRole="button"
             accessibilityLabel={pane ? 'Close emoji and reactions' : 'Emoji and reactions'}
             accessibilityState={{ expanded: pane }}
             onPress={togglePane}
             testID="chat-smiley"
-            style={({ pressed }) => ({ width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: pane ? 'rgba(46,196,182,0.28)' : 'transparent', opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', ...(pane ? glow('teal', { radius: 12 }) : null), opacity: pressed ? 0.7 : 1 })}
           >
             <SmileGlyph tint={pane ? color.teal : color.porcelain} />
-          </Pressable>
+          </FloatPressable>
           <TextInput
             value={value}
             onChangeText={onChangeText}
@@ -137,17 +138,17 @@ export function ChatBox({ value, onChangeText, onSend, onReact, onFocus, placeho
             testID="chat-input"
             style={{ flex: 1, minHeight: TOUCH, paddingHorizontal: 6, color: color.porcelain, fontFamily: face.regular, fontSize: 17 }}
           />
-          <Pressable
+          <FloatPressable
             accessibilityRole="button"
             accessibilityLabel="Send"
             accessibilityState={{ disabled: !canSend }}
             disabled={!canSend}
             onPress={onSend}
             testID="chat-send"
-            style={({ pressed }) => ({ width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: color.teal, opacity: !canSend ? 0.45 : pressed ? 0.8 : 1 })}
+            style={({ pressed }) => ({ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', ...glow('teal', { radius: 12, strong: true }), opacity: !canSend ? 0.45 : pressed ? 0.8 : 1 })}
           >
-            <PlaneGlyph />
-          </Pressable>
+            <PlaneGlyph tint={color.porcelain} />
+          </FloatPressable>
         </View>
       </View>
 
@@ -162,16 +163,16 @@ export function ChatBox({ value, onChangeText, onSend, onReact, onFocus, placeho
             <>
               <View style={{ flexDirection: 'row', paddingHorizontal: 12, gap: 6, paddingVertical: 8 }}>
                 {EMOJI_GROUPS.map((g) => (
-                  <Pressable
+                  <FloatPressable
                     key={g.key}
                     accessibilityRole="button"
                     accessibilityState={{ selected: g.key === group }}
                     onPress={() => setGroup(g.key)}
                     testID={`chat-group-${g.key}`}
-                    style={{ flex: 1, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: g.key === group ? color.porcelain : 'rgba(253,255,252,0.12)' }}
+                    style={{ flex: 1, height: TOUCH, alignItems: 'center', justifyContent: 'center', ...glow(g.key === group ? 'teal' : 'porcelain', { radius: 12, strong: g.key === group }) }}
                   >
-                    <Text numberOfLines={1} style={{ fontFamily: g.key === group ? face.bold : face.regular, fontWeight: g.key === group ? '700' : '400', fontSize: 16, color: g.key === group ? color.ink : color.porcelain }}>{g.label}</Text>
-                  </Pressable>
+                    <Text numberOfLines={1} style={{ fontFamily: g.key === group ? face.bold : face.regular, fontWeight: g.key === group ? '700' : '400', fontSize: 16, color: color.porcelain }}>{g.label}</Text>
+                  </FloatPressable>
                 ))}
               </View>
               <ScrollView style={{ height: 196 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8 }} keyboardShouldPersistTaps="always">
@@ -193,16 +194,16 @@ export function ChatBox({ value, onChangeText, onSend, onReact, onFocus, placeho
             <View style={{ height: 196 + 60, paddingHorizontal: 12, paddingTop: 12, gap: 10 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {REACTION_EMOJI.map((r) => (
-                  <Pressable
+                  <FloatPressable
                     key={r}
                     accessibilityRole="button"
                     accessibilityLabel={`React with ${emojiFor(r)?.name || 'this'}`}
                     onPress={() => onReact?.(r)}
                     testID={`chat-reaction-${emojiFor(r)?.code || r}`}
-                    style={({ pressed }) => ({ width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(253,255,252,0.12)', transform: [{ scale: pressed ? 0.9 : 1 }] })}
+                    style={({ pressed }) => ({ width: 64, height: 64, alignItems: 'center', justifyContent: 'center', ...glow('violet', { radius: 16 }), transform: [{ scale: pressed ? 0.9 : 1 }] })}
                   >
                     <EmojiPicture char={r} size={38} />
-                  </Pressable>
+                  </FloatPressable>
                 ))}
               </View>
               <Text style={{ fontFamily: face.regular, fontSize: 15, color: '#dbe5ec' }}>A tap sends it straight away.</Text>

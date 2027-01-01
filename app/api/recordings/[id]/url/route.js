@@ -15,6 +15,10 @@ import { verifyArtistAuth } from '../../../../../lib/verifyArtistAuth';
 // only a signed URL minted through this route, after the checks below,
 // works.
 const SIGNED_URL_TTL_SECONDS = 60;
+// A player inside the app asks for the file piece by piece for as long as
+// someone is watching, with the same address each time, so a link meant
+// for playing has to last a sitting rather than a minute. Same checks.
+const PLAYBACK_URL_TTL_SECONDS = 3600;
 const BUCKET = process.env.LIVEKIT_S3_BUCKET || 'recordings';
 
 export async function GET(request, { params }) {
@@ -42,13 +46,15 @@ export async function GET(request, { params }) {
     }
   }
 
+  const ttl = new URL(request.url).searchParams.get('purpose') === 'play' ? PLAYBACK_URL_TTL_SECONDS : SIGNED_URL_TTL_SECONDS;
+
   const { data: signed, error: signErr } = await admin.storage
     .from(BUCKET)
-    .createSignedUrl(recording.storage_path, SIGNED_URL_TTL_SECONDS);
+    .createSignedUrl(recording.storage_path, ttl);
   if (signErr || !signed?.signedUrl) {
     console.error('[recordings/url] signing failed:', signErr);
     return NextResponse.json({ error: 'Could not generate playback URL' }, { status: 500 });
   }
 
-  return NextResponse.json({ url: signed.signedUrl, expiresIn: SIGNED_URL_TTL_SECONDS });
+  return NextResponse.json({ url: signed.signedUrl, expiresIn: ttl });
 }

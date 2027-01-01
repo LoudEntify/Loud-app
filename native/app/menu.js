@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import {
-  Screen, MediaTile, Button, Row, IconButton, Icon,
+  Screen, Avatar, Button, Row, IconButton, Icon,
   color, space, text, useLoadingPhase,
 } from '../src/ui';
 import { api } from '../src/api';
@@ -38,10 +38,10 @@ export default function Menu() {
   }
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, paddingTop: 56, gap: space.l }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-          <MediaTile style={{ width: 56, height: 56, borderRadius: 28 }} />
+          <Avatar src={profile?.avatar_url} name={profile?.display_name || profile?.username} size={56} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={text.rowTitle} numberOfLines={1}>{profile?.display_name || profile?.username || 'You'}</Text>
             <Text style={text.supporting}>View your profile</Text>

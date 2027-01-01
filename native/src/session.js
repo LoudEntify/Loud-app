@@ -18,6 +18,11 @@ export function supabase() {
   return client;
 }
 
+// The profile row is read with the session. After someone changes their
+// own picture or name, every screen holding it is told to read it again.
+const profileListeners = new Set();
+export function refreshProfile() { profileListeners.forEach((f) => f()); }
+
 export function useSession() {
   const [state, setState] = useState({ session: undefined, profile: undefined });
   useEffect(() => {
@@ -29,7 +34,9 @@ export function useSession() {
     };
     sb.auth.getSession().then(({ data }) => load(data.session));
     const { data } = sb.auth.onAuthStateChange((_e, session) => load(session));
-    return () => data.subscription.unsubscribe();
+    const again = () => sb.auth.getSession().then(({ data: d }) => load(d.session));
+    profileListeners.add(again);
+    return () => { profileListeners.delete(again); data.subscription.unsubscribe(); };
   }, []);
   return { ...state, loading: state.session === undefined, accessToken: state.session?.access_token || null };
 }

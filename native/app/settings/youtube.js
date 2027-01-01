@@ -86,7 +86,7 @@ export default function YouTubeConnection() {
 
   if (profile && profile.role !== 'artist') {
     return (
-      <Screen>
+      <Screen plain>
         <ScreenHeader title="YouTube" onBack={() => goBack('/settings')} style={{ paddingTop: 56 }} />
         <View style={{ padding: space.screenEdge }}>
           <Text style={text.body}>YouTube carries your shows, so this belongs to a performer account.</Text>
@@ -105,7 +105,7 @@ export default function YouTubeConnection() {
   const broken = Boolean(conn?.last_refresh_error);
 
   return (
-    <Screen>
+    <Screen plain>
       <ScreenHeader title="YouTube" onBack={() => goBack('/settings')} style={{ paddingTop: 56 }} />
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, gap: space.l }}>
         {phase !== 'done' && phase !== 'slow' ? (

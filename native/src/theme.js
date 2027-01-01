@@ -12,7 +12,7 @@ export const styles = StyleSheet.create({
   bodyDark: { fontSize: 17, color: color.porcelain, lineHeight: 22 },
   muted: { fontSize: 15, color: color.mutedOnLight },
   mutedDark: { fontSize: 15, color: color.mutedOnDark },
-  btn: { minHeight: size.touch, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  btn: { minHeight: size.touch, paddingHorizontal: 18, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   btnTeal: { backgroundColor: color.teal },
   btnOrange: { backgroundColor: color.orange },
   btnGhostDark: { backgroundColor: 'rgba(253,255,252,0.14)' },

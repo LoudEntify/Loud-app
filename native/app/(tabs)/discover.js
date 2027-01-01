@@ -12,13 +12,14 @@
 // video behind it is doing. Without them the copy disappears against a
 // bright stage.
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { View, Text, FlatList, Pressable, useWindowDimensions } from 'react-native';
+import { View, Text, FlatList, Pressable, useWindowDimensions, Share as RNShare } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Screen, Button, Badge, Empty, ErrorPanel, Skeleton, Icon,
+  Screen, Avatar, Button, Badge, Empty, ErrorPanel, Skeleton, Icon,
   color, space, size, text, textOnDark, face, useLoadingPhase,
 } from '../../src/ui';
+import { API_BASE } from '../../src/config';
 import { api } from '../../src/api';
 import { useSession } from '../../src/session';
 import { PreviewMeter } from '../../src/shared';
@@ -27,6 +28,7 @@ import { ShowCover } from '../../src/ShowCover';
 import { useFreshOnFocus } from '../../src/useFreshOnFocus';
 import { report } from '../../src/report';
 import { sameFeed, placeAfterReload, cardKey } from '@loud/lib/freshList.js';
+import { FloatPressable, glow } from '../../src/ui/Float';
 
 export default function Discover() {
   const { width, height } = useWindowDimensions();
@@ -158,7 +160,7 @@ export default function Discover() {
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/signup?trigger=timer')}
-          style={{ position: 'absolute', left: space.l, right: space.l, top: 60, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: 999, backgroundColor: color.porcelain, gap: 2 }}
+          style={{ position: 'absolute', left: space.l, right: space.l, top: 60, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: 12, backgroundColor: color.porcelain, gap: 2 }}
         >
           <Text style={[text.rowTitle, { fontSize: 17 }]}>Sign up free to keep watching</Text>
           <Text style={text.supporting}>Your free minute ends in {Math.max(0, Math.ceil(meter.current.remainingMs() / 1000))} seconds</Text>
@@ -222,10 +224,10 @@ function FeedCard({ card, active, width, height, onState }) {
 
       {/* The column of actions down the right. */}
       <View style={{ position: 'absolute', right: space.m, bottom: 132, alignItems: 'center', gap: space.xl }}>
-        <ColumnAction label="Follow" onPress={() => show?.artist?.username && router.push(`/artist/${show.artist.username}`)}>
-          <Icon.Person size={24} color={color.porcelain} />
-        </ColumnAction>
-        <ColumnAction label="Share" onPress={() => {}}><Icon.Share size={22} color={color.porcelain} /></ColumnAction>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${name}, open their page`} onPress={() => show?.artist?.username && router.push(`/artist/${show.artist.username}`)} style={{ alignItems: 'center', paddingBottom: 4 }}>
+          <Avatar src={show?.artist?.avatar_url} name={name} size={56} live={live} />
+        </Pressable>
+        <ColumnAction label="Share" onPress={() => { const url = show?.id ? `${API_BASE}/s/${show.id}` : rec?.id ? `${API_BASE}/watch/${rec.id}` : null; if (url) RNShare.share({ url, message: url }).catch(() => {}); }}><Icon.Share size={22} color={color.porcelain} /></ColumnAction>
         <ColumnAction label="More" onPress={() => {}}><Icon.Flag size={22} color={color.porcelain} /></ColumnAction>
       </View>
 
@@ -234,7 +236,7 @@ function FeedCard({ card, active, width, height, onState }) {
           {live ? <Badge kind="live" /> : <Badge kind="soon">{card.kind === 'soon' ? 'SOON' : 'RECORDING'}</Badge>}
           {versus ? <Badge kind="versus" /> : null}
           {live && show?.viewers != null ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(1,22,39,0.6)' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(1,22,39,0.6)' }}>
               <Icon.Eye size={16} color={color.porcelain} />
               <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>{show.viewers} watching</Text>
             </View>
@@ -264,24 +266,24 @@ function FeedCard({ card, active, width, height, onState }) {
 }
 
 const Pill = ({ children }) => (
-  <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(253,255,252,0.16)' }}>
+  <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(253,255,252,0.16)' }}>
     <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>{children}</Text>
   </View>
 );
 
 const OverAction = ({ label, onPress, children }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.5)' }}>
+  <FloatPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 12 }) }}>
     {children}
-  </Pressable>
+  </FloatPressable>
 );
 
 const ColumnAction = ({ label, onPress, children }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 56, alignItems: 'center', gap: 4 }}>
-    <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.5)' }}>
+  <FloatPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 56, alignItems: 'center', gap: 4 }}>
+    <View style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 14 }) }}>
       {children}
     </View>
     <Text style={{ fontFamily: face.regular, fontSize: 13, color: color.porcelain }}>{label}</Text>
-  </Pressable>
+  </FloatPressable>
 );
 
 /** "Grey shapes in the layout the real content will take." */

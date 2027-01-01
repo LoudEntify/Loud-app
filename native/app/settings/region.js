@@ -64,7 +64,7 @@ export default function RegionSettings() {
   const zone = deviceZone();
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Region" onBack={() => goBack('/settings')} />
 

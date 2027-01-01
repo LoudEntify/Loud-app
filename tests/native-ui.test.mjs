@@ -73,9 +73,9 @@ test('spacing, radii and tap targets are the board\'s', () => {
   assert.equal(space.screenEdge, 16, 'screen edge is 16 on a phone');
   assert.equal(space.screenEdge, space.l, 'the screen edge is a step, not a value of its own');
   assert.equal(button.main.height, 52);
-  assert.equal(button.main.radius, 26, 'buttons are fully round');
+  assert.equal(button.main.radius, 14, 'buttons are curved squares');
   for (const b of Object.values(button)) {
-    assert.equal(b.radius * 2, b.height, `a ${b.height} button is not fully round at radius ${b.radius}`);
+    assert.ok(b.radius >= 8 && b.radius * 3 <= b.height, `a ${b.height} button reads as a pill at radius ${b.radius}`);
   }
   // "Nothing tappable under 44 by 44." The two smaller sizes are chips and
   // badges inside a larger row, so only the standalone sizes are checked.

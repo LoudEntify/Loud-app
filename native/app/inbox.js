@@ -153,19 +153,19 @@ export default function Inbox() {
         <View
           accessibilityRole="tablist"
           accessibilityLabel="Inbox"
-          style={{ flexDirection: 'row', gap: space.xs, margin: space.screenEdge, padding: space.xs, borderRadius: 999, backgroundColor: surface.quiet }}
+          style={{ flexDirection: 'row', gap: space.xs, margin: space.screenEdge, padding: space.xs, borderRadius: 12, backgroundColor: surface.quiet }}
         >
           <View
             accessibilityRole="tab"
             accessibilityState={{ selected: true }}
-            style={{ flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: color.porcelain, borderWidth: 2, borderColor: color.ink }}
+            style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.porcelain, borderWidth: 2, borderColor: color.ink }}
           >
             <Text style={{ fontFamily: face.bold, fontSize: 17, fontWeight: '700', color: color.ink }}>Notifications</Text>
           </View>
           <View
             accessibilityRole="tab"
             accessibilityState={{ selected: false, disabled: true }}
-            style={{ flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', opacity: 0.5 }}
+            style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', opacity: 0.5 }}
           >
             <Text style={{ fontFamily: face.regular, fontSize: 17, color: color.ink }}>Messages</Text>
           </View>

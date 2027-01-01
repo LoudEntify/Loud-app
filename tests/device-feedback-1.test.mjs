@@ -142,13 +142,14 @@ test('"The chat box still has a literal send button": a smiley, the words, a pap
   const box = code('native/src/chat/ChatBox.js');
   assert.match(box, /testID="chat-smiley"/);
   assert.match(box, /testID="chat-send"/);
-  assert.match(box, /<PlaneGlyph \/>/);
+  assert.match(box, /<PlaneGlyph tint=\{color\.porcelain\} \/>/);
   assert.match(box, /testID="chat-tab-emoji"[\s\S]*testID="chat-tab-reactions"/);
   for (const screen of ['native/app/show/[id].js', 'native/app/artist/console/[id].js']) {
     const src = code(screen);
     assert.match(src, /<ChatBox/, `${screen} uses it`);
     assert.ok(!/>Send<\/Button>/.test(src), `${screen} has no button that says Send`);
-    assert.match(src, /<EmojiText>\{c\.body\}<\/EmojiText>/, `${screen} draws the emoji in a message as pictures`);
+    assert.match(src, /<ChatLine [^>]*body=\{c\.body\}/, `${screen} draws chat through the shared line`);
+    assert.match(code('native/src/chat/ChatLine.js'), /<EmojiText>\{body\}<\/EmojiText>/, 'which draws the emoji as pictures');
   }
 });
 

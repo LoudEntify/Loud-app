@@ -318,12 +318,14 @@ test('a keyboard never covers the field being typed into', () => {
   // and undefined means KeyboardAvoidingView does nothing. On Android the
   // keyboard opened straight over the login form: an artist typing a
   // password could not see the field.
-  const SCREENS = ['native/app/login.js', 'native/app/signup.js', 'native/app/forgot-password.js', 'native/app/show/[id].js', 'native/app/recording/[id].js'];
+  const SCREENS = ['native/app/login.js', 'native/app/signup.js', 'native/app/forgot-password.js', 'native/app/show/[id].js'];
   for (const f of SCREENS) {
     const src = readFileSync(resolve(ROOT, f), 'utf8');
     assert.match(src, /behavior=\{KEYBOARD_BEHAVIOR\}/, `${f} uses the shared behaviour`);
     assert.ok(!/'ios' \? 'padding' : undefined/.test(src), `${f} no longer does nothing on Android`);
   }
+  // The replay's comment box is on a Sheet, which rises with the keyboard itself.
+  assert.match(readFileSync(resolve(ROOT, 'native/app/recording/[id].js'), 'utf8'), /<Sheet dark label="Comments"/);
   const kit = readFileSync(resolve(ROOT, 'native/src/ui/keyboard.js'), 'utf8');
   assert.match(kit, /Platform\.OS === 'ios' \? 'padding' : 'height'/, "and 'height' is the Android answer");
   // 'height' only works while the window itself resizes, so the mode is

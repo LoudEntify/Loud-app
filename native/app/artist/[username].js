@@ -26,7 +26,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, Share as RNShare, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import {
-  Screen, Card, MediaTile, Chip, Badge, Button, IconButton, Empty, ErrorPanel, Skeleton, Icon,
+  Screen, Avatar, Card, MediaTile, Chip, Badge, Button, IconButton, Empty, ErrorPanel, Skeleton, Icon,
   color, space, radius, surface, text, face, useLoadingPhase,
 } from '../../src/ui';
 import { supabase, AUTH_CONFIGURED, useSession } from '../../src/session';
@@ -205,9 +205,9 @@ export default function ArtistProfile() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}>
-          <MediaTile style={{ width: 88, height: 88, borderRadius: 44 }}>
-            <Icon.Person size={40} color={color.mutedOnDark} />
-          </MediaTile>
+          <Pressable disabled={!live && !isOwner} accessibilityRole="button" onPress={() => router.push(live ? `/show/${live.id}` : '/edit-profile')} testID="artist-picture">
+            <Avatar src={artist.avatar_url} name={artist.display_name} size={96} live={Boolean(live)} />
+          </Pressable>
           <View style={{ flex: 1, gap: space.xs }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
               <Text style={[text.screenTitle, { fontSize: 30, flexShrink: 1 }]} numberOfLines={2}>{artist.display_name}</Text>
@@ -221,6 +221,8 @@ export default function ArtistProfile() {
             {artist.city ? <Text style={[text.supporting, { fontSize: 16 }]} numberOfLines={1}>{[artist.city, artist.country].filter(Boolean).join(', ')}</Text> : null}
           </View>
         </View>
+
+        {isOwner ? <Button kind="quiet" size="medium" onPress={() => router.push('/edit-profile')}>Edit profile</Button> : null}
 
         {artist.bio ? <Text style={[text.body, { fontSize: 17 }]}>{artist.bio}</Text> : null}
 
@@ -239,7 +241,7 @@ export default function ArtistProfile() {
                 size="medium"
                 busy={savingFollow}
                 onPress={toggleFollow}
-                style={{ flex: 1, height: 46, borderRadius: 23 }}
+                style={{ flex: 1, height: 46 }}
                 testID="profile-follow"
               >
                 {following ? 'Following' : 'Follow'}
@@ -250,7 +252,7 @@ export default function ArtistProfile() {
                   size="medium"
                   onPress={() => router.push(`/show/${next.id}`)}
                   icon={<Icon.Bell size={20} color={color.ink} />}
-                  style={{ flex: 1, height: 46, borderRadius: 23 }}
+                  style={{ flex: 1, height: 46 }}
                 >
                   Remind me
                 </Button>
@@ -291,7 +293,7 @@ export default function ArtistProfile() {
                 // Chips rather than the board's underlined tabs: the design
                 // system has no segmented control, and a 44-high chip is the
                 // nearest thing in it that behaves as "pick one of these".
-                <Chip key={t.key} selected={tab === t.key} onPress={() => setTab(t.key)} style={{ flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 8 }}>
+                <Chip key={t.key} selected={tab === t.key} onPress={() => setTab(t.key)} style={{ flex: 1, height: 44, paddingHorizontal: 8 }}>
                   {t.label}
                 </Chip>
               ))}

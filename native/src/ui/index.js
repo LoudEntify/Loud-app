@@ -6,6 +6,7 @@
 export * from './tokens';
 export { Screen, Card, MediaTile, Sheet } from './Surface';
 export { Button, Chip, Badge, Toggle } from './Button';
+export { FloatPressable, glow, overPicture, TONE, SurfaceDark, useSurfaceDark } from './Float';
 export { Skeleton, Empty, ErrorPanel, OfflineBar, Spinner, useLoadingPhase } from './states';
 export { LiveNotice, NOTICE_FADE_MS } from './LiveNotice';
 export { OwnCameraView } from './OwnCameraView';
@@ -17,3 +18,4 @@ export { Wordmark, WORDMARK_ASPECT, WORDMARK_MIN_HEIGHT } from './Wordmark';
 export { Row, Section, ScreenHeader, IconButton } from './Layout';
 export { LevelMeter } from './LevelMeter';
 export * as Icon from './Icon';
+export { Avatar } from './Avatar';
