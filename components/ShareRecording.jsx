@@ -154,6 +154,7 @@ export default function ShareRecording({ recordingId }) {
       <div style={{ maxWidth: 760, margin: '0 auto' }}>
         <Link href="/dashboard" style={{ fontSize: 11, letterSpacing: '0.08em', color: TEAL, textDecoration: 'none' }}>← BACK TO STUDIO</Link>
         <div style={{ fontSize: 22, fontWeight: 700, marginTop: 14 }}>Share “{recording.title}”</div>
+        <Link href={`/artist/clips/new?recording=${recording.id}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 8, fontWeight: 700, textDecoration: 'underline', color: INK }}>Trim it, save it as a clip and share the video</Link>
 
         {/* Player */}
         <div style={{ marginTop: 16, background: INK, aspectRatio: '9 / 16', maxHeight: 520, overflow: 'hidden', clipPath: 'polygon(12px 0,100% 0,100% 100%,0 100%,0 12px)' }}>
