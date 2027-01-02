@@ -13,7 +13,8 @@
 // maps to a real native route; the rest are read-only rows rather than taps
 // that land nowhere.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../src/nav';
 import {

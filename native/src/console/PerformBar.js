@@ -15,7 +15,8 @@
 // (lib/program.js) and the words are lib/director/performances.js, so
 // the phone and the website cannot say different things.
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text } from '../ui/Text';
 import { color, face, space } from '../ui';
 import { PERFORM_CHOICES, performClock, performLine } from '@loud/lib/director/performances.js';
 import { FloatPressable, glow } from '../ui/Float';

@@ -9,7 +9,8 @@
 // A view of the shared transport (src/backingTrackHost.js), like every
 // other one: it owns nothing, so a track started here is the track the
 // console and the studio show playing.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './ui/Text';
 import { Button } from './ui/Button';
 import { space, text, textOnDark } from './ui/tokens';
 import { useBackingTrack } from './backingTrack';

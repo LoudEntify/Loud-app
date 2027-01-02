@@ -12,7 +12,8 @@
 // you can skip by tapping through, and it keeps the promise and the terms
 // in the same eyeline.
 import { useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Card, Button, Field, Toggle, ErrorPanel, Icon,

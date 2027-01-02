@@ -13,7 +13,8 @@
 // is unbuilt), so the Invite button is not drawn. What an operator is
 // allowed to do IS stored, and that row goes where it is stored.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {

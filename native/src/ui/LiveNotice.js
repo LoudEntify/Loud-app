@@ -19,7 +19,8 @@
 // should time out on its own: a message that vanishes while the artist
 // is looking at their hands is a message that was never delivered.
 import { useEffect, useRef } from 'react';
-import { View, Text, Animated, Easing, Pressable } from 'react-native';
+import { View, Animated, Easing, Pressable } from 'react-native';
+import { Text } from './Text';
 import { color, space, radius } from './tokens';
 import { face } from './tokens';
 import { Button } from './Button';

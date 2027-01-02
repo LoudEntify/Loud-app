@@ -12,7 +12,8 @@
 // What is true today is the sentence the boards already settled on and
 // CLAUDE.md §5 repeats: "Hours running out never stops a show." That is
 // the part worth saying before billing exists, and it is said.
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {

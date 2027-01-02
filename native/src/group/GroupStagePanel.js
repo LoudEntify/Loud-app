@@ -6,7 +6,8 @@
 // The host: Talk, "Put on stage" beside each artist, and during a
 // performance the sound switch. A guest: the list to read, and "End my
 // turn" while they are the one on stage. Every control is 44 high or more.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { color, space, radius, textOnDark } from '../ui/tokens';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/states';

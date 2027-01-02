@@ -6,7 +6,8 @@
 //   loudentify-live  the show in its own room (./LiveRoom.js)
 // Screens render <Player show={...} apiRef={...} /> and never care which.
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import YoutubePlayer from 'react-native-youtube-iframe';
 import { color } from '../shared';
 import { LiveRoomSource } from './LiveRoom';

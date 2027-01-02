@@ -28,8 +28,9 @@
 // `change` the performer screen uses, so the two pages, a laptop and a
 // second person can never disagree about what is on air.
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, ScrollView } from 'react-native';
-import { color, space, face, radius, surface, textOnDark } from '../ui';
+import { View, Pressable, ScrollView } from 'react-native';
+import { Text } from '../ui/Text';
+import { color, space, face, radius, surface, textOnDark, FloatRow } from '../ui';
 import { ProgramStage } from '../player/ProgramStage';
 import { CameraView } from '../player/CameraView';
 import { camerasInRoom, cameraForCut } from '../ui/Stage';
@@ -218,7 +219,7 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
 
         {/* Every camera that is sending. */}
         <Heading>CAMERAS</Heading>
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
+        <FloatRow edge={space.m} bleed={false} gap={space.s}>
           {cameras.map((cam) => {
             const role = cam.role;
             const air = onAirCam?.identity === cam.identity;
@@ -241,18 +242,18 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
             );
           })}
           {!cameras.length ? <Text style={textOnDark.supporting}>No camera is sending yet.</Text> : null}
-        </ScrollView>
+        </FloatRow>
         {rows.filter((r) => !r.available && r.role !== 'broll').map((r) => (
           <Text key={r.role} style={textOnDark.supporting}>{r.label}: {r.why}</Text>
         ))}
 
         {/* The look to try on the previewed camera. */}
         <Heading>LOOK{previewRole ? ` · ${labelOf(previewRole).toUpperCase()}` : ''}</Heading>
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
+        <FloatRow edge={space.m} bleed={false} gap={space.s}>
           {LOOK_CHOICES.map((l) => (
             <Chip key={l.key} on={trying.lut === l.key} label={l.label} disabled={!previewRole} onPress={() => setDraft({ lut: l.key, strength: l.key === 'none' ? 1 : trying.strength || 1 })} testID={`control-look-${l.key}`} wide />
           ))}
-        </ScrollView>
+        </FloatRow>
         {lookIsOn(trying) ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
             <Text style={[textOnDark.supporting, { width: 72 }]}>How much</Text>
@@ -264,11 +265,11 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
 
         {/* How the next cut is made. */}
         <Heading>TRANSITION</Heading>
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
+        <FloatRow edge={space.m} bleed={false} gap={space.s}>
           {TRANSITION_CHOICES.map((t) => (
             <Chip key={t.key} on={program.transition.type === t.key} label={t.label} onPress={() => setTransition(t.key)} testID={`control-transition-${t.key}`} wide />
           ))}
-        </ScrollView>
+        </FloatRow>
       </ScrollView>
     </View>
   );

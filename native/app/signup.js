@@ -10,7 +10,8 @@
 // goes to /under-age without the date travelling anywhere, which is what
 // lets that screen say "We have not kept the date you entered" honestly.
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { View, Pressable, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   Screen, Button, Field, Badge, Toggle, ErrorPanel, Wordmark,

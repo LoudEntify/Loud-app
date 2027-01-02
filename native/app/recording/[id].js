@@ -16,7 +16,8 @@
 //   · a show that went out on YouTube plays in YouTube's player, and
 //     nothing is ever drawn over that frame: its buttons sit under it.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, Pressable, ScrollView, Animated, Share as RNShare } from 'react-native';
+import { View, FlatList, Pressable, ScrollView, Animated, Share as RNShare } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { useLocalSearchParams, router, useIsFocused } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -58,9 +59,14 @@ export default function Reel() {
     // security: either way there is nothing here for this person.
     if (error) { setFailure('load'); return; }
     if (!asked) { setFailure('notfound'); return; }
-    const { data: more } = await sb.from('recordings').select(COLUMNS).eq('visibility', 'public').order('recorded_at', { ascending: false }).limit(40);
-    setItems(reelOrder(asked, more || []));
-  }, [id]);
+    // Everyone's public replays, and all of your own: row-level security
+    // would refuse anyone else's private ones whatever was asked.
+    const me = session?.user?.id || null;
+    const base = sb.from('recordings').select(COLUMNS);
+    const { data: more } = await (me ? base.or(`visibility.eq.public,artist_id.eq.${me}`) : base.eq('visibility', 'public'))
+      .order('recorded_at', { ascending: false }).limit(40);
+    setItems(reelOrder(asked, more || [], me));
+  }, [id, session?.user?.id]);
 
   useEffect(() => { if (!sessionLoading) load(); }, [sessionLoading, load]);
 
@@ -94,6 +100,8 @@ export default function Reel() {
           data={items}
           keyExtractor={(r) => r.id}
           pagingEnabled
+          decelerationRate="fast"
+          snapToInterval={box.h}
           showsVerticalScrollIndicator={false}
           windowSize={3}
           initialNumToRender={1}
@@ -336,7 +344,7 @@ function ReelVideo({ url, sound, portrait, positionRef, onFailed }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={() => setPaused((p) => !p)} style={FILL} testID="reel-video">
       <View pointerEvents="none" style={FILL}>
-        <VideoView player={player} style={FILL} contentFit={portrait ? 'cover' : 'contain'} nativeControls={false} />
+        <VideoView player={player} style={FILL} contentFit={portrait ? 'cover' : 'contain'} nativeControls={false} surfaceType="textureView" />
       </View>
       {paused ? (
         <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}>

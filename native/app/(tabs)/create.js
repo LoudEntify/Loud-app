@@ -10,7 +10,8 @@
 // /web?path=/artist/kit-check, which is the website inside the app on the
 // one screen an artist is standing at with a phone on a stand, minutes
 // before a show. It is native now (app/artist/kit-check.js).
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {

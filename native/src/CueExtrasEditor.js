@@ -13,7 +13,8 @@
 // a press there would do. Nothing here talks to a camera: the cue is
 // saved with what was chosen, and the lens is asked when the cue fires
 // in the show.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './ui/Text';
 import { Chip, color, face, space, text } from './ui';
 import {
   CUE_TECHNIQUE_TABS, CUE_ZOOM_STEPS, SHOT_SIZES, ZOOM_LENGTHS_MS, PAN_WAYS, PAN_SIZES, PAN_LENGTHS_MS,

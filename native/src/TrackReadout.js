@@ -6,7 +6,8 @@
 // thing that subscribes to the playhead (useTrackPosition). The screen
 // around it stays still while a track plays, which is what keeps its
 // buttons answering. src/trackController.js has the story.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './ui/Text';
 import { color, text, textOnDark } from './ui/tokens';
 import { describeTransport, formatClock, canDropCue } from '@loud/lib/audio/tracks.js';
 import { useTrackPosition } from './backingTrack';

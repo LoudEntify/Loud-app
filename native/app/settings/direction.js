@@ -15,12 +15,14 @@
 // look are not on this board (they were added on 23 Oct and live on the
 // console) — they ride along untouched for exactly that reason.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {
   Screen, Card, Button, Chip, Toggle, Row, Section, ScreenHeader, ErrorPanel, Skeleton, Icon,
   color, space, text, useLoadingPhase,
+  FloatRow,
 } from '../../src/ui';
 import { api } from '../../src/api';
 import { useSession } from '../../src/session';
@@ -105,7 +107,7 @@ export default function DirectionSettings() {
 
               <Card style={{ gap: space.sm }}>
                 <Text style={text.rowTitle}>Pace of cuts</Text>
-                <View accessibilityRole="radiogroup" accessibilityLabel="Pace of cuts" style={{ flexDirection: 'row', gap: space.xs }}>
+                <FloatRow accessibilityRole="radiogroup" accessibilityLabel="Pace of cuts">
                   {PACES.map((p) => (
                     <Chip
                       key={p}
@@ -117,7 +119,7 @@ export default function DirectionSettings() {
                       {PACE_LABEL[p]}
                     </Chip>
                   ))}
-                </View>
+                </FloatRow>
               </Card>
 
               <Row

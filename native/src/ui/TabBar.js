@@ -9,7 +9,8 @@
 // and gets the ink bar, every other tab is light and gets the porcelain
 // one. Expo Router's default bar could not do either, which is why this
 // replaces it rather than restyling it.
-import { View, Text, Pressable, Platform } from 'react-native';
+import { View, Pressable, Platform } from 'react-native';
+import { Text } from './Text';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, size, space, face } from './tokens';

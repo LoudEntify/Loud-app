@@ -43,7 +43,8 @@
 // this screen instead, and MicOwner.kt is the rule that keeps the two
 // capture paths off each other — the broadcast always wins.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useIsFocused } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {

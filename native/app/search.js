@@ -10,13 +10,15 @@
 // before it will search: a guest gets the same results, they just get no
 // saved history.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../src/nav';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Screen, MediaTile, Chip, Badge, Button, Field, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
   color, space, size, radius, surface, text, useLoadingPhase,
+  FloatRow,
 } from '../src/ui';
 import { api } from '../src/api';
 import { supabase, useSession, AUTH_CONFIGURED } from '../src/session';
@@ -160,15 +162,11 @@ export default function Search() {
         </View>
 
         {searching ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screenEdge, paddingTop: space.l }}
-          >
+          <FloatRow bleed={false} style={{ marginTop: space.s }}>
             {TABS.map((t) => (
               <Chip key={t.key} role="tab" selected={tab === t.key} onPress={() => setTab(t.key)}>{t.label}</Chip>
             ))}
-          </ScrollView>
+          </FloatRow>
         ) : null}
 
         {phase === 'loading' ? (

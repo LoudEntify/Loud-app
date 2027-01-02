@@ -21,12 +21,14 @@
 // answers — so the tabs are this phone's own cameras, and the rig
 // lives on the devices screen where it is managed.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {
   Screen, Card, Chip, Row, ScreenHeader, ErrorPanel, Skeleton, Icon,
   color, space, text, useLoadingPhase,
+  FloatRow,
 } from '../../src/ui';
 import { NotStored } from '../../src/settings';
 import { available as capturerAvailable, survey } from '../../modules/loud-camera';
@@ -84,13 +86,13 @@ export default function CameraSettings() {
           ) : null}
 
           {present.length ? (
-            <View accessibilityRole="tablist" accessibilityLabel="Cameras" style={{ flexDirection: 'row', gap: space.sm }}>
+            <FloatRow accessibilityRole="tablist" accessibilityLabel="Cameras">
               {present.map((f) => (
                 <Chip key={f} role="tab" selected={facing === f} onPress={() => setFacing(f)} testID={`facing-${f}`}>
                   {FACING_LABEL[f]}
                 </Chip>
               ))}
-            </View>
+            </FloatRow>
           ) : null}
 
           <Row

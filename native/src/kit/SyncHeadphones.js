@@ -15,7 +15,8 @@
 // This draws the same run. It decides nothing: the count comes from
 // the phone, the verdict and its words from describeCalibration.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { color, face } from '../ui';
 import { REP_COUNT } from '@loud/lib/audio/sync.js';
 import { stampText } from '@loud/lib/kitSetup.js';

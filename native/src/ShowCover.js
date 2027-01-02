@@ -19,7 +19,8 @@
 // 1 December) draws nothing for a video cover and says so in words
 // rather than failing.
 import { useEffect, useSyncExternalStore } from 'react';
-import { View, Text, Image, Pressable } from 'react-native';
+import { View, Image, Pressable } from 'react-native';
+import { Text } from './ui/Text';
 import { color, face, Icon } from './ui';
 import { coverKindOfUrl } from '@loud/lib/showCover.js';
 import { coverSound } from '@loud/lib/coverSound.js';

@@ -12,7 +12,8 @@
 // for it. So this screen shows the money and sends the person to a
 // browser for the two steps that move it.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Linking } from 'react-native';
+import { View, ScrollView, Linking } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Card, Button, Empty, ErrorPanel, Skeleton, Row, Badge, Icon,

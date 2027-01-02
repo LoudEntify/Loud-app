@@ -9,11 +9,12 @@
 // rather than refetching per tap: the list is small, and a filter that
 // waits on the network feels broken.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, Pressable, useWindowDimensions } from 'react-native';
+import { View, ScrollView, Pressable, useWindowDimensions } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Card, MediaTile, Chip, Badge, Button, Empty, ErrorPanel, Skeleton, Icon,
-  color, space, size, radius, text, face, useLoadingPhase,
+  color, space, size, radius, text, face, useLoadingPhase, FloatRow,
 } from '../../src/ui';
 import { useFreshOnFocus } from '../../src/useFreshOnFocus';
 import { api } from '../../src/api';
@@ -85,11 +86,11 @@ export default function Live() {
           <RoundAction label="Inbox" onPress={() => router.push('/inbox')}><Icon.Bell size={22} color={color.ink} /></RoundAction>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingRight: space.l }}>
+        <FloatRow>
           {[...FILTERS, ...genreChips].map((c) => (
             <Chip key={c.key} selected={filter === c.key} onPress={() => setFilter(c.key)}>{c.label}</Chip>
           ))}
-        </ScrollView>
+        </FloatRow>
 
         {failed && !data ? (
           <ErrorPanel title="We could not load Live" body="It may be the connection. Try again." onRetry={load} />

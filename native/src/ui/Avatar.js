@@ -5,7 +5,8 @@
 // picture. While the person is live the ring turns red, a glow breathes
 // round it and a LIVE banner sits across its foot.
 import { useEffect, useId, useRef } from 'react';
-import { View, Text, Animated, Easing } from 'react-native';
+import { View, Animated, Easing } from 'react-native';
+import { Text } from './Text';
 import Svg, { Polygon, Defs, ClipPath, LinearGradient, Stop, Image as SvgImage, Text as SvgText, G } from 'react-native-svg';
 import { color, face } from './tokens';
 

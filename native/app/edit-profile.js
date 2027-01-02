@@ -9,7 +9,8 @@
 // Written straight to `profiles` under row-level security, as the website
 // writes it. The @username is not changed here: profile links use it.
 import { useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../src/nav';
 import { Screen, Avatar, Field, Button, Chip, ScreenHeader, ErrorPanel, Skeleton, color, space, text } from '../src/ui';

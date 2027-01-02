@@ -5,7 +5,7 @@
 // made the app drag until 1 December (docs/SCALE.md, "On the phone").
 // Only these redraw. The rules are lib/cueTake.js.
 import { useEffect, useRef } from 'react';
-import { Text } from 'react-native';
+import { Text } from './ui/Text';
 import { text } from './ui';
 import { useTrackPosition } from './backingTrack';
 import { playheadMs } from '@loud/lib/audio/tracks.js';

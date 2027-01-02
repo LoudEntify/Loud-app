@@ -10,9 +10,14 @@
 // laid over the base at the angle and corner the board puts it in. Stacked,
 // they read as the same screen; `pointerEvents="none"` keeps every layer
 // out of the way of anything the person can touch.
-import { View, Text, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { systemBarFor } from './SystemBar';
+import { Text } from './Text';
 import { useKeyboardCover } from './keyboard';
 import { SurfaceDark, useSurfaceDark } from './Float';
+import { SeaLife } from './SeaLife';
 import { LinearGradient } from 'expo-linear-gradient';
 import { gradient, surface, radius, space, color, face } from './tokens';
 
@@ -35,13 +40,17 @@ function Washes({ layers }) {
  * else — the first of the six rules that are easy to break.
  */
 // `plain` is full porcelain with no washes: Settings (Korey, 1 Jan 2027).
-export function Screen({ dark = false, plain = false, style, children, keyboard = true, ...rest }) {
+// `sea={false}` is for a screen that is all camera or video, where there is
+// nothing for the water to sit behind.
+export function Screen({ dark = false, plain = false, sea = true, style, children, keyboard = true, ...rest }) {
   // Every screen makes room for the keyboard (./keyboard.js): a form
   // that scrolls gets shorter, so the field being typed in can be
   // scrolled into view instead of sitting under the keyboard. Things
   // placed by their distance from an edge are not moved by this; the
   // screens that have those (the console, a show) lift them themselves.
   const kb = useKeyboardCover();
+  // The panel's buttons have to be seen against whatever is in front.
+  useFocusEffect(useCallback(() => { systemBarFor(dark); }, [dark]));
   return (
     <View
       ref={kb.ref}
@@ -53,6 +62,7 @@ export function Screen({ dark = false, plain = false, style, children, keyboard 
       {...rest}
     >
       {plain && !dark ? null : <Washes layers={dark ? gradient.darkSilk : gradient.lightSilk} />}
+      {sea ? <SeaLife dark={dark} /> : null}
       <SurfaceDark.Provider value={dark}>{children}</SurfaceDark.Provider>
     </View>
   );

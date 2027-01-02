@@ -5,7 +5,8 @@
 // Kit check draws over the artist's own camera (src/kit/KitCanvas.js),
 // so everything here is porcelain on ink at a strength that reads over
 // a moving picture, and every control is at least 44 high.
-import { View, Text, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
+import { Text } from '../ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, space, face, size, Icon } from '../ui';
 import { stepLabel, progressSegments, isFirstStep } from '@loud/lib/kitSteps.js';

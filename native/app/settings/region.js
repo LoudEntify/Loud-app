@@ -11,7 +11,8 @@
 // rendered in it — the board's switch has nothing to switch between, so
 // the phone's zone is shown as the fact it is.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {

@@ -8,7 +8,8 @@
 //
 // `full` is false when the picture on screen is not the capturer's own
 // (a fallback viewfinder): the lens can still be chosen, the rest waits.
-import { View, Text, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text } from '../ui/Text';
 import { color, face, size } from '../ui';
 import { zoomLabel } from '@loud/lib/kitSteps.js';
 import { SMOOTH_OFFER } from '@loud/lib/camera/frameRate.js';

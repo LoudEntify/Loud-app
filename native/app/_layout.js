@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, PTSansNarrow_400Regular, PTSansNarrow_700Bold } from '@expo-google-fonts/pt-sans-narrow';
 import { color } from '../src/ui';
+import { useTuckedSystemBar } from '../src/ui/SystemBar';
 
 // LiveKit's WebRTC globals (RTCPeerConnection, MediaStream...) for camera
 // mode and the console. Only a development build carries the native side;
@@ -24,6 +25,7 @@ try { require('@livekit/react-native').registerGlobals(); } catch { /* not in th
 SplashScreen.preventAutoHideAsync().catch(() => { /* already shown */ });
 
 export default function RootLayout() {
+  useTuckedSystemBar();
   const [ready, failed] = useFonts({ PTSansNarrow_400Regular, PTSansNarrow_700Bold });
 
   // A font that will not load is not a reason to show nobody anything: the

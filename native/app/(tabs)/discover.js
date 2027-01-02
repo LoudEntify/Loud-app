@@ -12,7 +12,8 @@
 // video behind it is doing. Without them the copy disappears against a
 // bright stage.
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { View, Text, FlatList, Pressable, useWindowDimensions, Share as RNShare } from 'react-native';
+import { View, FlatList, Pressable, useWindowDimensions, Share as RNShare } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {

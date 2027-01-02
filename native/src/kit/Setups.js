@@ -8,7 +8,8 @@
 // lib/kitSetup.js holds what a setup is; src/kitSetups.js keeps the
 // list on the device. These two draw them.
 import { useState } from 'react';
-import { View, Text, TextInput, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { View, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { Text, TextInput } from '../ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, face, text, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET } from '../ui';
 import { SETUP_NAME_MAX, cleanSetupName, describeSetup, stampLine, stampText } from '@loud/lib/kitSetup.js';

@@ -12,7 +12,8 @@
 // design system and this is a sentence about the state of the build, so
 // it lives beside the screens that say it. It is composed only of kit
 // pieces, and if the system ever grows an equivalent this file goes.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './ui/Text';
 import { Icon, color, space, radius, surface, text } from './ui';
 
 /**

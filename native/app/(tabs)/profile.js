@@ -12,11 +12,13 @@
 //
 // Money rule, unchanged: balance only, never a buy button (CLAUDE.md §4).
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useIsFocused } from 'expo-router';
 import {
   Screen, Card, MediaTile, Button, Chip, Badge, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
   color, space, radius, text, face, useLoadingPhase, Avatar, glow,
+  FloatRow,
 } from '../../src/ui';
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
@@ -195,9 +197,9 @@ export default function Profile() {
               <Button kind="quiet" size="medium" style={{ flex: 1 }} onPress={() => router.push('/artist/earnings')} icon={<Icon.Coin size={18} color={color.ink} />}>Earnings</Button>
             </View>
 
-            <View accessibilityRole="tablist" accessibilityLabel="Your sections" style={{ flexDirection: 'row', gap: space.sm }}>
+            <FloatRow accessibilityRole="tablist" accessibilityLabel="Your sections">
               {TABS.map((t) => <Chip key={t} selected={tab === t} onPress={() => setTab(t)}>{t}</Chip>)}
-            </View>
+            </FloatRow>
 
             {tab === 'Shows' ? <RecordingList rows={recordings} /> : null}
             {tab === 'Clips' ? <ClipList rows={clips} /> : null}

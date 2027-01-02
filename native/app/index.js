@@ -9,7 +9,8 @@
 // the mark fades up only when the person has not asked for less motion,
 // and the screen is tappable throughout: nobody waits on an animation.
 import { useEffect, useRef, useState } from 'react';
-import { Text, Pressable, Animated, Easing, AccessibilityInfo, useWindowDimensions } from 'react-native';
+import { Pressable, Animated, Easing, AccessibilityInfo, useWindowDimensions } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import { Screen, Wordmark, WORDMARK_ASPECT, space, textOnDark, face } from '../src/ui';
 import { useSession } from '../src/session';

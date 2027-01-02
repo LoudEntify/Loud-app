@@ -12,7 +12,8 @@
 // "we'll tell you" would be a promise with nowhere to keep it. The line
 // under it says what to do instead, which is the one honest action
 // available: follow the artists, who will be in these rounds.
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Button, IconButton, Icon,

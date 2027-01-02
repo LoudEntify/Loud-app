@@ -15,7 +15,8 @@
 // Fix is the one way out, and it never ends anything (CLAUDE.md §4: the
 // show must never stop).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text } from '../../../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import {
