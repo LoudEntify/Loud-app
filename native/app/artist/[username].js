@@ -100,7 +100,7 @@ export default function ArtistProfile() {
         .eq('artist_id', data.id).eq('visibility', 'public')
         .order('recorded_at', { ascending: false }).limit(20),
       sb.from('clips')
-        .select('id, title, recording_id, start_ms, end_ms')
+        .select('id, title, recording_id, start_ms, end_ms, storage_path')
         .eq('artist_id', data.id).eq('visibility', 'public')
         .order('created_at', { ascending: false }).limit(20),
     ]);
@@ -375,10 +375,7 @@ export default function ArtistProfile() {
                         style={{ flex: 1, gap: 2, minHeight: 44, justifyContent: 'center' }}
                         accessibilityRole="button"
                         accessibilityLabel={c.title}
-                        // A clip is a range of a recording, so it opens the
-                        // recording it was cut from. Clips with no recording
-                        // left behind them are not tappable.
-                        onPress={c.recording_id ? () => router.push(`/recording/${c.recording_id}`) : undefined}
+                        onPress={c.storage_path ? () => router.push(`/recording/${c.id}?kind=clip`) : undefined}
                       >
                         <Text style={text.rowTitle} numberOfLines={1}>{c.title}</Text>
                         <Text style={text.supporting}>{clock(Number(c.end_ms) - Number(c.start_ms)) || ''}</Text>

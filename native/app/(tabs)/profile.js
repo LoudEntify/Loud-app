@@ -25,6 +25,7 @@ import { supabase, useSession } from '../../src/session';
 import { CoverThumb } from '../../src/ShowCover';
 import { isShowRunning, runningShowOf } from '@loud/lib/showWindow.js';
 import { formatDuration } from '@loud/lib/insights.js';
+import { didNotSave } from '@loud/lib/clips.js';
 
 const TABS = ['Shows', 'Clips', 'Upcoming', 'Insights'];
 
@@ -55,7 +56,7 @@ export default function Profile() {
       // route that lists them and the policy is already the whole rule.
       const [{ data: s }, { data: r }, { data: c }, i] = await Promise.all([
         sb.from('shows').select('id, title, slated_at, performance_mode, state, actual_started_at, actual_ended_at, cancelled_at, genre, cover_url').eq('artist_id', uid).order('slated_at', { ascending: false }).limit(50),
-        sb.from('recordings').select('id, title, duration_ms, recorded_at, show_id, visibility').eq('artist_id', uid).order('recorded_at', { ascending: false }).limit(50),
+        sb.from('recordings').select('id, title, duration_ms, recorded_at, show_id, visibility, size_bytes, ended_reason').eq('artist_id', uid).order('recorded_at', { ascending: false }).limit(50),
         sb.from('clips').select('id, title, start_ms, end_ms, created_at, recording_id').eq('artist_id', uid).order('created_at', { ascending: false }).limit(50),
         api('/api/artist/insights', { accessToken }),
       ]);
@@ -265,8 +266,8 @@ function RecordingList({ rows }) {
           key={r.id}
           icon={<MediaTile style={{ width: 56, height: 56, borderRadius: radius.field }} />}
           title={r.title || 'Untitled show'}
-          subtitle={`${r.visibility === 'public' ? 'Public' : r.visibility === 'unlisted' ? 'Unlisted' : 'Private'} · ${formatDuration(r.duration_ms || 0)}`}
-          onPress={() => router.push(`/recording/${r.id}`)}
+          subtitle={didNotSave(r) ? 'Did not save. There is no video for this one.' : `${r.visibility === 'public' ? 'Public' : r.visibility === 'unlisted' ? 'Unlisted' : 'Private'} · ${formatDuration(r.duration_ms || 0)}`}
+          onPress={didNotSave(r) ? undefined : () => router.push(`/recording/${r.id}`)}
         />
       ))}
     </View>
@@ -274,7 +275,7 @@ function RecordingList({ rows }) {
 }
 
 function ClipList({ rows }) {
-  if (!rows.length) return <Empty icon={<Icon.Film size={24} color={color.ink} />} title="No clips yet" body="Cut a clip from a show and it appears here." />;
+  if (!rows.length) return <Empty icon={<Icon.Film size={24} color={color.ink} />} title="No clips yet" body="Open one of your shows, tap Share, trim it and save." />;
   return (
     <View style={{ gap: space.s }}>
       {rows.map((c) => (
@@ -283,7 +284,7 @@ function ClipList({ rows }) {
           icon={<MediaTile style={{ width: 56, height: 56, borderRadius: radius.field }} />}
           title={c.title || 'Clip'}
           subtitle={formatDuration((c.end_ms || 0) - (c.start_ms || 0))}
-          onPress={() => c.recording_id && router.push(`/recording/${c.recording_id}`)}
+          onPress={() => router.push(`/recording/${c.id}?kind=clip`)}
         />
       ))}
     </View>
