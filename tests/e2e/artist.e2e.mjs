@@ -376,14 +376,16 @@ await step('End show (press and hold): egress stopped, recording row written, ke
   assert.equal((await q(`select count(*)::int as n from director_feedback where session_id = $1`, [showId]))[0].n, before + 1, 'marking a cut after the show writes a verdict');
 });
 
-await step('Clip: trimmed to 90 s max, cut into its own file', async () => {
+await step('Clip: the editor asks the server to cut; with no file to cut from it says so and saves nothing', async () => {
+  // The local stack has no file storage, so the cut itself is proved in
+  // tests/clips.test.mjs; here the screen, the route and the refusal are.
   await A.page.goto(`${BASE}/artist/clips/new`);
   await A.page.waitForSelector('[data-testid="clip-editor"]', { timeout: 20000 });
   await A.page.fill('input[placeholder="Say what this moment is"]', 'That chorus');
   await A.page.click('[data-testid="save-clip"]');
-  await A.page.waitForURL(/\/clip\//, { timeout: 60000 });
-  const clips = await q(`select end_ms - start_ms as len from clips where artist_id = $1`, [amaId]);
-  assert.ok(clips.length >= 1 && clips[0].len <= 90000);
+  await A.page.waitForSelector('text=Could not save the clip', { timeout: 30000 });
+  const clips = await q(`select count(*)::int as n from clips where artist_id = $1 and title = 'That chorus'`, [amaId]);
+  assert.equal(clips[0].n, 0, 'no row without a file');
 });
 
 await step('Versus: Perform while the other is on stage asks; Hand over the stage switches the view for both consoles and the viewer', async () => {
