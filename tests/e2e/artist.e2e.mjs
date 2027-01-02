@@ -376,12 +376,12 @@ await step('End show (press and hold): egress stopped, recording row written, ke
   assert.equal((await q(`select count(*)::int as n from director_feedback where session_id = $1`, [showId]))[0].n, before + 1, 'marking a cut after the show writes a verdict');
 });
 
-await step('Clip: trimmed to 90 s max, saved with the handle', async () => {
+await step('Clip: trimmed to 90 s max, cut into its own file', async () => {
   await A.page.goto(`${BASE}/artist/clips/new`);
   await A.page.waitForSelector('[data-testid="clip-editor"]', { timeout: 20000 });
   await A.page.fill('input[placeholder="Say what this moment is"]', 'That chorus');
   await A.page.click('[data-testid="save-clip"]');
-  await A.page.waitForSelector('text=Clip saved', { timeout: 10000 });
+  await A.page.waitForURL(/\/clip\//, { timeout: 60000 });
   const clips = await q(`select end_ms - start_ms as len from clips where artist_id = $1`, [amaId]);
   assert.ok(clips.length >= 1 && clips[0].len <= 90000);
 });

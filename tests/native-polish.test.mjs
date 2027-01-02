@@ -33,7 +33,8 @@ test('chat has no bubbles and only the name is bold', () => {
 test('a replay plays in the app, never in a browser', () => {
   const src = read('native/app/recording/[id].js');
   assert.doesNotMatch(src, /Linking/);
-  assert.match(src, /expo-video/);
+  assert.match(src, /LoopVideo/);
+  assert.match(read('native/src/player/LoopVideo.js'), /expo-video/);
   assert.match(src, /pagingEnabled/);
   assert.match(src, /url\?purpose=play/);
 });

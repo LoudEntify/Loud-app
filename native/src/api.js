@@ -7,7 +7,7 @@ function mintId() { return `${Date.now().toString(16)}-${Math.random().toString(
 export const API_TIMEOUT_MS = 20000;
 export const NO_ANSWER = 'We could not reach Loudentify. Check your connection and try again.';
 
-export async function api(path, { method = 'GET', body, accessToken } = {}) {
+export async function api(path, { method = 'GET', body, accessToken, timeoutMs = API_TIMEOUT_MS } = {}) {
   const headers = { 'content-type': 'application/json', 'x-correlation-id': mintId() };
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   // Given up on after 20 seconds. A phone on a weak signal otherwise
@@ -15,7 +15,7 @@ export async function api(path, { method = 'GET', body, accessToken } = {}) {
   // on. A request that never reached the server is an answer like any
   // other: status 0, and words a person can act on.
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), API_TIMEOUT_MS);
+  const timer = setTimeout(() => stop.abort(), timeoutMs);
   let res;
   try {
     res = await fetch(`${API_BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: stop.signal });

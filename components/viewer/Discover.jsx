@@ -12,7 +12,8 @@ import { useSession } from '../../lib/useSession';
 import { track } from '../../lib/telemetry';
 import { PreviewMeter, loadWatchedMs, saveWatchedMs } from '../../lib/guestPreview';
 import { Skeleton, ErrorState, Empty } from './States';
-import { Search, Inbox, Eye, Person, Share, Dots, Play, Clock } from './Icons';
+import { Search, Inbox, Eye, Person, Share, Play, Clock } from './Icons';
+import { countdownText } from '../../lib/countdown';
 
 export default function Discover() {
   const { session, loading: sessionLoading } = useSession();
@@ -62,11 +63,11 @@ export default function Discover() {
 
   if (cards === null && !error) return <div className="v-feed-card" role="status" aria-label="Loading Discover"><div style={{ position: 'absolute', left: 16, right: 84, bottom: 104, display: 'flex', flexDirection: 'column', gap: 10 }}><Skeleton w={60} h={24} r={999} /><Skeleton w="70%" h={30} /><Skeleton w="50%" h={20} /><Skeleton h={52} r={26} /></div></div>;
   if (error && !cards?.length) return <div className="v-feed-card" style={{ padding: '120px 16px 0' }}><ErrorState title="We couldn't load Discover" body="Check your connection and try again." onRetry={load} backHref={null} /></div>;
-  if (!cards.length) return <div className="v-feed-card" style={{ padding: '120px 16px 0' }}><Empty title="Nothing live right now" body="New shows are booked at least 30 minutes ahead. See what's coming." action="See what's coming" actionHref="/live" /></div>;
+  if (!cards.length) return <div className="v-feed-card" style={{ padding: '120px 16px 0' }}><Empty title="Nothing here yet" body="New shows are booked at least 30 minutes ahead. See what's coming." action="See what's coming" actionHref="/live" /></div>;
 
   return (
     <div className="v-feed" ref={feedRef} data-testid="discover-feed">
-      {cards.map((c, i) => <FeedCard key={(c.show?.id || c.recording?.id) + i} card={c} active={i === active} onPlayerState={i === active ? setPlayerState : undefined} first={i === 0} />)}
+      {cards.map((c, i) => <FeedCard key={(c.show?.id || c.recording?.id) + i} token={session?.access_token} card={c} active={i === active} onPlayerState={i === active ? setPlayerState : undefined} first={i === 0} />)}
       {chip && !session && !expired && (
         <div role="status" className="v-row" style={{ position: 'absolute', left: 16, right: 16, top: 16, zIndex: 30, justifyContent: 'space-between', gap: 12, padding: '8px 8px 8px 18px', borderRadius: 10, background: 'var(--v-panel, var(--porcelain))', border: '1px solid var(--v-line-strong, transparent)', color: 'var(--v-text, var(--ink))' }} data-testid="preview-chip">
           <span className="v-col" style={{ gap: 0 }}><span style={{ fontSize: 17, fontWeight: 700 }}>Sign up free to keep watching</span><span className="v-muted" style={{ fontSize: 14 }}>Preview ends in {Math.ceil((previewRef.current?.remainingMs() || 0) / 1000)} seconds</span></span>
@@ -88,7 +89,7 @@ export default function Discover() {
   );
 }
 
-function FeedCard({ card, active, onPlayerState, first }) {
+function FeedCard({ card, active, onPlayerState, first, token }) {
   const apiRef = useRef(null);
   const show = card.show;
   const rec = card.recording;
@@ -98,7 +99,20 @@ function FeedCard({ card, active, onPlayerState, first }) {
   const live = card.kind === 'live';
   const title = show?.title || rec?.title || '';
   const slated = show?.slated_at ? Date.parse(show.slated_at) : null;
-  const mins = slated ? Math.max(0, Math.round((slated - Date.now()) / 60000)) : null;
+  const soon = card.kind === 'soon';
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!soon || !active) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [soon, active]);
+  // A public replay or clip plays where it is.
+  const isClip = card.kind === 'clip';
+  const video = card.kind === 'recording' || isClip;
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!video || !active || url) return undefined;
+    let gone = false;
+    api(isClip ? `/api/clips/${rec.id}/url` : `/api/recordings/${rec.id}/url?purpose=play`, { accessToken: token }).then((r) => { if (!gone && r.ok) setUrl(r.data.url); });
+    return () => { gone = true; };
+  }, [video, active, url, isClip, rec?.id, token]);
+  const watch = rec ? `/${isClip ? 'clip' : 'watch'}/${rec.id}` : null;
   return (
     <section className="v-feed-card" aria-label={`${name}: ${title}`} data-testid="feed-card" data-kind={card.kind}>
       {live && active ? (
@@ -107,10 +121,17 @@ function FeedCard({ card, active, onPlayerState, first }) {
             <PlayerFrame show={show} rect={null} apiRef={apiRef} onState={onPlayerState} muted showLive />
           </div>
         </div>
+      ) : video && active && url ? (
+        // eslint-disable-next-line jsx-a11y/media-has-caption
+        <video src={url} autoPlay muted loop playsInline data-testid="feed-video"
+          onClick={(e) => { e.currentTarget.muted = !e.currentTarget.muted; }}
+          onPlaying={() => onPlayerState?.('playing')} onPause={() => onPlayerState?.('paused')}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#011627' }} />
       ) : (
         <div style={{ position: 'absolute', inset: 0, background: 'var(--silk-dark)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'rgba(253,255,252,0.6)' }}>
           {live ? <Play size={44} /> : card.kind === 'soon' ? <Clock size={44} /> : <Play size={44} />}
-          <span className="v-kicker" style={{ fontSize: 15 }}>{live ? 'Live performance' : card.kind === 'soon' ? 'Starting soon' : 'Recording'}</span>
+          <span className="v-kicker" style={{ fontSize: 15 }}>{live ? 'Live performance' : soon ? `${name} goes live in` : 'Replay'}</span>
+          {soon && slated && <strong data-testid="discover-countdown" style={{ fontSize: 44, color: 'var(--porcelain)', fontVariantNumeric: 'tabular-nums' }}>{countdownText(slated - now)}</strong>}
         </div>
       )}
       <div className="v-feed-fade-top" /><div className="v-feed-fade-bottom" />
@@ -124,13 +145,12 @@ function FeedCard({ card, active, onPlayerState, first }) {
         <a href={artist?.username ? `/@${artist.username}` : artist?.id ? `/artist/${artist.id}` : '#'} aria-label={`${name}'s profile`} style={{ position: 'relative', width: 56, height: 64, display: 'flex', justifyContent: 'center' }}>
           <span className="v-avatar" style={{ width: 52, height: 52, border: '2px solid var(--porcelain)' }}>{artist?.avatar_url ? <img src={artist.avatar_url} alt="" loading="lazy" decoding="async" /> : <Person size={24} />}</span>
         </a>
-        <button aria-label="Share" style={{ width: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: 'var(--porcelain)' }} onClick={() => { const url = `${location.origin}${show ? `/show/${show.id}` : `/watch/${rec.id}`}`; if (navigator.share) navigator.share({ url }).catch(() => {}); else navigator.clipboard?.writeText(url); }}><span className="v-icon-btn" style={{ width: 48, height: 48, background: 'rgba(1,22,39,0.5)' }}><Share /></span><span style={{ fontSize: 13 }}>Share</span></button>
-        <a href={show ? `/show/${show.id}` : `/watch/${rec.id}`} aria-label="More options" style={{ width: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: 'var(--porcelain)' }}><span className="v-icon-btn" style={{ width: 48, height: 48, background: 'rgba(1,22,39,0.5)' }}><Dots /></span><span style={{ fontSize: 13 }}>More</span></a>
+        <button aria-label="Share" style={{ width: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: 'var(--porcelain)' }} onClick={() => { const link = `${location.origin}${show ? `/show/${show.id}` : watch}`; if (navigator.share) navigator.share({ url: link }).catch(() => {}); else navigator.clipboard?.writeText(link); }}><span className="v-icon-btn" style={{ width: 48, height: 48 }}><Share /></span><span style={{ fontSize: 13 }}>Share</span></button>
       </div>
       <div style={{ position: 'absolute', left: 16, right: 84, bottom: 104, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="v-row" style={{ gap: 8 }}>
           {live && <span className="v-badge v-badge-live" style={{ padding: '4px 10px', fontSize: 13 }}>LIVE</span>}
-          {card.kind === 'soon' && <span className="v-badge v-badge-soon" style={{ padding: '4px 10px', fontSize: 13 }}>STARTS IN {mins} MIN</span>}
+          {card.kind === 'soon' && <span className="v-badge v-badge-soon" style={{ padding: '4px 10px', fontSize: 13 }}>UPCOMING</span>}
           {isVersus && <span className="v-badge v-badge-versus" style={{ padding: '4px 10px', fontSize: 13 }}>VERSUS</span>}
           {live && <span className="v-row" style={{ gap: 6, padding: '4px 10px', borderRadius: 999, background: 'rgba(1,22,39,0.6)', fontSize: 14 }}><Eye size={16} />{show.viewers ?? ''} watching</span>}
         </div>
@@ -139,7 +159,7 @@ function FeedCard({ card, active, onPlayerState, first }) {
         <div className="v-row" style={{ gap: 8 }}>{(show?.genre || artist?.genres?.[0]) && <span className="v-chip v-chip-dark" style={{ height: 30, fontSize: 14 }}>{show?.genre || artist?.genres?.[0]}</span>}{show && <span className="v-chip v-chip-dark" style={{ height: 30, fontSize: 14 }}>{isVersus ? 'Versus' : 'Solo show'}</span>}</div>
         {live && <a href={`/show/${show.id}`} className="v-btn v-btn-lg v-btn-teal" style={{ marginTop: 6 }} data-testid="join-show">Join the show</a>}
         {card.kind === 'soon' && <a href={`/show/${show.id}`} className="v-btn v-btn-lg v-btn-ghost-dark" style={{ marginTop: 6 }}><Clock />Remind me</a>}
-        {rec && <a href={`/watch/${rec.id}`} className="v-btn v-btn-lg v-btn-ghost-dark" style={{ marginTop: 6 }}><Play />Watch the full show</a>}
+        {rec && <a href={watch} className="v-btn v-btn-lg v-btn-ghost-dark" style={{ marginTop: 6 }}><Play />{isClip ? 'Open the clip' : 'Watch the full show'}</a>}
       </div>
     </section>
   );

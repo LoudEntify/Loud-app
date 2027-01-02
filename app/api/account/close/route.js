@@ -147,6 +147,8 @@ export async function POST(request) {
       .eq('visibility', 'public')
       .select('id');
     summary.recordings_made_private = (hidden || []).length;
+    // Clips leave Discover with them.
+    await admin.from('clips').update({ visibility: 'private' }).eq('artist_id', userId);
 
     // ── 3. Cancel upcoming shows, and TELL THE OTHER PERFORMER ──
     // A versus show has someone else's evening in it. Cancelling it

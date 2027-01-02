@@ -25,23 +25,24 @@ import {
   color, space, playerFrame, textOnDark, face,
 } from '../../src/ui';
 import { Player } from '../../src/player/PlayerSource';
+import { LoopVideo, CAN_PLAY } from '../../src/player/LoopVideo';
 import { ChatLine } from '../../src/chat/ChatLine';
 import { api } from '../../src/api';
 import { supabase, AUTH_CONFIGURED, useSession } from '../../src/session';
 import { API_BASE } from '../../src/config';
 import { report } from '../../src/report';
 import { reelOrder } from '@loud/lib/reel.js';
-
-let useVideoPlayer = null;
-let VideoView = null;
-try { ({ useVideoPlayer, VideoView } = require('expo-video')); } catch { /* a build without the video player */ }
+import { didNotSave } from '@loud/lib/clips.js';
 
 const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
-const COLUMNS = 'id, show_id, artist_id, title, recorded_at, duration_ms, visibility';
+const COLUMNS = 'id, show_id, artist_id, title, recorded_at, duration_ms, visibility, size_bytes, ended_reason';
+const CLIP_COLUMNS = 'id, show_id, artist_id, title, created_at, start_ms, end_ms, visibility';
+// A saved clip plays in the same reel as a whole replay.
+const asClip = (c) => ({ ...c, isClip: true, recorded_at: c.created_at, duration_ms: c.end_ms - c.start_ms });
 const onDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 export default function Reel() {
-  const { id } = useLocalSearchParams();
+  const { id, kind } = useLocalSearchParams();
   const { session, accessToken, loading: sessionLoading } = useSession();
   const focused = useIsFocused();
   const [items, setItems] = useState(null);
@@ -54,19 +55,26 @@ export default function Reel() {
     setFailure(null);
     if (!AUTH_CONFIGURED) { setFailure('load'); return; }
     const sb = supabase();
-    const { data: asked, error } = await sb.from('recordings').select(COLUMNS).eq('id', id).maybeSingle();
+    const me = session?.user?.id || null;
+    const { data: asked, error } = kind === 'clip'
+      ? await sb.from('clips').select(CLIP_COLUMNS).eq('id', id).maybeSingle()
+      : await sb.from('recordings').select(COLUMNS).eq('id', id).maybeSingle();
     // A private replay and a deleted one look the same through row-level
     // security: either way there is nothing here for this person.
     if (error) { setFailure('load'); return; }
     if (!asked) { setFailure('notfound'); return; }
-    // Everyone's public replays, and all of your own: row-level security
-    // would refuse anyone else's private ones whatever was asked.
-    const me = session?.user?.id || null;
-    const base = sb.from('recordings').select(COLUMNS);
-    const { data: more } = await (me ? base.or(`visibility.eq.public,artist_id.eq.${me}`) : base.eq('visibility', 'public'))
-      .order('recorded_at', { ascending: false }).limit(40);
-    setItems(reelOrder(asked, more || [], me));
-  }, [id, session?.user?.id]);
+    // Everyone's public replays and clips, and all of your own: row-level
+    // security would refuse anyone else's private ones whatever was asked.
+    const mine = (q) => (me ? q.or(`visibility.eq.public,artist_id.eq.${me}`) : q.eq('visibility', 'public'));
+    const [{ data: whole }, { data: cut }] = await Promise.all([
+      mine(sb.from('recordings').select(COLUMNS)).order('recorded_at', { ascending: false }).limit(40),
+      mine(sb.from('clips').select(CLIP_COLUMNS)).not('storage_path', 'is', null).order('created_at', { ascending: false }).limit(40),
+    ]);
+    const first = kind === 'clip' ? asClip(asked) : asked;
+    // One that never reached storage has nothing to swipe to.
+    const others = [...(whole || []).filter((r) => !didNotSave(r)), ...(cut || []).map(asClip)];
+    setItems(reelOrder(first, others, me));
+  }, [id, kind, session?.user?.id]);
 
   useEffect(() => { if (!sessionLoading) load(); }, [sessionLoading, load]);
 
@@ -161,7 +169,7 @@ function ReelItem({ recording, width, height, active, sound, onSound, session, a
       sb.from('public_profiles').select('id, display_name, username, avatar_url').eq('id', recording.artist_id).maybeSingle(),
       recording.show_id ? sb.from('shows').select('id, title, delivery, youtube_video_id, orientation, performance_mode, room_name').eq('id', recording.show_id).maybeSingle() : Promise.resolve({ data: null }),
       sb.from('shows').select('id').eq('artist_id', recording.artist_id).not('actual_started_at', 'is', null).is('actual_ended_at', null).is('cancelled_at', null).limit(1),
-      api(`/api/recordings/${recording.id}/url?purpose=play`, { accessToken }),
+      api(recording.isClip ? `/api/clips/${recording.id}/url` : `/api/recordings/${recording.id}/url?purpose=play`, { accessToken }),
     ]);
     const s = { ...(parent.data || {}), artist: artist.data || null, liveId: live.data?.[0]?.id || null };
     setShow(s);
@@ -214,9 +222,22 @@ function ReelItem({ recording, width, height, active, sound, onSound, session, a
     setComments((c) => [...(c || []), r.data.comment]);
   });
 
+  // The artist gets the edit page: trim, name, save as a clip, send.
+  // Everyone else shares the link.
+  const mine = session?.user?.id === recording.artist_id;
   const share = () => {
-    const link = `${API_BASE}/watch/${recording.id}`;
+    if (mine) { router.push(recording.isClip ? `/clip/edit/${recording.id}?kind=clip` : `/clip/edit/${recording.id}`); return; }
+    const link = `${API_BASE}/${recording.isClip ? 'clip' : 'watch'}/${recording.id}`;
     RNShare.share({ url: link, message: link }).catch(() => { /* the person closed the sheet */ });
+  };
+
+  const [open, setOpen] = useState(recording.visibility === 'public');
+  const toggleOpen = async () => {
+    const next = !open;
+    setOpen(next);
+    const { error } = await supabase().from(recording.isClip ? 'clips' : 'recordings').update({ visibility: next ? 'public' : 'private' }).eq('id', recording.id);
+    if (error) { setOpen(!next); say('That did not save. Try again.'); return; }
+    say(next ? 'Public. It can appear on Discover.' : 'Private. Only you can see it.');
   };
 
   const artist = show?.artist;
@@ -245,6 +266,11 @@ function ReelItem({ recording, width, height, active, sound, onSound, session, a
           </Action>
         </>
       ) : null}
+      {mine ? (
+        <Action label={open ? 'Public' : 'Private'} tone="orange" on={open} onPress={toggleOpen} testID="reel-visibility">
+          <Icon.Eye size={24} color={color.porcelain} />
+        </Action>
+      ) : null}
       <Action label="Share" tone="blue" onPress={share} testID="reel-share">
         <Icon.Share size={24} color={color.porcelain} />
       </Action>
@@ -260,7 +286,7 @@ function ReelItem({ recording, width, height, active, sound, onSound, session, a
     <View style={{ gap: 4 }}>
       <Text style={[{ fontFamily: face.bold, fontWeight: '700', fontSize: 20, color: color.porcelain }, overPicture]} numberOfLines={1}>{name}</Text>
       <Text style={[{ fontFamily: face.regular, fontSize: 17, color: color.porcelain }, overPicture]} numberOfLines={2}>{recording.title}</Text>
-      <Text style={[{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }, overPicture]}>Replay · {onDate(recording.recorded_at)}</Text>
+      <Text style={[{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }, overPicture]}>{recording.isClip ? 'Clip' : 'Replay'} · {onDate(recording.recorded_at)}</Text>
     </View>
   );
 
@@ -277,16 +303,16 @@ function ReelItem({ recording, width, height, active, sound, onSound, session, a
         </View>
       ) : (
         <>
-          {url && active && VideoView ? (
-            <ReelVideo url={url} sound={sound} portrait={show?.orientation !== 'landscape'} positionRef={positionRef} onFailed={() => { setUrl(null); setProblem('This replay stopped loading.'); report('replay', { failed: true }, recording.show_id); }} />
+          {url && active && CAN_PLAY ? (
+            <LoopVideo url={url} sound={sound} portrait={show?.orientation !== 'landscape'} positionRef={positionRef} onFailed={() => { setUrl(null); setProblem('This replay stopped loading.'); report('replay', { failed: true }, recording.show_id); }} />
           ) : null}
           <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0.6)', 'rgba(1,22,39,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 140 }} />
           <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0)', 'rgba(1,22,39,0.8)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 300 }} />
 
           {active && !url && !problem ? <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}><Spinner /></View> : null}
-          {problem || !VideoView ? (
+          {problem || !CAN_PLAY ? (
             <View style={[FILL, { justifyContent: 'center', padding: space.xl }]}>
-              <ErrorPanel title={VideoView ? problem : 'Update the app to watch replays'} body={VideoView ? 'Swipe up for the next one.' : 'This version cannot play video.'} onRetry={VideoView ? load : undefined} />
+              <ErrorPanel title={CAN_PLAY ? problem : 'Update the app to watch replays'} body={CAN_PLAY ? 'Swipe up for the next one.' : 'This version cannot play video.'} onRetry={CAN_PLAY ? load : undefined} />
             </View>
           ) : null}
 
@@ -318,40 +344,6 @@ function ReelItem({ recording, width, height, active, sound, onSound, session, a
         </Sheet>
       ) : null}
     </View>
-  );
-}
-
-/** The file itself, looping. A tap pauses and plays. */
-function ReelVideo({ url, sound, portrait, positionRef, onFailed }) {
-  const [paused, setPaused] = useState(false);
-  const player = useVideoPlayer(url, (p) => {
-    p.loop = true;
-    p.timeUpdateEventInterval = 0.5;
-    p.play();
-  });
-
-  useEffect(() => { try { player.muted = !sound; } catch { /* the player has gone */ } }, [player, sound]);
-  useEffect(() => { try { if (paused) player.pause(); else player.play(); } catch { /* the player has gone */ } }, [player, paused]);
-  useEffect(() => {
-    const subs = [];
-    try {
-      subs.push(player.addListener('timeUpdate', (e) => { positionRef.current = Math.round((e?.currentTime || 0) * 1000); }));
-      subs.push(player.addListener('statusChange', (e) => { if (e?.status === 'error') onFailed(); }));
-    } catch { /* an older player without events */ }
-    return () => subs.forEach((s) => { try { s.remove(); } catch { /* gone */ } });
-  }, [player]);   // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={() => setPaused((p) => !p)} style={FILL} testID="reel-video">
-      <View pointerEvents="none" style={FILL}>
-        <VideoView player={player} style={FILL} contentFit={portrait ? 'cover' : 'contain'} nativeControls={false} surfaceType="textureView" />
-      </View>
-      {paused ? (
-        <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}>
-          <Text style={[{ fontFamily: face.bold, fontWeight: '700', fontSize: 22, color: color.porcelain }, overPicture]}>Paused. Tap to play.</Text>
-        </View>
-      ) : null}
-    </Pressable>
   );
 }
 

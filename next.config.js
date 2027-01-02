@@ -52,6 +52,9 @@ const nextConfig = {
   },
   experimental: {
     optimizePackageImports: ['@phosphor-icons/react'],
+    // The clip cutter is a program file: left out of the bundle, carried with the route.
+    serverComponentsExternalPackages: ['ffmpeg-static'],
+    outputFileTracingIncludes: { '/api/clips': ['./node_modules/ffmpeg-static/**'] },
   },
   ...(supabase.override ? { env: supabase.env } : {}),
 };

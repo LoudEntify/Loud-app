@@ -2,6 +2,15 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
+## 2027-01-02 · Raise the storage upload limit (recordings are being lost)
+3 of the 4 staging recordings have no video: the upload was refused as too large (413). They cannot be recovered.
+1. Open https://supabase.com/dashboard/project/htepkxumrwtpbkahdric/storage/files/settings
+2. Set "Upload file size limit". The Free plan stops at 50 MB, which is about two minutes of show. A full show needs the Pro plan and a limit of at least 5 GB.
+3. Press Save. Do the same on the production project before any real show.
+
+## 2027-01-02 · Reviews needed before promotion: clips
+Migration `20270102100000_clips_and_recording_columns.sql` takes away a device's right to write where a recording or clip file lives (permissions, so protected). Ugo or Korey to approve before production.
+
 ## The look of the app, replays and your profile (1 Jan 2027)
 
 **You need a new install of the phone app** (the `android` build on the newest staging commit). Nobody has seen these on a screen yet.

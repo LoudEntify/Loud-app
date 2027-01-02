@@ -1624,3 +1624,6 @@ opening it by default (it buries the shot).
 - 2027-01-02: Words go through native/src/ui/Text.js, which caps the phone's large-text setting at 1.15 and scales type on narrow phones; rejected turning font scaling off, which ignores people who need larger text. Buttons no longer lean as they float (the slant made their words ragged).
 - 2027-01-02: The sea life is drawn behind each screen's content, never over video or the YouTube frame; rejected a layer on top.
 - 2027-01-02: The Android system panel hides itself a few seconds after opening, using the system's own swipe-to-peek; rejected drawing our own back and home buttons.
+- 2027-01-02: A clip is a real file cut on the server by copying the streams (ffmpeg-static), so it can be shared to any app; rejected a start-and-end marker over the full recording, which would hand a link-holder the whole private show. No watermark is burned in at the cut.
+- 2027-01-02: Devices may no longer write storage_path on recordings or clips; only the server does.
+- 2027-01-02: Discover plays public replays and clips in place and shows a countdown banner for each show in the next 30 days.

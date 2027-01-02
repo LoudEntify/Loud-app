@@ -144,6 +144,8 @@ export async function POST(request) {
       section('notifications', () =>
         admin.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false })),
       section('follows_i_made', () => admin.from('follows').select('artist_id, created_at').eq('follower_id', userId)),
+      section('clips', () =>
+        admin.from('clips').select('id, recording_id, title, start_ms, end_ms, visibility, created_at').eq('artist_id', userId)),
       section('broll_clips', () =>
         admin.from('broll_clips').select('id, storage_path, title, size_bytes, duration_ms, created_at').eq('artist_id', userId)),
       section('cue_sheets', () => admin.from('cue_sheets').select('*').eq('artist_id', userId)),

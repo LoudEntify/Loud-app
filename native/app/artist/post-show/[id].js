@@ -191,7 +191,7 @@ export default function PostShow() {
           )}
         </Card>
 
-        <Button kind="main" onPress={() => router.push('/profile')} icon={<Icon.Film size={20} color={color.ink} />}>Make a clip</Button>
+        <Button kind="main" onPress={() => router.push(recording?.id ? `/clip/edit/${recording.id}` : '/profile')} icon={<Icon.Film size={20} color={color.ink} />}>Make a clip</Button>
         <Button kind="quiet" size="medium" onPress={() => router.replace('/profile')}>Back to your profile</Button>
       </ScrollView>
     </Screen>
