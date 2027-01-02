@@ -1,15 +1,15 @@
 import MessageThread from '../../components/MessageThread';
-import PageShell from '../../components/PageShell';
+import ViewerShell from '../../components/viewer/ViewerShell';
 
 export const metadata = {
-  title: 'Messages · Loudentify pilot',
-  description: 'Conversation with an artist',
+  title: 'Messages · Loudentify',
+  description: 'Your conversations',
 };
 
-export default function MessagesPage() {
+export default function MessagesPage({ searchParams }) {
   return (
-    <PageShell active="profile">
-      <MessageThread />
-    </PageShell>
+    <ViewerShell>
+      <MessageThread withId={typeof searchParams?.with === 'string' ? searchParams.with : null} />
+    </ViewerShell>
   );
 }

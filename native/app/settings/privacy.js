@@ -10,10 +10,8 @@
 // to store: the search screen would have to read it, and a preference
 // nothing reads is a switch that lies. Said plainly instead.
 //
-// "Who can message me" has no column and messaging itself is not built
-// (the inbox's Messages tab is drawn and cannot be chosen). Blocking has
-// no table. Both go to the screens and sentences that tell the truth
-// about that rather than to switches that cannot act.
+// "Who can message me" has no column: anyone signed in can, and either side
+// can block. So it says that instead of drawing a switch that cannot act.
 import { useCallback, useEffect, useState } from 'react';
 import { View, ScrollView } from 'react-native';
 import { Text } from '../../src/ui/Text';
@@ -110,11 +108,11 @@ export default function PrivacySettings() {
 
           <Card style={{ gap: space.s }}>
             <Text style={text.sectionHeading}>Who can message me</Text>
-            <Text style={text.supporting}>Everyone, people you follow, or nobody.</Text>
-            <NotStored testID="privacy-no-messaging">
-              Messaging is not built yet, so there is nobody to let in or keep
-              out. Nobody can message you at all today.
-            </NotStored>
+            <Text style={text.supporting}>
+              Anyone signed in can send you a message. Block somebody from the
+              conversation to stop them. Choosing who may write to you first is
+              not in this build.
+            </Text>
           </Card>
 
           <Row

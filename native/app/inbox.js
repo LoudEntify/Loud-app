@@ -13,15 +13,18 @@
 // maps to a real native route; the rest are read-only rows rather than taps
 // that land nowhere.
 import { useCallback, useEffect, useState } from 'react';
-import { View, ScrollView } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
 import { Text } from '../src/ui/Text';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../src/nav';
 import {
   Screen, MediaTile, Button, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
-  color, space, surface, text, face, useLoadingPhase,
+  color, space, surface, text, face, useLoadingPhase, Avatar,
 } from '../src/ui';
 import { supabase, useSession, AUTH_CONFIGURED } from '../src/session';
+import { api } from '../src/api';
+import { useUnread } from '../src/notify';
+import { useFreshOnFocus } from '../src/useFreshOnFocus';
 
 /**
  * The board tints each row's 44px circle by what the notification is. The kit
@@ -108,6 +111,9 @@ export default function Inbox() {
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
   const phase = useLoadingPhase(items === null && !failed);
+  const asked = useLocalSearchParams();
+  const [tab, setTab] = useState(asked.tab === 'messages' ? 'messages' : 'notes');
+  const unread = useUnread();
 
   // An inbox belongs to an account; there is nothing to show a guest.
   useEffect(() => { if (!loading && !session) router.replace('/login'); }, [loading, session]);
@@ -148,31 +154,31 @@ export default function Inbox() {
           <Text style={[text.screenTitle, { flex: 1, fontSize: 30 }]}>Inbox</Text>
         </View>
 
-        {/* Two tabs on the board. Messages leads to Thread.dc.html, which has
-            no screen on the phone yet, so it is shown as the board writes it
-            and plainly cannot be chosen rather than opening nothing. */}
+        {/* The board's two tabs. */}
         <View
           accessibilityRole="tablist"
           accessibilityLabel="Inbox"
           style={{ flexDirection: 'row', gap: space.xs, margin: space.screenEdge, padding: space.xs, borderRadius: 12, backgroundColor: surface.quiet }}
         >
-          <View
-            accessibilityRole="tab"
-            accessibilityState={{ selected: true }}
-            style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.porcelain, borderWidth: 2, borderColor: color.ink }}
-          >
-            <Text style={{ fontFamily: face.bold, fontSize: 17, fontWeight: '700', color: color.ink }}>Notifications</Text>
-          </View>
-          <View
-            accessibilityRole="tab"
-            accessibilityState={{ selected: false, disabled: true }}
-            style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', opacity: 0.5 }}
-          >
-            <Text style={{ fontFamily: face.regular, fontSize: 17, color: color.ink }}>Messages</Text>
-          </View>
+          {[['notes', 'Notifications'], ['messages', 'Messages']].map(([key, label]) => (
+            <Pressable
+              key={key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === key }}
+              accessibilityLabel={key === 'messages' && unread ? `${label}, ${unread} unread` : label}
+              onPress={() => setTab(key)}
+              testID={`inbox-tab-${key}`}
+              style={{ flex: 1, height: 44, borderRadius: 10, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', ...(tab === key ? { backgroundColor: color.porcelain, borderWidth: 2, borderColor: color.ink } : null) }}
+            >
+              <Text style={{ fontFamily: tab === key ? face.bold : face.regular, fontSize: 17, fontWeight: tab === key ? '700' : '400', color: color.ink }}>{label}</Text>
+              {key === 'messages' && unread ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color.red }} /> : null}
+            </Pressable>
+          ))}
         </View>
 
-        {phase === 'loading' ? (
+        {tab === 'messages' ? (
+          <Conversations />
+        ) : phase === 'loading' ? (
           <InboxSkeleton />
         ) : (
           <ScrollView contentContainerStyle={{ paddingHorizontal: space.screenEdge, paddingBottom: 120, gap: space.l }}>
@@ -204,6 +210,50 @@ export default function Inbox() {
         )}
       </View>
     </Screen>
+  );
+}
+
+function Conversations() {
+  const { accessToken } = useSession();
+  const unread = useUnread();
+  const [list, setList] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const load = useCallback(async () => {
+    if (!accessToken) return;
+    const r = await api('/api/messages', { accessToken });
+    if (r.ok) { setList(r.data.conversations); setFailed(null); } else setFailed(r.data?.error || 'Messages did not load.');
+  }, [accessToken]);
+  useEffect(() => { load(); }, [load, unread]);
+  useFreshOnFocus(load);
+
+  if (!list && !failed) return <InboxSkeleton />;
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: space.screenEdge, paddingBottom: 120, gap: space.sm }}>
+      {failed ? <ErrorPanel title="Messages did not load" body={failed} onRetry={load} backLabel="Back to Discover" onBack={() => goBack('/discover')} /> : null}
+      {list?.length ? (
+        <Button kind="quiet" size="medium" onPress={() => router.push('/search')}>New message: find an artist</Button>
+      ) : null}
+      {list && !list.length ? (
+        <Empty
+          icon={<Icon.Chat size={24} color={color.ink} />}
+          title="No messages yet"
+          body="Open an artist's page and press Message. Their replies land here."
+          actionLabel="Find artists"
+          onAction={() => router.push('/search')}
+          testID="messages-empty"
+        />
+      ) : null}
+      {(list || []).map((c) => (
+        <Row
+          key={c.userId}
+          icon={<Avatar src={c.with.avatarUrl} name={c.with.name} size={44} />}
+          title={c.with.name}
+          subtitle={`${c.mine ? 'You: ' : ''}${c.last} · ${relativeTime(c.at)}`}
+          onPress={() => router.push(`/messages/${c.userId}`)}
+          right={c.unread ? <View accessibilityLabel={`${c.unread} unread`} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color.red }} /> : null}
+        />
+      ))}
+    </ScrollView>
   );
 }
 

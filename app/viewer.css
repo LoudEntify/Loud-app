@@ -80,6 +80,8 @@
 .v-skel { background: rgba(1,22,39,.08); border-radius: 12px; animation: v-pulse 1.4s ease-in-out infinite; }
 .v-dark .v-skel { background: rgba(253,255,252,.12); }
 @keyframes v-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes v-drift { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -3px, 0); } }
+@keyframes v-swim { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(90vw, -18px, 0); } to { transform: translate3d(190vw, 0, 0); } }
 @media (prefers-reduced-motion: reduce) { .v-skel { animation: none; } .v-anim { animation: none !important; transition: none !important; } }
 .v-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 28px 20px; border-radius: 18px; background: rgba(255,255,255,.6); }
 .v-dark .v-empty { background: rgba(253,255,252,.08); }
@@ -363,3 +365,49 @@
 .v-live .v-board-sound { max-height: 560px; overflow-y: auto; }
 .v-live .v-board-sound .control-btn { line-height: 42px; padding: 0 14px; border-radius: 8px; border: 1px solid #ffffff30; background: #ffffff0a; color: var(--v-text); }
 @media (max-width: 520px) { .v-live.v-board { padding: 12px 12px 40px; } .v-live .v-board-card { padding: 12px; } .v-live .v-board-tile { width: 96px; } }
+
+/* ── 2 Jan 2027: the phone app's look, on the web ───────────────────
+   Korey: curved squares that float with no background, a glow and a colour
+   to tell them apart; settings on porcelain; nothing cut off; rows that
+   scroll; a faint sea behind it all. */
+.v-live .v-btn { border-radius: 12px; height: auto; min-height: var(--touch); max-width: 100%; white-space: normal; text-align: center; line-height: 1.15; padding-top: 8px; padding-bottom: 8px; }
+.v-live .v-btn-lg { min-height: 52px; border-radius: 14px; }
+.v-live .v-icon-btn { border-radius: 14px; }
+.v-live .v-chip { border-radius: 10px; min-height: 44px; height: auto; }
+.v-live .v-btn-teal, .v-live .v-btn-ink, .v-live .v-btn-orange { background: transparent; border: 0; box-shadow: 0 0 16px rgba(46,196,182,.55), inset 0 0 12px rgba(46,196,182,.22); }
+.v-live .v-btn-orange { box-shadow: 0 0 16px rgba(255,159,28,.55), inset 0 0 12px rgba(255,159,28,.22); }
+.v-live .v-btn-teal, .v-live .v-btn-ink { color: var(--v-teal-pale, #0a6b62); }
+.v-live .v-btn-orange { color: var(--v-text, #8a4b00); }
+.v-live .v-btn-ghost-light, .v-live .v-btn-ghost-dark, .v-live .v-btn-dim { background: transparent; border: 0; box-shadow: 0 0 14px rgba(165,185,198,.35), inset 0 0 10px rgba(165,185,198,.16); }
+.v-live .v-chip-light, .v-live .v-chip-dark { background: transparent; border: 0; box-shadow: 0 0 10px rgba(165,185,198,.28); }
+.v-live .v-chip[aria-pressed="true"] { font-weight: 700; box-shadow: 0 0 14px rgba(46,196,182,.7), inset 0 0 10px rgba(46,196,182,.3); }
+.v-live .v-btn:not(:disabled) { animation: v-drift 5.2s ease-in-out infinite; }
+.v-live .v-btn:nth-of-type(2n):not(:disabled) { animation-duration: 6.1s; animation-delay: -2s; }
+@media (prefers-reduced-motion: reduce) { .v-live .v-btn:not(:disabled) { animation: none; } }
+
+/* Words fit the screen they are on. */
+.v-live h1, .v-live .v-h1 { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .v-live .v-h1, .v-live h1 { font-size: clamp(22px, 7vw, 30px) !important; } }
+.v-live .v-col, .v-live .v-list-row > * { min-width: 0; }
+
+/* A row that runs past the edge scrolls, with room for the glow so no side
+   of a button is cut. */
+.v-live .v-row[style*="overflow-x"] { padding: 14px 16px; margin: -14px -16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.v-live .v-row[style*="overflow-x"] > * { flex: 0 0 auto; }
+
+/* Settings are plain porcelain. */
+.v-live.v-porcelain, .v-live.v-porcelain.v-light { --v-ground: #fdfffc; --v-panel: #fdfffc; --v-panel-2: #f6f9f6; --v-line: #0116271a; --v-line-strong: #01162740; --v-text: #011627; --v-muted: #3d5161; --v-teal-soft: #0a6b62; --v-teal-pale: #0a6b62; --v-tint: #0116270a; --v-danger: #b0102a; background: #fdfffc; color: #011627; }
+
+/* The sea: very faint, over the page, never in the way of a press. */
+.v-live .v-sea { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; opacity: .09; }
+.v-live .v-sea img { position: absolute; width: min(46vw, 260px); height: auto; left: -50%; top: 58%; animation: v-swim 46s linear infinite; }
+.v-live .v-sea svg { position: absolute; color: var(--v-teal, #2ec4b6); animation: v-swim 70s linear infinite; }
+.v-live .v-sea svg:nth-of-type(1) { top: 18%; width: 60px; animation-delay: -20s; }
+.v-live .v-sea svg:nth-of-type(2) { top: 36%; width: 38px; animation-duration: 58s; animation-delay: -44s; }
+.v-live .v-sea svg:nth-of-type(3) { top: 82%; width: 48px; animation-duration: 84s; animation-delay: -8s; }
+.v-live .v-sea svg { left: -20%; }
+@media (prefers-reduced-motion: reduce) { .v-live .v-sea img, .v-live .v-sea svg { animation: none; left: 12%; } }
+/* On porcelain the buttons and their words are ink. */
+.v-live.v-porcelain .v-chip-light, .v-live.v-porcelain .v-chip-dark, .v-live.v-porcelain .v-btn-ghost-light, .v-live.v-porcelain .v-btn-ghost-dark, .v-live.v-porcelain .v-btn-dim { color: #011627; box-shadow: 0 0 12px rgba(1,22,39,.16), inset 0 0 8px rgba(1,22,39,.06); }
+.v-live.v-porcelain .v-btn-teal, .v-live.v-porcelain .v-btn-ink { color: #0a6b62; }
+.v-live.v-porcelain .v-chip[aria-pressed="true"] { color: #0a6b62; box-shadow: 0 0 14px rgba(46,196,182,.6), inset 0 0 10px rgba(46,196,182,.2); }

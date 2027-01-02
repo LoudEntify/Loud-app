@@ -83,6 +83,7 @@ export default function Notifications() {
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
 
         <div style={{ fontSize: 21, fontWeight: 700, color: INK }}>Notifications</div>
+        <a href="/messages" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontWeight: 700, textDecoration: 'underline', color: INK }}>Open Messages</a>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 22 }}>
           {items === null && (

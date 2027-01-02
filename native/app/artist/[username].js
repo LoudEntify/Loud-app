@@ -260,6 +260,7 @@ export default function ArtistProfile() {
                 </Button>
               ) : null}
             </View>
+            <Button kind="quiet" size="medium" onPress={() => router.push(me ? `/messages/${artist.id}` : '/signup')} testID="profile-message">Message</Button>
             {failure === 'follow' ? (
               <ErrorPanel
                 title="We could not save that follow"

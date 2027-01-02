@@ -2,6 +2,17 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
+## 2027-01-02 · Let phones be told about messages when the app is closed (Firebase, free)
+Without this, the app only rings for a new message while it is open or recently used.
+1. Open https://console.firebase.google.com, press "Create a project", name it Loudentify, finish.
+2. In it press the Android icon. Package name: `app.loudentify.android`. Register, then download `google-services.json`. Skip the remaining steps.
+3. Upload that file to GitHub: repository LoudEntify/Loud-app, folder `native`, "Add file", commit to a new branch and open the pull request. (It is not a secret.)
+4. In Firebase: gear icon, Project settings, Service accounts, "Generate new private key". This one IS secret: never put it in the repo or a chat.
+5. Open https://expo.dev, account loudentifymain, project loudentify, Credentials, Android, `app.loudentify.android`, "FCM V1 service account key", upload the file from step 4.
+
+## 2027-01-02 · Reviews needed before promotion: messages
+Migration `20270102150000_messages.sql` (new tables with row-level security). Ugo or Korey to approve before production. Reports land in the `message_reports` table; nobody is notified of one yet.
+
 ## 2027-01-02 · Raise the storage upload limit (recordings are being lost)
 3 of the 4 staging recordings have no video: the upload was refused as too large (413). They cannot be recovered.
 1. Open https://supabase.com/dashboard/project/htepkxumrwtpbkahdric/storage/files/settings

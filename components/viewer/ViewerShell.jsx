@@ -15,6 +15,7 @@ import '../reactions.css';   // the sidebar and the page shell are styled there
 import Navbar from '../Navbar';
 import Sidebar from '../Sidebar';
 import CookieBanner from './CookieBanner';
+import SeaLife from './SeaLife';
 import { OfflineBar } from './States';
 import { frameOf, sidebarKeyFor } from '../../lib/appFrame';
 
@@ -25,6 +26,9 @@ export default function ViewerShell({ children, variant = 'light', tabs = true, 
   const path = usePathname() || '';
   const frame = frameOf({ variant, tabs });
   const tone = variant === 'dark' ? 'v-dark' : 'v-light';
+  const porcelain = path.startsWith('/settings') ? 'v-porcelain' : '';
+  // No sea over a player: YouTube's terms forbid anything drawn on theirs.
+  const sea = !/^\/(discover|show|watch)(\/|$)/.test(path);
 
   if (frame === 'immersive' && live) {
     return (
@@ -55,8 +59,9 @@ export default function ViewerShell({ children, variant = 'light', tabs = true, 
   }
 
   const screen = (
-    <div className={`v-root v-live ${tone} ${className}`} data-frame={frame}>
+    <div className={`v-root v-live ${tone} ${porcelain} ${className}`} data-frame={frame}>
       <OfflineBar />
+      {sea && <SeaLife light={Boolean(porcelain)} />}
       {children}
     </div>
   );

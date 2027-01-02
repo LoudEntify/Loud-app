@@ -8,13 +8,12 @@
 // audited by a trigger (supabase/migrations/20261001160300). So that
 // one is real, and switching it writes a record of the switch.
 //
-// The other seven are push-notification preferences. There is no column
-// for them, no route, and no push notifications in this build at all, so
-// there is nothing for a toggle to mean. They are drawn as the board
-// writes them, without switches, and the screen says why. The inbox is
-// where every one of these already arrives.
+// Messages ring the phone, and the phone's own settings switch that on and
+// off (the Messages channel, src/notify.js). The rest are push
+// preferences with no column and no route yet, drawn without switches;
+// the inbox is where every one of them arrives.
 import { useCallback, useEffect, useState } from 'react';
-import { View, ScrollView } from 'react-native';
+import { View, ScrollView, Linking } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {
@@ -32,7 +31,6 @@ const SHOWS = [
   ['Recordings ready', 'From shows I watched or performed'],
 ];
 const PEOPLE = [
-  ['Messages', null],
   ['Replies to my comments', null],
   ['New followers', null],
 ];
@@ -85,10 +83,18 @@ export default function NotificationSettings() {
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.xxl }}>
           {error ? <ErrorPanel title="That did not save" body={error} onRetry={load} /> : null}
 
+          <Row
+            icon={<Icon.Chat size={22} color={color.ink} />}
+            title="Message sound and alerts"
+            subtitle="Turn them on or off in your phone's settings for Loudentify"
+            onPress={() => Linking.openSettings()}
+            testID="notifications-system"
+          />
+
           <NotStored testID="notifications-no-push">
-            Push notifications are not in this build, so none of the choices
-            below can be stored or obeyed yet. Everything they describe already
-            arrives in your inbox.
+            Messages use your phone's own notification settings, above. The
+            other choices below cannot be switched yet; everything they
+            describe already arrives in your inbox.
           </NotStored>
 
           <Row

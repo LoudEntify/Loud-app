@@ -30,6 +30,7 @@ import {
 import { NotStored } from '../../src/settings';
 import { api } from '../../src/api';
 import { supabase, useSession, AUTH_CONFIGURED } from '../../src/session';
+import { forgetPush } from '../../src/notify';
 
 const CONFIRM = 'CLOSE';
 
@@ -129,6 +130,7 @@ export default function AccountSettings() {
   async function logOutEverywhere() {
     if (!AUTH_CONFIGURED) return;
     setBusy('logout'); setError(null);
+    await forgetPush(accessToken);
     const { error: err } = await supabase().auth.signOut({ scope: 'global' });
     setBusy(null);
     if (err) { setError('We could not sign you out everywhere. Try again.'); return; }
@@ -142,6 +144,7 @@ export default function AccountSettings() {
     if (!r.ok) { setError(r.data?.error || 'We could not close your account. Nothing has been changed.'); return; }
     setSheet(null);
     // Login is disabled by the route, so there is nothing to stay on.
+    await forgetPush(accessToken);
     if (AUTH_CONFIGURED) await supabase().auth.signOut({ scope: 'local' }).catch(() => { /* already gone */ });
     router.replace('/login');
   }

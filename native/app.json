@@ -114,6 +114,13 @@
           "enforceContrast": false,
           "style": "light"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#2ec4b6",
+          "defaultChannel": "messages"
+        }
       ]
     ],
     "extra": {
