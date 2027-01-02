@@ -31,3 +31,9 @@ test('only the two people in a conversation can read it, and only the server wri
   assert.doesNotMatch(sql, /grant (insert|update|delete|all)[^;]*to (anon|authenticated)/);
   for (const t of ['messages', 'message_blocks', 'message_reports', 'push_tokens']) assert.match(sql, new RegExp(`alter table public\\.${t} enable row level security`));
 });
+
+test('a name is the same colour on the web as on the phone', async () => {
+  const web = await import('../lib/chatColours.js');
+  const phone = await import('../native/src/chat/colours.js');
+  for (const name of ['You', 'Korey', 'Bunmi', 'Ada 🎤']) assert.equal(web.nameColour(name, false), phone.nameColour(name, false));
+});

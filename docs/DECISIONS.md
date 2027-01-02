@@ -1627,3 +1627,6 @@ opening it by default (it buries the shot).
 - 2027-01-02: A clip is a real file cut on the server by copying the streams (ffmpeg-static), so it can be shared to any app; rejected a start-and-end marker over the full recording, which would hand a link-holder the whole private show. No watermark is burned in at the cut.
 - 2027-01-02: Devices may no longer write storage_path on recordings or clips; only the server does.
 - 2027-01-02: Discover plays public replays and clips in place and shows a countdown banner for each show in the next 30 days.
+- 2027-01-02: Direct messages are written only by the server and checked for every few seconds; rejected Supabase realtime for now (more moving parts than a first version needs).
+- 2027-01-02: Anyone signed in can message any account; either side can block, and a received message can be reported. Closing an account keeps the other person's copy of a conversation.
+- 2027-01-02: The phone's own settings switch message sound on and off (an Android channel called Messages), not a switch inside the app.

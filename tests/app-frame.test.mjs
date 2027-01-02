@@ -155,7 +155,7 @@ test('a fan\'s profile is drawn in the app\'s look, from what is real', () => {
   assert.doesNotMatch(home, /from '\.\.\/FanProfile'/);
   const src = read('components/viewer/FanProfileScreen.jsx');
   // the same doors the artist's profile has, less the artist's own
-  assert.match(src, /FAN_MENU = Object\.freeze\(\[\['\/wallet', 'Wallet'\], \['\/notifications', 'Notifications'\], \['\/settings', 'Settings'\], \['\/help', 'Help and legal'\]\]\)/);
+  assert.match(src, /FAN_MENU = Object\.freeze\(\[\['\/wallet', 'Wallet'\], \['\/messages', 'Messages'\], \['\/notifications', 'Notifications'\], \['\/settings', 'Settings'\], \['\/help', 'Help and legal'\]\]\)/);
   assert.match(src, /auth\.signOut\(\)/);
   // real or absent: the follow count from the fan's own follows, the shows from the server, no invented numbers
   assert.match(src, /fetchFollowedArtistIds\(session\.user\.id\)/);

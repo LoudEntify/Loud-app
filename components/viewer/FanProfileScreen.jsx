@@ -25,7 +25,7 @@ import { fanRows } from '../../lib/dashboardLinks';
 import { Skeleton, Empty } from './States';
 import { Person, Dots, Chevron } from './Icons';
 
-export const FAN_MENU = Object.freeze([['/wallet', 'Wallet'], ['/notifications', 'Notifications'], ['/settings', 'Settings'], ['/help', 'Help and legal']]);
+export const FAN_MENU = Object.freeze([['/wallet', 'Wallet'], ['/messages', 'Messages'], ['/notifications', 'Notifications'], ['/settings', 'Settings'], ['/help', 'Help and legal']]);
 
 export default function FanProfileScreen() {
   const { session, profile, loading } = useSession();

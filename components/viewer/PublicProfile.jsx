@@ -68,6 +68,7 @@ export default function PublicProfile({ username, artistId }) {
       {isArtist && !isOwner && (
         <div className="v-row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="v-btn v-btn-teal" onClick={toggleFollow} aria-pressed={following} data-testid="profile-follow">{following ? 'Following' : 'Follow'}</button>
+          <a className="v-btn v-btn-ghost-light" href={`/messages?with=${p.id}`} data-testid="profile-message">Message</a>
           {shows?.[0] && !live && <a className="v-btn v-btn-ghost-light" href={`/show/${shows[0].id}`}><Bell />Remind me</a>}
           <button className="v-btn v-btn-ghost-light" onClick={() => { const url = location.href; if (navigator.share) navigator.share({ url }).catch(() => {}); else navigator.clipboard?.writeText(url); }}><Share />Share</button>
         </div>
