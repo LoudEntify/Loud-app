@@ -21,7 +21,8 @@
 // Every control is 44 or more, and the pane sits under the box rather
 // than over the picture.
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable, Image, ScrollView, Keyboard } from 'react-native';
+import { View, Pressable, Image, ScrollView, Keyboard } from 'react-native';
+import { Text, TextInput } from '../ui/Text';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { color, face, surface } from '../ui';
 import { EMOJI_GROUPS, emojiFor, splitEmoji } from '@loud/lib/emojiSet.js';

@@ -25,7 +25,8 @@
 // the picture is here and not on YouTube, the fault is in the
 // compositor; if it is missing here too, the fault is in the room.
 import { useEffect, useReducer, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import { color, space, face } from './tokens';
 import { MediaTile } from './Surface';
 import { roleOfIdentity, slotOfIdentity, rolesInRoom, stageFor } from '@loud/lib/player/liveRoomRules.js';

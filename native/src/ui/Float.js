@@ -50,7 +50,8 @@ let reduceMotion = false;
 AccessibilityInfo?.isReduceMotionEnabled?.().then((v) => { reduceMotion = v; }).catch(() => {});
 
 // Twelve points round an uneven loop: up and down most, a little sideways,
-// a slight lean, like something held by water.
+// like something held by water. No lean: a turned button is redrawn on a
+// slant, which made its words look ragged on a phone (Korey, 2 Jan 2027).
 const STEPS = Array.from({ length: 13 }, (_, i) => i / 12);
 const wave = (amp, phase, turns = 1) => STEPS.map((t) => amp * Math.sin(2 * Math.PI * (t * turns + phase)));
 
@@ -71,7 +72,6 @@ export function useDrift(still = false) {
   return [
     { translateY: t.interpolate({ inputRange: STEPS, outputRange: wave(3, p) }) },
     { translateX: t.interpolate({ inputRange: STEPS, outputRange: wave(1.4, p + 0.25, 2) }) },
-    { rotate: t.interpolate({ inputRange: STEPS, outputRange: wave(0.6, p + 0.4).map((d) => `${d}deg`) }) },
   ];
 }
 

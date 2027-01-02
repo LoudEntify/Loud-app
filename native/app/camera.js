@@ -26,7 +26,8 @@
 // together, because two owners of one camera is how a phone ends up
 // with a black preview and no error.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, AppState, BackHandler, KeyboardAvoidingView } from 'react-native';
+import { View, AppState, BackHandler, KeyboardAvoidingView } from 'react-native';
+import { Text, TextInput } from '../src/ui/Text';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';

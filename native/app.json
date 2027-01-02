@@ -107,7 +107,14 @@
           "style": "light"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
+      ]
     ],
     "extra": {
       "apiBase": "https://loudentify.app",

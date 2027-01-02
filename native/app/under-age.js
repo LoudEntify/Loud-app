@@ -15,7 +15,8 @@
 // form is empty). "Find music elsewhere" has none we can honestly name,
 // so it goes back to the free Discover feed rather than off to a search
 // engine: there is music here to watch, just not an account to make.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import { Screen, Button, space, textOnDark, color, Icon } from '../src/ui';
 import { MIN_AGE } from '../src/shared';

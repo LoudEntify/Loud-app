@@ -11,7 +11,8 @@
 // under row-level security), so the phone does the same thing, through the
 // same policy, rather than inventing an endpoint this screen alone uses.
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Screen, Button, color, space, radius, text, face, gradient, Icon } from '../../src/ui';

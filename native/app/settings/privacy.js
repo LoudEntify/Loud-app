@@ -15,7 +15,8 @@
 // no table. Both go to the screens and sentences that tell the truth
 // about that rather than to switches that cannot act.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import AsyncStorage from '@react-native-async-storage/async-storage';

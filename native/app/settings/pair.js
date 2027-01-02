@@ -19,7 +19,8 @@
 // Loudentify scanner reads the code straight out of it. One credential,
 // one code path, two ways in.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../../src/nav';
 import QRCode from 'react-native-qrcode-svg';

@@ -16,7 +16,8 @@
 // and comes back; this screen reads the status again when it regains
 // focus, so returning shows the result without anyone pressing anything.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Linking, AppState } from 'react-native';
+import { View, ScrollView, Linking, AppState } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {

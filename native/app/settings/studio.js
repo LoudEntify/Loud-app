@@ -23,13 +23,15 @@
 // "your clips" a second definition that could drift from the policy
 // already deciding it.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {
   Screen, Card, MediaTile, Button, Chip, Sheet, Row, ScreenHeader,
   Empty, ErrorPanel, Skeleton, Icon,
   color, space, radius, surface, text, useLoadingPhase,
+  FloatRow,
 } from '../../src/ui';
 import { NotStored } from '../../src/settings';
 import { pickFile, uploadFile } from '../../src/upload';
@@ -212,7 +214,7 @@ export default function StudioLibrary() {
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Studio library" onBack={() => goBack('/settings')} />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screenEdge }}>
+        <FloatRow bleed={false}>
           <View accessibilityRole="tablist" accessibilityLabel="Library" style={{ flexDirection: 'row', gap: space.sm }}>
             {TABS.map((t) => (
               <Chip key={t.key} role="tab" selected={tab === t.key} onPress={() => setTab(t.key)} testID={`studio-${t.key}`}>
@@ -220,7 +222,7 @@ export default function StudioLibrary() {
               </Chip>
             ))}
           </View>
-        </ScrollView>
+        </FloatRow>
 
         <View style={{ paddingHorizontal: space.screenEdge, gap: space.l }}>
           {failed || (!lib && phase === 'slow') ? (

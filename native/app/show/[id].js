@@ -30,7 +30,8 @@
 //   Report    goes to site_messages via /api/site/contact with topic
 //             'report' — a real place a human reads, rather than nowhere
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, TextInput, useWindowDimensions, KeyboardAvoidingView, Share as RNShare } from 'react-native';
+import { View, Pressable, ScrollView, useWindowDimensions, KeyboardAvoidingView, Share as RNShare } from 'react-native';
+import { Text, TextInput } from '../../src/ui/Text';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
 import {

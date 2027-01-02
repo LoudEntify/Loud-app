@@ -5,7 +5,8 @@
 // functions they call. modules/loud-camera/index.js has the reason and
 // the check. It draws nothing when the app is current, which is the
 // normal case and every case on a release build.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './ui/Text';
 import { color, space, text, textOnDark } from './ui/tokens';
 import { audioAppIsCurrent, OLD_APP_MESSAGE } from '../modules/loud-camera';
 

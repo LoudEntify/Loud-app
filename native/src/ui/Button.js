@@ -12,7 +12,8 @@
 // `main` puts ink on teal rather than teal on porcelain, and it is enforced
 // by tests/native-ui.test.mjs rather than left to memory.
 import { cloneElement } from 'react';
-import { Pressable, Text, View, ActivityIndicator } from 'react-native';
+import { Pressable, View, ActivityIndicator } from 'react-native';
+import { Text } from './Text';
 import { FloatPressable, glow, overPicture, useSurfaceDark } from './Float';
 import { LinearGradient } from 'expo-linear-gradient';
 import { color, button, gradient, surface, space, face } from './tokens';

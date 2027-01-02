@@ -17,7 +17,8 @@
 // without the app can open it in a browser, and the app's own scanner
 // reads the code out of it.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import QRCode from 'react-native-qrcode-svg';
 import { color, face } from '../ui';
 import { cameraChoices, firstCameraChoice, cameraTitle, spacedCode, CAMERAS_FULL_LINE, MAIN_MOVES_LINE } from '@loud/lib/cameraLink.js';

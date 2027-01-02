@@ -7,7 +7,8 @@
 // These exist so a screen is a list of what it contains rather than a pile
 // of padding numbers, and so the screen edge (16 on a phone) and the 44px
 // minimum tap target are decided once.
-import { View, Text, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text } from './Text';
 import { color, space, text, textOnDark, radius, surface, size } from './tokens';
 import { Back, Chevron } from './Icon';
 import { FloatPressable, glow } from './Float';

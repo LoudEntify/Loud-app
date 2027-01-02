@@ -15,7 +15,8 @@
 //
 // Back goes to Privacy and safety, which is where the board's own back
 // arrow points: this is the one settings screen that is two levels deep.
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {

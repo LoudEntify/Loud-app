@@ -7,7 +7,8 @@
 // Log out is the one destructive thing here, so it is the only red item
 // and it sits apart from the rest.
 import { useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Avatar, Button, Row, IconButton, Icon,

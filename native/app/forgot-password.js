@@ -17,7 +17,8 @@
 // way app/login.js does: the logo file is a web asset and the two screens
 // are the same sheet.
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { View, Pressable, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {

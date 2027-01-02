@@ -19,3 +19,6 @@ export { Row, Section, ScreenHeader, IconButton } from './Layout';
 export { LevelMeter } from './LevelMeter';
 export * as Icon from './Icon';
 export { Avatar } from './Avatar';
+export { Text, TextInput, fitScale } from './Text';
+export { FloatRow } from './FloatRow';
+export { SeaLife } from './SeaLife';

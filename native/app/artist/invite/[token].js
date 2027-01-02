@@ -6,7 +6,8 @@
 // this artist's own screen for that show. A Versus invite is accepted
 // here and its Kit Check is on the show's own studio screen.
 import { useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../../../src/session';

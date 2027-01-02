@@ -14,7 +14,8 @@
 // Everything it calls is the API the web console calls, so the two cannot
 // drift: /console on open, /tick while live, /go-live, /end, /look.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, AppState, TextInput, useWindowDimensions } from 'react-native';
+import { View, Pressable, ScrollView, AppState, useWindowDimensions } from 'react-native';
+import { Text, TextInput } from '../../../src/ui/Text';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';

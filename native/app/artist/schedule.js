@@ -23,7 +23,8 @@
 //   counts a month's usage. Printing a guess next to a booking is the one
 //   thing worse than leaving it out.
 import { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Card, Button, Chip, Field, ErrorPanel, Empty, Skeleton, Icon,

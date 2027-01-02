@@ -23,7 +23,8 @@
 //
 // Leaving stops the track, as leaving the track step does.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, Pressable, BackHandler } from 'react-native';
+import { View, ScrollView, Pressable, BackHandler } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Card, Button, ScreenHeader, Section, Empty, ErrorPanel, Skeleton, Icon,

@@ -3,7 +3,8 @@
 // both apps, because a password box that behaves differently in one place is
 // how a person ends up locked out of their own account.
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text, TextInput } from './ui/Text';
 import { styles } from './theme';
 
 export default function PasswordInput({ value, onChangeText, placeholder = 'Password', label, error, autoComplete = 'current-password', testID = 'password' }) {

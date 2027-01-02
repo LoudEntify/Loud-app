@@ -10,7 +10,8 @@
 // A black box on a live screen is indistinguishable from a camera that
 // has died, and the whole point of this window is to tell an artist
 // their picture is going out.
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import { MediaTile } from './Surface';
 import { Button } from './Button';
 import { color, space, face } from './tokens';

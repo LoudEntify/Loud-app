@@ -1,5 +1,6 @@
 // The five states, native (design/StatesPatterns.dc.html).
-import { View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { View, Pressable, ActivityIndicator } from 'react-native';
+import { Text } from '../ui/Text';
 import { styles } from '../theme';
 import { color } from '../shared';
 function Loading({ dark }) { return <View style={[dark ? styles.screenDark : styles.screenLight, { alignItems: 'center', justifyContent: 'center' }]} accessibilityRole="progressbar" accessibilityLabel="Loading"><ActivityIndicator color={color.teal} /></View>; }

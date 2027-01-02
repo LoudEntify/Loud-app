@@ -23,11 +23,13 @@
 // "Message" is left out for the same reason: Thread.dc.html has no screen
 // yet, and a button that leads nowhere is worse than one that is absent.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable, Share as RNShare, useWindowDimensions } from 'react-native';
+import { View, ScrollView, Pressable, Share as RNShare, useWindowDimensions } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import {
   Screen, Avatar, Card, MediaTile, Chip, Badge, Button, IconButton, Empty, ErrorPanel, Skeleton, Icon,
   color, space, radius, surface, text, face, useLoadingPhase,
+  FloatRow,
 } from '../../src/ui';
 import { supabase, AUTH_CONFIGURED, useSession } from '../../src/session';
 import { CoverThumb } from '../../src/ShowCover';
@@ -288,16 +290,16 @@ export default function ArtistProfile() {
 
         {isArtist ? (
           <>
-            <View accessibilityRole="tablist" accessibilityLabel="Profile sections" style={{ flexDirection: 'row', gap: space.sm }}>
+            <FloatRow accessibilityRole="tablist" accessibilityLabel="Profile sections">
               {TABS.map((t) => (
                 // Chips rather than the board's underlined tabs: the design
                 // system has no segmented control, and a 44-high chip is the
                 // nearest thing in it that behaves as "pick one of these".
-                <Chip key={t.key} selected={tab === t.key} onPress={() => setTab(t.key)} style={{ flex: 1, height: 44, paddingHorizontal: 8 }}>
+                <Chip key={t.key} selected={tab === t.key} onPress={() => setTab(t.key)} style={{ height: 44 }}>
                   {t.label}
                 </Chip>
               ))}
-            </View>
+            </FloatRow>
 
             {tab === 'upcoming' ? (
               (shows || []).length ? (

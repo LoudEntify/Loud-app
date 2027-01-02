@@ -6,7 +6,8 @@
 //               also reachable as loudentify://spike/zoom?mode=survey for
 //               a device farm.
 import { Component, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, Share } from 'react-native';
+import { View, Pressable, ScrollView, Share } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { styles } from '../../src/theme';

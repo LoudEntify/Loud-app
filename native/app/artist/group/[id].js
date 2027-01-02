@@ -9,7 +9,8 @@
 // the others by the rule the finished show follows, and says where they
 // are, with "End my turn" while they are the one on stage.
 import { useEffect, useReducer, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from 'expo-keep-awake';

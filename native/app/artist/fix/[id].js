@@ -16,7 +16,8 @@
 //   Reconnect           real. Rejoins the room without touching the show.
 // Nothing here calls /end, and nothing here can.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import { Text } from '../../../src/ui/Text';
 import { useLocalSearchParams, router } from 'expo-router';
 import {
   Screen, Card, Button, Badge, ErrorPanel, Icon,

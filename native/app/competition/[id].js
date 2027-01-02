@@ -16,7 +16,8 @@
 // What is real and therefore kept word for word is "How the winner is
 // decided". Those three lines are settled product rules, not filler, and
 // they are the reason to put this screen in front of anyone at all.
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   Screen, Card, Empty, ErrorPanel, IconButton, Icon,

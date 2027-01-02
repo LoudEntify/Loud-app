@@ -6,7 +6,8 @@
 // gate you pass through first. The sheet is anchored 176px down and keeps
 // the show's own screen behind it.
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { View, Pressable, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen, Button, Field, Badge, ErrorPanel, Wordmark, color, space, radius, text, face, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET } from '../src/ui';
 import { supabase } from '../src/session';

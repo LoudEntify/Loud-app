@@ -1,7 +1,8 @@
 // The "Hear yourself" switch, as Settings → Audio and Kit Check both
 // draw it. One component, so the two screens cannot drift: Korey asked
 // for the same toggle in both places (30 Nov).
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './ui/Text';
 import { Toggle, Button } from './ui/Button';
 import { space, text, textOnDark } from './ui/tokens';
 import { MONITOR_TITLE } from '@loud/lib/audio/monitor.js';

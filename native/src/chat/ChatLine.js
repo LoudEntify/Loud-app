@@ -5,7 +5,7 @@
 // colors to accentuate chats ... user name should be bold. Chat content
 // should not be boldened." The colour is picked from the name, so one
 // person keeps one colour for the whole show.
-import { Text } from 'react-native';
+import { Text } from '../ui/Text';
 import { color, face } from '../ui/tokens';
 import { overPicture } from '../ui/Float';
 import { nameColour } from './colours';

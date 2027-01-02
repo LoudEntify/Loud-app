@@ -17,7 +17,8 @@
 //                       this links there; becoming a viewer again has no
 //                       screen at all, so it is done here.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import { File, Paths } from 'expo-file-system';

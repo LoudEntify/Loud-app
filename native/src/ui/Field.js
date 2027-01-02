@@ -8,7 +8,8 @@
 // user" is one of the six rules, so the caller passes a sentence, not a
 // code, and this never writes one of its own.
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Text, TextInput } from './Text';
 import { color, surface, radius, space, text, textOnDark, button, face } from './tokens';
 import { Eye } from './Icon';
 

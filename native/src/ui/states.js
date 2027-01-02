@@ -17,7 +17,8 @@
 // Every screen in the app is expected to use these rather than inventing
 // its own, which is the whole reason they are built once here.
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, ActivityIndicator, Animated, Easing } from 'react-native';
+import { View, ActivityIndicator, Animated, Easing } from 'react-native';
+import { Text } from './Text';
 import { Button } from './Button';
 import { text, textOnDark, color, surface, space, radius, face, LOADING_GIVE_UP_MS } from './tokens';
 import { Warning, Cloud } from './Icon';

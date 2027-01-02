@@ -21,7 +21,8 @@
 // It keeps trying for as long as this screen is open, tries at once
 // when the app comes back to the front, and says what it is doing.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
-import { View, Text, AppState } from 'react-native';
+import { View, AppState } from 'react-native';
+import { Text } from '../ui/Text';
 import { Room, RoomEvent } from 'livekit-client';
 import { color, face } from '../ui';
 import { api } from '../api';

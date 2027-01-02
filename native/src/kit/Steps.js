@@ -5,7 +5,8 @@
 // measurement of its own. The route (app/artist/kit-check.js) owns
 // those once, so walking back and forth between steps restarts nothing.
 import { useEffect } from 'react';
-import { View, Text, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
+import { Text } from '../ui/Text';
 import { color, face, size, Icon, LevelMeter } from '../ui';
 import { micWatchStep } from '@loud/lib/audio/meter.js';
 import { useMeter, IS_EMULATOR, EMULATOR_MIC_HINT, meterIsDigitallySilent } from '../audioMeter';

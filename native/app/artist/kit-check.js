@@ -42,7 +42,8 @@
 //   Do Not      the artist's answer. The system does not tell an app.
 //   Disturb
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, AppState, BackHandler, Linking, Platform } from 'react-native';
+import { View, AppState, BackHandler, Linking, Platform } from 'react-native';
+import { Text } from '../../src/ui/Text';
 import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import { useCameraPermissions } from 'expo-camera';
 import * as Battery from 'expo-battery';

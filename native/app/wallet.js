@@ -11,7 +11,8 @@
 // hidden: a number someone spends against has to be honest about when it
 // might be short.
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../src/ui/Text';
 import { router } from 'expo-router';
 import {
   Screen, Card, Button, Empty, ErrorPanel, Skeleton, Row, Icon,
