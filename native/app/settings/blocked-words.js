@@ -1,31 +1,40 @@
 // BlockedWords.dc.html — "Blocking and filters".
 //
-// Nothing on this board exists in the build. There is no blocked-words
-// list, no blocked-accounts table, and no comment filter of any kind:
-// comments are carried on the data channel and written to
-// `show_comments`, and nothing between the two reads a word list.
-//
-// That makes this the screen where drawing the controls would do the
-// most harm. Somebody who adds the word that is being used against them,
-// sees it appear as a chip and closes the screen has been told they are
-// protected. They are not. So the input, the Add button, the chips, the
-// house-list switch and the Unblock buttons are all absent, and the
-// screen says what to do instead — which is report it, where a person
-// actually reads it.
+// Blocked accounts are real (message_blocks): somebody blocked from a
+// conversation can be unblocked here. The word filter is not: there is no
+// list and nothing that would read one, so there is no box to add a word.
+// Somebody who adds the word being used against them would think they were
+// protected when they are not.
 //
 // Back goes to Privacy and safety, which is where the board's own back
 // arrow points: this is the one settings screen that is two levels deep.
+import { useCallback, useEffect, useState } from 'react';
 import { View, ScrollView } from 'react-native';
 import { Text } from '../../src/ui/Text';
 import { router } from 'expo-router';
 import { goBack } from '../../src/nav';
 import {
-  Screen, Card, Row, ScreenHeader, Icon,
+  Screen, Card, Row, ScreenHeader, Icon, Button,
   color, space, text,
 } from '../../src/ui';
 import { NotStored } from '../../src/settings';
+import { api } from '../../src/api';
+import { useSession } from '../../src/session';
 
 export default function BlockedWords() {
+  const { accessToken } = useSession();
+  const [blocked, setBlocked] = useState(null);
+  const [note, setNote] = useState('');
+  const load = useCallback(async () => {
+    if (!accessToken) return;
+    const r = await api('/api/messages/block', { accessToken });
+    if (r.ok) { setBlocked(r.data.blocked); setNote(''); } else setNote(r.data?.error || 'That could not be read.');
+  }, [accessToken]);
+  useEffect(() => { load(); }, [load]);
+  async function unblock(id) {
+    const r = await api('/api/messages/block', { method: 'POST', body: { userId: id, blocked: false }, accessToken });
+    if (r.ok) load(); else setNote(r.data?.error || 'That did not save.');
+  }
   return (
     <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
@@ -48,14 +57,14 @@ export default function BlockedWords() {
           <Card style={{ gap: space.s }}>
             <Text style={text.sectionHeading}>Blocked accounts</Text>
             <Text style={text.body}>
-              Blocked people cannot message you, comment on your shows, or see
-              your profile.
+              Somebody you block cannot send you messages, and you cannot send
+              them any. Block from inside a conversation.
             </Text>
-            <NotStored testID="blocked-accounts-not-stored">
-              Blocking is not built yet: there is no list of blocked accounts to
-              show and no way to add one. Messaging does not work at all today,
-              so nobody can message you either.
-            </NotStored>
+            {(blocked || []).map((p) => (
+              <Row key={p.id} title={p.name} right={<Button kind="quiet" size="chip" onPress={() => unblock(p.id)}>Unblock</Button>} />
+            ))}
+            {blocked && !blocked.length ? <Text style={text.supporting}>You have not blocked anyone.</Text> : null}
+            {note ? <Text style={text.supporting}>{note}</Text> : null}
           </Card>
 
           {/* The one thing that does work, and the only thing worth
