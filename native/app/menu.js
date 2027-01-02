@@ -16,6 +16,7 @@ import {
 } from '../src/ui';
 import { api } from '../src/api';
 import { supabase, useSession } from '../src/session';
+import { forgetPush } from '../src/notify';
 
 export default function Menu() {
   const { profile, accessToken, session } = useSession();
@@ -34,6 +35,7 @@ export default function Menu() {
     // phone running the show was signed out with it. It could no longer
     // reach the console or end the show. "Log out of every device" is
     // its own button, in Settings, Account.
+    await forgetPush(accessToken);
     await supabase().auth.signOut({ scope: 'local' });
     router.replace('/discover');
   }

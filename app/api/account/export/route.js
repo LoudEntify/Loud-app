@@ -146,6 +146,9 @@ export async function POST(request) {
       section('follows_i_made', () => admin.from('follows').select('artist_id, created_at').eq('follower_id', userId)),
       section('clips', () =>
         admin.from('clips').select('id, recording_id, title, start_ms, end_ms, visibility, created_at').eq('artist_id', userId)),
+      section('messages', () =>
+        admin.from('messages').select('id, sender_id, recipient_id, body, created_at, read_at').or(`sender_id.eq.${userId},recipient_id.eq.${userId}`).order('created_at', { ascending: false })),
+      section('blocked_accounts', () => admin.from('message_blocks').select('blocked_id, created_at').eq('blocker_id', userId)),
       section('broll_clips', () =>
         admin.from('broll_clips').select('id, storage_path, title, size_bytes, duration_ms, created_at').eq('artist_id', userId)),
       section('cue_sheets', () => admin.from('cue_sheets').select('*').eq('artist_id', userId)),

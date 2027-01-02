@@ -103,10 +103,15 @@ begin
   perform pg_temp.as_user('10000000-0000-0000-0000-000000000011'); set local role authenticated;
   insert into places (artist_id, name, mic_label) values ('10000000-0000-0000-0000-000000000011', 'Living room', 'USB interface') returning id into pid;
   insert into kit_check_results (artist_id, item, status) values ('10000000-0000-0000-0000-000000000011', 'mic_signal', 'ready');
+  -- clips are written by the server (20270102100000): a device's own insert is refused
+  begin insert into clips (artist_id, title, start_ms, end_ms) values ('10000000-0000-0000-0000-000000000011', 'by hand', 0, 60000); raise exception 'a device inserted a clip';
+  exception when insufficient_privilege then null; end;
+  reset role;
   insert into clips (artist_id, title, start_ms, end_ms, visibility) values ('10000000-0000-0000-0000-000000000011', 'public clip', 0, 60000, 'public');
   insert into clips (artist_id, title, start_ms, end_ms, visibility) values ('10000000-0000-0000-0000-000000000011', 'private clip', 0, 60000, 'private');
   begin insert into clips (artist_id, title, start_ms, end_ms) values ('10000000-0000-0000-0000-000000000011', 'too long', 0, 91000); raise exception '91 s clip accepted';
   exception when check_violation then null; end;
+  perform pg_temp.as_user('10000000-0000-0000-0000-000000000011'); set local role authenticated;
   begin insert into places (artist_id, name) values ('10000000-0000-0000-0000-000000000012', 'not mine'); raise exception 'A inserted a place for B';
   exception when insufficient_privilege then null; end;
   reset role;

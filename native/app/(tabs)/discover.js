@@ -22,6 +22,7 @@ import {
 } from '../../src/ui';
 import { API_BASE } from '../../src/config';
 import { api } from '../../src/api';
+import { useUnread } from '../../src/notify';
 import { useSession, supabase } from '../../src/session';
 import { PreviewMeter } from '../../src/shared';
 import { Player } from '../../src/player/PlayerSource';
@@ -34,6 +35,7 @@ import { LoopVideo, CAN_PLAY } from '../../src/player/LoopVideo';
 import { countdownText } from '@loud/lib/countdown.js';
 
 export default function Discover() {
+  const unread = useUnread();
   const { width, height: windowHeight } = useWindowDimensions();
   const [boxHeight, setBoxHeight] = useState(0);
   const height = boxHeight || windowHeight;
@@ -254,7 +256,10 @@ function FeedCard({ card, active, width, height, onState, accessToken, session }
       {/* Search and Inbox, top right. */}
       <View pointerEvents="box-none" style={{ position: 'absolute', left: space.l, right: space.l, top: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm }}>
         <OverAction label="Search" onPress={() => router.push('/search')}><Icon.Search size={22} color={color.porcelain} /></OverAction>
-        <OverAction label="Inbox" onPress={() => router.push('/inbox')}><Icon.Bell size={22} color={color.porcelain} /></OverAction>
+        <OverAction label={unread ? `Inbox, ${unread} unread messages` : 'Inbox'} onPress={() => router.push(unread ? '/inbox?tab=messages' : '/inbox')}>
+          <Icon.Bell size={22} color={color.porcelain} />
+          {unread ? <View style={{ position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: color.red }} /> : null}
+        </OverAction>
       </View>
 
       {/* The column of actions down the right. */}
