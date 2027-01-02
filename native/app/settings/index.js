@@ -58,7 +58,7 @@ export default function Settings() {
   const country = profile?.country ? countryName(profile.country) : null;
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.xxl }}>
         <ScreenHeader title="Settings" onBack={() => goBack('/profile')} />
 

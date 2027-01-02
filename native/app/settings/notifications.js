@@ -78,7 +78,7 @@ export default function NotificationSettings() {
   if (phase === 'loading') return <NotificationsSkeleton />;
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.xxl }}>
         <ScreenHeader title="Notifications" onBack={() => goBack('/settings')} />
 
@@ -142,7 +142,7 @@ export default function NotificationSettings() {
 
 function NotificationsSkeleton() {
   return (
-    <Screen>
+    <Screen plain>
       <View style={{ paddingTop: 52, paddingHorizontal: space.screenEdge, gap: space.l }}>
         <Skeleton width={44} height={44} radius={22} />
         <Skeleton width={200} height={34} />

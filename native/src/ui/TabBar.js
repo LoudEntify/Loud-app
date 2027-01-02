@@ -1,8 +1,8 @@
 // native/src/ui/TabBar.js — the bottom navigation, as the boards draw it.
 //
 // 88 high, the surface at 82% with a blur behind it and a one-pixel rule on
-// top. The chosen tab gets a teal pill behind its icon and a bold label;
-// Create is not an icon at all but a 52x30 teal capsule with a plus, which
+// top. The chosen tab gets a teal glow round its icon and a bold label;
+// Create is not an icon at all but a glowing curved square with a plus, which
 // is how the boards mark it as the one thing you make rather than browse.
 //
 // It takes its colour from the screen under it: Discover is a dark screen
@@ -11,9 +11,9 @@
 // replaces it rather than restyling it.
 import { View, Text, Pressable, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { color, size, space, gradient, face } from './tokens';
+import { color, size, space, face } from './tokens';
+import { glow } from './Float';
 import { Home, Eye, Plus, Person } from './Icon';
 
 const TABS = [
@@ -70,21 +70,11 @@ export function TabBar({ state, descriptors, navigation }) {
               style={{ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4, minHeight: size.touch }}
             >
               {tab.capsule ? (
-                <View style={{ width: 52, height: 30, borderRadius: 15, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-                  <LinearGradient
-                    colors={gradient.tealButton.colors}
-                    locations={gradient.tealButton.locations}
-                    start={gradient.tealButton.start}
-                    end={gradient.tealButton.end}
-                    style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
-                  />
-                  <tab.Glyph size={20} color={color.ink} />
+                <View style={[{ width: 44, height: 30, alignItems: 'center', justifyContent: 'center' }, glow('teal', { radius: 10, strong: true })]}>
+                  <tab.Glyph size={20} color={fg} />
                 </View>
               ) : (
-                <View style={{
-                  paddingHorizontal: 14, paddingVertical: 2, borderRadius: 999,
-                  backgroundColor: focused ? 'rgba(46,196,182,0.30)' : 'transparent',
-                }}>
+                <View style={[{ paddingHorizontal: 12, paddingVertical: 2 }, focused ? glow('teal', { radius: 10 }) : null]}>
                   <tab.Glyph size={22} color={focused ? color.teal : dim} />
                 </View>
               )}

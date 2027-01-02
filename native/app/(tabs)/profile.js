@@ -16,7 +16,7 @@ import { View, Text, ScrollView, Pressable } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import {
   Screen, Card, MediaTile, Button, Chip, Badge, Empty, ErrorPanel, Skeleton, Row, IconButton, Icon,
-  color, space, radius, text, face, useLoadingPhase,
+  color, space, radius, text, face, useLoadingPhase, Avatar, glow,
 } from '../../src/ui';
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
@@ -66,8 +66,11 @@ export default function Profile() {
       const { data: f } = await sb.from('follows').select('artist_id').eq('follower_id', uid).limit(100);
       const ids = (f || []).map((x) => x.artist_id);
       if (ids.length) {
-        const { data: who } = await sb.from('public_profiles').select('id, username, display_name, genres').in('id', ids);
-        setFollowing(who || []);
+        const { data: who } = await sb.from('public_profiles').select('id, username, display_name, genres, avatar_url').in('id', ids);
+        // Who of them is on now, for the banner on their picture.
+        const { data: on } = await sb.from('shows').select('artist_id').in('artist_id', ids).not('actual_started_at', 'is', null).is('actual_ended_at', null).is('cancelled_at', null);
+        const live = new Set((on || []).map((x) => x.artist_id));
+        setFollowing((who || []).map((a) => ({ ...a, live: live.has(a.id) })));
       }
       setShows([]);
     }
@@ -115,7 +118,9 @@ export default function Profile() {
     <Screen>
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, paddingTop: 56, paddingBottom: 120, gap: space.l }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
-          <MediaTile style={{ width: 72, height: 72, borderRadius: 36 }} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Change your profile picture" onPress={() => router.push('/edit-profile')} testID="profile-picture">
+            <Avatar src={profile?.avatar_url} name={name} size={80} live={Boolean(running)} />
+          </Pressable>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[text.screenTitle, { fontSize: 30 }]} numberOfLines={1}>{name}</Text>
             <Text style={text.supporting}>@{profile?.username}</Text>
@@ -125,6 +130,8 @@ export default function Profile() {
             <Icon.Gear size={22} color={color.ink} />
           </IconButton>
         </View>
+
+        <Button kind="quiet" size="medium" onPress={() => router.push('/edit-profile')} testID="edit-profile">Edit profile</Button>
 
         {failed ? <ErrorPanel title="We could not load your profile" body="It may be the connection." onRetry={load} /> : null}
 
@@ -149,16 +156,16 @@ export default function Profile() {
                 accessibilityLabel={`You are live: ${running.title || 'your show'}. Go back to your show`}
                 onPress={() => router.push(`/artist/console/${running.id}`)}
                 testID="back-to-show"
-                style={({ pressed }) => ({ padding: 16, borderRadius: radius.card, backgroundColor: color.red, gap: space.s, opacity: pressed ? 0.9 : 1 })}
+                style={({ pressed }) => ({ padding: 16, gap: space.s, ...glow('red', { radius: radius.card, strong: true }), opacity: pressed ? 0.9 : 1 })}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                  <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: color.white }}>
-                    <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 13, color: color.red }}>LIVE</Text>
+                  <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 7, backgroundColor: color.red }}>
+                    <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 13, color: color.white }}>LIVE</Text>
                   </View>
-                  <Text style={{ flex: 1, fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.white }} numberOfLines={1}>{running.title || 'Your show'}</Text>
+                  <Text style={{ flex: 1, fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.ink }} numberOfLines={1}>{running.title || 'Your show'}</Text>
                 </View>
-                <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.white }}>Your show is still on. It stays on until you press End show.</Text>
-                <View style={{ minHeight: 48, borderRadius: 24, backgroundColor: color.white, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.ink }}>Your show is still on. It stays on until you press End show.</Text>
+                <View style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', ...glow('red', { radius: 14 }) }}>
                   <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 18, color: color.ink }}>Back to your show</Text>
                 </View>
               </Pressable>
@@ -223,7 +230,7 @@ export default function Profile() {
               {following.length ? following.map((a) => (
                 <Row
                   key={a.id}
-                  icon={<MediaTile style={{ width: 44, height: 44, borderRadius: 22 }} />}
+                  icon={<Avatar src={a.avatar_url} name={a.display_name || a.username} size={48} live={a.live} />}
                   title={a.display_name || a.username}
                   subtitle={(a.genres || []).slice(0, 2).join(' · ') || `@${a.username}`}
                   onPress={() => router.push(`/artist/${a.username}`)}

@@ -156,10 +156,10 @@ export default function CameraOnly() {
         <View style={{ paddingTop: Math.max(insets.top, 16) + 8, paddingHorizontal: 12, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Badge kind={badge.kind}>{badge.text}</Badge>
-            <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: INK_PANEL }}>
+            <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, backgroundColor: INK_PANEL }}>
               <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.porcelain }} testID="camera-title">{cameraTitle(cam.role)}</Text>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: INK_PANEL }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, backgroundColor: INK_PANEL }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: cam.sending ? color.teal : color.orange }} />
               <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.porcelain }} accessibilityLiveRegion="polite" testID="camera-connection">{cam.sending ? 'Connected' : 'Not sending'}</Text>
             </View>

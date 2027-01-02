@@ -90,7 +90,7 @@ export default function PairCamera() {
   const dead = left === 0;
 
   return (
-    <Screen>
+    <Screen plain>
       <ScreenHeader title="Add a camera" onBack={() => goBack('/settings/devices')} style={{ paddingTop: 56 }} />
       <ScrollView contentContainerStyle={{ padding: space.screenEdge, gap: space.l }}>
         <Card style={{ gap: space.sm }}>

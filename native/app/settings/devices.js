@@ -64,7 +64,7 @@ export default function DevicesSettings() {
   const devices = describeRig({ pairings: paired, ownLive: capturerAvailable, isLive: isLivePairing });
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.xxl }}>
         <ScreenHeader title="Devices" onBack={() => goBack('/settings')} />
 
@@ -190,7 +190,7 @@ function statusLine(p) {
 
 function DevicesSkeleton() {
   return (
-    <Screen>
+    <Screen plain>
       <View style={{ paddingTop: 52, paddingHorizontal: space.screenEdge, gap: space.l }}>
         <Skeleton width={44} height={44} radius={22} />
         <Skeleton width={150} height={34} />

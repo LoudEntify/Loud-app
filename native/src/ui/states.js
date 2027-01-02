@@ -86,7 +86,7 @@ export function ErrorPanel({ title, body, retryLabel = 'Try again', onRetry, bac
  */
 export function OfflineBar({ message = 'No connection. Trying to reconnect.', testID }) {
   return (
-    <View testID={testID} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.l, paddingVertical: space.sm, borderRadius: 999, backgroundColor: color.ink }}>
+    <View testID={testID} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.l, paddingVertical: space.sm, borderRadius: 12, backgroundColor: color.ink }}>
       <Cloud size={20} color={color.porcelain} />
       <Text style={{ fontFamily: face.bold, fontSize: 16, fontWeight: '700', color: color.porcelain }}>{message}</Text>
     </View>

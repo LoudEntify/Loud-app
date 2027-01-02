@@ -37,7 +37,8 @@ import { techniqueChange } from '@loud/lib/techniques.js';
 import { playheadMs } from '@loud/lib/audio/tracks.js';
 import { useSoundFacts } from '../../../src/soundFacts';
 import { validatePrompt } from '@loud/lib/showPrompts.js';
-import { ChatBox, EmojiText } from '../../../src/chat/ChatBox';
+import { ChatBox } from '../../../src/chat/ChatBox';
+import { ChatLine } from '../../../src/chat/ChatLine';
 import { CUTS, cutAvailability, resolveCut, onAirLabel, directorLabel, rigFromRoom } from '@loud/lib/liveCuts.js';
 import { lookFor, LOOK_CAMERAS, directing } from '@loud/lib/program.js';
 import { cueChoiceBlocked, performLine } from '@loud/lib/director/performances.js';
@@ -50,6 +51,7 @@ import { GroupStagePanel } from '../../../src/group/GroupStagePanel';
 import { ControllerPage } from '../../../src/console/ControllerPage';
 import { bottomAboveKeyboard } from '@loud/lib/keyboardSpace.js';
 import { report } from '../../../src/report';
+import { FloatPressable, glow, overPicture } from '../../../src/ui/Float';
 
 const TICK_MS = 4000;
 // app/api/viewer/comments/route.js truncates at 500; stopping the field
@@ -531,7 +533,7 @@ export default function Console() {
       <View style={{ position: 'absolute', left: space.m, right: space.m, top: 52, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         {live ? <Badge kind="live" /> : <Badge kind="soon">READY</Badge>}
         <Text style={{ fontFamily: face.bold, fontSize: 17, fontWeight: '700', color: color.porcelain }}>{clock(elapsed)}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(1,22,39,0.6)' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(1,22,39,0.6)' }}>
           <Icon.Eye size={16} color={color.porcelain} />
           <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>{viewers}</Text>
         </View>
@@ -540,19 +542,19 @@ export default function Console() {
             it. It draws nothing, and is its own component so the track's
             position does not redraw the console four times a second. */}
         <CueFollower key={trackHash || 'none'} cues={sheetCues} mode={directing(program) === 'cue' ? 'auto' : 'manual'} onTake={() => {}} onCue={followCue} delayMs={backing.delayMs} />
-        <Pressable
+        <FloatPressable
           accessibilityRole="button"
           accessibilityState={{ selected: mode === 'manual' }}
           accessibilityLabel={sheetCues.length && mode === 'auto' ? `${directorLabel(mode)}, following your cuts` : directorLabel(mode)}
           onPress={() => takeCut(mode === 'auto' ? cut : 'auto')}
           testID="director"
-          style={{ height: 44, paddingHorizontal: 14, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: mode === 'manual' ? color.teal : 'rgba(1,22,39,0.6)' }}
+          style={{ height: 44, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6, ...glow(mode === 'manual' ? 'teal' : 'porcelain', { radius: 12, strong: mode === 'manual' }) }}
         >
-          <Icon.Sparkle size={16} color={mode === 'manual' ? color.ink : color.porcelain} />
-          <Text style={{ fontFamily: face.bold, fontSize: 15, fontWeight: '700', color: mode === 'manual' ? color.ink : color.porcelain }}>
+          <Icon.Sparkle size={16} color={color.porcelain} />
+          <Text style={{ fontFamily: face.bold, fontSize: 15, fontWeight: '700', color: color.porcelain }}>
             {directorLabel(mode)}
           </Text>
-        </Pressable>
+        </FloatPressable>
       </View>
 
       {/* The way to the controller for anyone who does not find the
@@ -562,7 +564,7 @@ export default function Console() {
         accessibilityLabel="Open the controller"
         onPress={() => goTo('control')}
         testID="open-controller"
-        style={{ position: 'absolute', left: 0, top: 104, minHeight: 56, width: 44, borderTopRightRadius: 14, borderBottomRightRadius: 14, backgroundColor: 'rgba(1,22,39,0.7)', alignItems: 'center', justifyContent: 'center', gap: 2 }}
+        style={{ position: 'absolute', left: 0, top: 104, minHeight: 56, width: 44, borderTopRightRadius: 12, borderBottomRightRadius: 12, boxShadow: '0px 0px 12px 0px rgba(253,255,252,0.35), inset 0px 0px 12px 0px rgba(253,255,252,0.25)', alignItems: 'center', justifyContent: 'center', gap: 2 }}
       >
         <Icon.Camera size={20} color={color.porcelain} />
         <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 10, color: color.porcelain }}>DESK</Text>
@@ -651,10 +653,7 @@ export default function Console() {
           </View>
           <ScrollView style={{ maxHeight: 92 }} showsVerticalScrollIndicator={false}>
             {comments.slice(-6).map((c) => (
-              <Text key={c.id} style={{ fontFamily: face.regular, fontSize: 16, lineHeight: 21, color: color.porcelain }} numberOfLines={2}>
-                <Text style={{ fontFamily: face.bold, fontWeight: '700', color: color.orange }}>{c.author} </Text>
-                <EmojiText>{c.body}</EmojiText>
-              </Text>
+              <ChatLine key={c.id} author={c.author} body={c.body} lines={2} />
             ))}
             {!comments.length ? <Text style={{ fontFamily: face.regular, fontSize: 16, color: 'rgba(253,255,252,0.6)' }}>No comments yet.</Text> : null}
           </ScrollView>
@@ -687,7 +686,7 @@ export default function Console() {
       )}
 
       {refused || programRefused ? (
-        <View style={{ position: 'absolute', left: space.l, right: space.l, bottom: 180, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: 999, backgroundColor: color.ink }}>
+        <View style={{ position: 'absolute', left: space.l, right: space.l, bottom: 180, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: 12, backgroundColor: color.ink }}>
           <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.porcelain }} testID="cut-refused">{refused || programRefused}</Text>
         </View>
       ) : null}
@@ -697,12 +696,12 @@ export default function Console() {
           with 18 between, five of them are 412 across, and on a phone
           360 wide the first and last ran off the sides. */}
       <View style={{ position: 'absolute', left: 6, right: 6, bottom: 108, flexDirection: 'row', justifyContent: 'space-evenly' }}>
-        {group ? <Action label="Stage" onPress={() => setSheet('stage')} testID="console-stage"><Icon.Mic size={24} color={color.porcelain} /></Action> : null}
-        <Action label="Prompt" onPress={() => { setPromptError(null); setSheet('prompt'); }} testID="console-prompt"><Icon.Chat size={24} color={color.porcelain} /></Action>
-        <Action label="Vote" onPress={() => { setPromptError(null); setSheet('vote'); }} testID="console-vote"><Icon.Chart size={24} color={color.porcelain} /></Action>
+        {group ? <Action tone="violet" label="Stage" onPress={() => setSheet('stage')} testID="console-stage"><Icon.Mic size={24} color={color.porcelain} /></Action> : null}
+        <Action tone="blue" label="Prompt" onPress={() => { setPromptError(null); setSheet('prompt'); }} testID="console-prompt"><Icon.Chat size={24} color={color.porcelain} /></Action>
+        <Action tone="teal" label="Vote" onPress={() => { setPromptError(null); setSheet('vote'); }} testID="console-vote"><Icon.Chart size={24} color={color.porcelain} /></Action>
         <Action label="Cuts" onPress={() => setSheet('cuts')} testID="cuts"><Icon.Camera size={24} color={color.porcelain} /></Action>
-        <Action label="Track" onPress={() => setSheet('track')} testID="track"><Icon.Note size={24} color={color.porcelain} /></Action>
-        <Action label="Fix" emphasis onPress={() => router.push(`/artist/fix/${id}`)}><Icon.Wrench size={24} color={color.ink} /></Action>
+        <Action tone="violet" label="Track" onPress={() => setSheet('track')} testID="track"><Icon.Note size={24} color={color.porcelain} /></Action>
+        <Action label="Fix" emphasis onPress={() => router.push(`/artist/fix/${id}`)}><Icon.Wrench size={24} color={color.orange} /></Action>
       </View>
 
       {/* Go live, or end the show */}
@@ -714,12 +713,12 @@ export default function Console() {
             onPressIn={holdStart}
             onPressOut={holdEnd}
             testID="end-show"
-            style={{ height: 56, borderRadius: 28, backgroundColor: color.red, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
+            style={{ height: 56, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...glow('red', { radius: 14, strong: true }) }}
           >
             {/* The hold, drawn as it fills. The board implies the gesture in
                 the copy and draws no progress; without one, a hold that is
                 nearly done looks the same as one that has not started. */}
-            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${holdPct}%`, backgroundColor: 'rgba(0,0,0,0.25)' }} />
+            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${holdPct}%`, backgroundColor: 'rgba(231,29,54,0.75)' }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
               <Icon.Stop size={20} color={color.white} />
               <Text style={{ fontFamily: face.bold, fontSize: 19, fontWeight: '700', color: color.white }}>
@@ -738,7 +737,7 @@ export default function Console() {
           comments, which is everything this message sits on top of. */}
       {sentNote ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 96, alignItems: 'center' }}>
-          <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: color.teal }}>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: color.teal }}>
             <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 15, color: color.ink }} accessibilityLiveRegion="polite" testID="console-sent-note">{sentNote}</Text>
           </View>
         </View>
@@ -887,7 +886,7 @@ export default function Console() {
               const on = lookCamera === c;
               const here = c === 'all' || Boolean(cameras[c]);
               return (
-                <Pressable
+                <FloatPressable
                   key={c}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on, disabled: !here }}
@@ -895,12 +894,12 @@ export default function Console() {
                   disabled={!here}
                   onPress={() => setLookCamera(c)}
                   testID={`look-camera-${c}`}
-                  style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? color.teal : surface.quietDark, opacity: here ? 1 : 0.45 }}
+                  style={{ minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', opacity: here ? 1 : 0.45, ...glow(on ? 'teal' : 'porcelain', { radius: 12, strong: on }) }}
                 >
-                  <Text style={{ fontFamily: on ? face.bold : face.regular, fontWeight: on ? '700' : '400', fontSize: 15, color: on ? color.ink : color.porcelain }}>
+                  <Text style={{ fontFamily: on ? face.bold : face.regular, fontWeight: on ? '700' : '400', fontSize: 15, color: color.porcelain }}>
                     {c === 'all' ? 'Every camera' : CUTS.find((x) => x.role === c)?.label || c}
                   </Text>
-                </Pressable>
+                </FloatPressable>
               );
             })}
           </View>
@@ -980,14 +979,14 @@ function rolesInRoom(room) {
   return out;
 }
 
-/** One of the four round actions. Fix is the emphasised one, in orange. */
-function Action({ label, onPress, children, emphasis = false, testID }) {
+/** One of the actions along the bottom, each in its own colour of light. */
+function Action({ label, onPress, children, tone = 'porcelain', emphasis = false, testID }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} style={{ width: 62, alignItems: 'center', gap: 6 }}>
-      <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: emphasis ? color.orange : surface.quietDark }}>
+    <FloatPressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} style={{ width: 62, alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center', ...glow(emphasis ? 'orange' : tone, { radius: 16, strong: emphasis }) }}>
         {children}
       </View>
-      <Text style={{ fontFamily: emphasis ? face.bold : face.regular, fontSize: 14, fontWeight: emphasis ? '700' : '400', color: color.porcelain }}>{label}</Text>
-    </Pressable>
+      <Text style={[{ fontFamily: emphasis ? face.bold : face.regular, fontSize: 14, fontWeight: emphasis ? '700' : '400', color: color.porcelain }, overPicture]}>{label}</Text>
+    </FloatPressable>
   );
 }

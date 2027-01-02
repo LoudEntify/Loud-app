@@ -117,7 +117,7 @@ export function SyncHeadphones({ onDone }) {
         </>
       ) : null}
       <Pill kind="go" onPress={start} height={56} testID="kit-sync-start">
-        <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.ink }}>{stored ? 'Measure again' : 'Start'}</Text>
+        <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.porcelain }}>{stored ? 'Measure again' : 'Start'}</Text>
       </Pill>
       {stored ? <Pill onPress={clearHeadphoneDelay} height={44} testID="kit-sync-forget">Forget this measurement</Pill> : null}
     </Panel>

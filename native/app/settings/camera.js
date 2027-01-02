@@ -60,7 +60,7 @@ export default function CameraSettings() {
   const present = Object.keys(caps || {}).filter((f) => caps[f].available);
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Camera" onBack={() => goBack('/settings')} />
 
@@ -202,7 +202,7 @@ function movesLine(cap) {
 
 function CameraSkeleton() {
   return (
-    <Screen>
+    <Screen plain>
       <View style={{ paddingTop: 52, paddingHorizontal: space.screenEdge, gap: space.l }}>
         <Skeleton width={44} height={44} radius={22} />
         <Skeleton width={140} height={34} />

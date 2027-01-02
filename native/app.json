@@ -13,6 +13,7 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "Loudentify uses the camera so this phone can be a camera for your show.",
+        "NSPhotoLibraryUsageDescription": "Loudentify opens your photos so you can choose a profile picture.",
         "NSMicrophoneUsageDescription": "Loudentify uses the microphone for your show's sound.",
         "UIBackgroundModes": [
           "audio"

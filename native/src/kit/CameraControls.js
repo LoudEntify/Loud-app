@@ -13,6 +13,7 @@ import { color, face, size } from '../ui';
 import { zoomLabel } from '@loud/lib/kitSteps.js';
 import { SMOOTH_OFFER } from '@loud/lib/camera/frameRate.js';
 import { Pill, kitText, INK_CONTROL } from './KitChrome';
+import { glow } from '../ui/Float';
 
 /** Can this camera zoom at all, right now? */
 export const cameraCanZoom = (full, limits) => Boolean(full && limits && limits.max > limits.min + 0.001);
@@ -44,7 +45,7 @@ export function CameraControls({ prefs, zoom, limits, full, onFacing, onFlip, on
           <Pill kind={prefs.flip ? 'solid' : 'outline'} selected={prefs.flip} disabled={!full} onPress={onFlip} accessibilityLabel="Flip the picture left to right" testID="kit-flip">Flip</Pill>
           <Pill kind={prefs.turned ? 'solid' : 'outline'} selected={prefs.turned} disabled={!full} onPress={onTurn} accessibilityLabel="Rotate the picture half a turn" testID="kit-rotate">Rotate</Pill>
           <View style={{ flex: 1 }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 48, paddingHorizontal: 4, borderRadius: 24, backgroundColor: INK_CONTROL, borderWidth: 1, borderColor: 'rgba(253,255,252,0.6)' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 48, paddingHorizontal: 4, ...glow('porcelain', { radius: 14 }) }}>
             <ZoomButton label="Zoom out" disabled={!canZoom || zoom <= limits.min + 0.001} onPress={() => onZoom(-1)} testID="kit-zoom-out">−</ZoomButton>
             <Text style={[kitText.body, { fontFamily: face.bold, fontWeight: '700', minWidth: 44, textAlign: 'center' }]} accessibilityLabel={`Zoom ${zoomLabel(zoom)}`} testID="kit-zoom-value">{zoomLabel(zoom)}</Text>
             <ZoomButton label="Zoom in" disabled={!canZoom || zoom >= limits.max - 0.001} onPress={() => onZoom(1)} testID="kit-zoom-in">+</ZoomButton>
@@ -90,7 +91,7 @@ function ZoomButton({ children, label, disabled, onPress, testID }) {
       onPress={onPress}
       testID={testID}
       hitSlop={{ top: 2, bottom: 2 }}
-      style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: 12, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}
     >
       <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 24, color: color.porcelain, lineHeight: 28 }}>{children}</Text>
     </Pressable>

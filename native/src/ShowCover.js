@@ -43,7 +43,7 @@ function SoundButton({ on, onPress, corner = 'bottomRight' }) {
       onPress={onPress}
       hitSlop={6}
       testID="cover-sound"
-      style={({ pressed }) => [{ position: 'absolute', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.72)', opacity: pressed ? 0.8 : 1 }, place]}
+      style={({ pressed }) => [{ position: 'absolute', width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.72)', opacity: pressed ? 0.8 : 1 }, place]}
     >
       {on ? <Icon.Sound size={22} color={color.porcelain} /> : <Icon.SoundOff size={22} color={color.porcelain} />}
     </Pressable>

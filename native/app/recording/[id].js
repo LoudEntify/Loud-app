@@ -1,141 +1,82 @@
-// Recording.dc.html — a show watched back after it happened.
+// Replays, as a reel inside the app.
 //
-// Three sources, and each one is there for a different reason:
+// Korey, 1 Jan 2027: "Video replay shows on a new browser window rather
+// than on the app. It should show as a maximised screen with buttons to
+// tap like in normal social media. It should be a reel within the app."
 //
-//   · the `recordings` row, read straight from the table. Row-level
-//     security already allows a public recording to anyone and a private
-//     one only to its artist, so there is no route to put in front of it.
-//   · GET /api/recordings/[id]/url → { url, expiresIn }. This is the gate
-//     on the file itself, independent of the metadata row: the client
-//     never holds a storage path, only an id it exchanges for a signed URL
-//     that lasts a minute. It is asked on load as much to find out whether
-//     this person may play the recording at all as to get the link.
-//   · GET /api/viewer/comments?show= for what people said at the time. A
-//     recording's comments are the show's comments — they are stamped with
-//     the viewer's playback position rather than wall clock, which is what
-//     makes them readable back against a recording at all.
+// The show that was asked for fills the screen and plays. Swiping up goes
+// to the artist's other public replays, then to other artists'. Down the
+// right: the artist's picture, Follow, Love, Comments, Share and Sound.
+// A tap on the picture pauses it.
 //
-// Nothing is drawn over the player. Recording.dc.html predates the YouTube
-// decision and puts a pause button and a scrub bar on top of the picture;
-// under YouTube delivery (docs/YOUTUBE_ADDENDUM.md, docs/CLAUDE.md §6)
-// nothing may sit over that frame, and the player carries its own
-// controls, so the board's own transport is left off rather than drawn
-// twice.
+// Where the file comes from:
+//   · the `recordings` row, read under row-level security;
+//   · GET /api/recordings/[id]/url?purpose=play → a signed address that
+//     lasts long enough to watch. The app never holds a storage path.
+//   · a show that went out on YouTube plays in YouTube's player, and
+//     nothing is ever drawn over that frame: its buttons sit under it.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, Linking, Share as RNShare, useWindowDimensions, KeyboardAvoidingView } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { View, Text, FlatList, Pressable, ScrollView, Animated, Share as RNShare } from 'react-native';
+import { useLocalSearchParams, router, useIsFocused } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Screen, Card, MediaTile, Badge, Button, Field, IconButton, Empty, ErrorPanel, Skeleton, Icon,
-  color, space, radius, playerFrame, textOnDark, face, useLoadingPhase, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET,
+  Screen, Sheet, Avatar, Button, Field, ErrorPanel, Spinner, Icon, FloatPressable, glow, overPicture,
+  color, space, playerFrame, textOnDark, face,
 } from '../../src/ui';
 import { Player } from '../../src/player/PlayerSource';
+import { ChatLine } from '../../src/chat/ChatLine';
 import { api } from '../../src/api';
 import { supabase, AUTH_CONFIGURED, useSession } from '../../src/session';
 import { API_BASE } from '../../src/config';
+import { report } from '../../src/report';
+import { reelOrder } from '@loud/lib/reel.js';
 
+let useVideoPlayer = null;
+let VideoView = null;
+try { ({ useVideoPlayer, VideoView } = require('expo-video')); } catch { /* a build without the video player */ }
+
+const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
+const COLUMNS = 'id, show_id, artist_id, title, recorded_at, duration_ms, visibility';
 const onDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-export default function Recording() {
+export default function Reel() {
   const { id } = useLocalSearchParams();
-  const { width } = useWindowDimensions();
   const { session, accessToken, loading: sessionLoading } = useSession();
-
-  const [recording, setRecording] = useState(null);
-  const [show, setShow] = useState(null);
-  const [playback, setPlayback] = useState(null);      // { url, expiresIn }
-  const [comments, setComments] = useState(null);
-  const [failure, setFailure] = useState(null);        // 'notfound' | 'load' | 'blocked'
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState(null);
-
-  const playerRef = useRef(null);
-  const phase = useLoadingPhase(recording === null && !failure);
+  const focused = useIsFocused();
+  const [items, setItems] = useState(null);
+  const [failure, setFailure] = useState(null);     // 'notfound' | 'load'
+  const [box, setBox] = useState(null);
+  const [at, setAt] = useState(0);
+  const [sound, setSound] = useState(true);
 
   const load = useCallback(async () => {
     setFailure(null);
     if (!AUTH_CONFIGURED) { setFailure('load'); return; }
     const sb = supabase();
-    const { data, error } = await sb.from('recordings')
-      .select('id, show_id, artist_id, title, recorded_at, duration_ms, visibility')
-      .eq('id', id).maybeSingle();
-    // A private recording and a deleted one look the same through
-    // row-level security, which is the point: either way there is nothing
-    // here for this person, and the screen says that rather than guessing.
+    const { data: asked, error } = await sb.from('recordings').select(COLUMNS).eq('id', id).maybeSingle();
+    // A private replay and a deleted one look the same through row-level
+    // security: either way there is nothing here for this person.
     if (error) { setFailure('load'); return; }
-    if (!data) { setFailure('notfound'); return; }
-    setRecording(data);
-
-    const [artist, parent, signed] = await Promise.all([
-      sb.from('public_profiles').select('id, display_name, username').eq('id', data.artist_id).maybeSingle(),
-      data.show_id
-        ? sb.from('shows').select('id, title, delivery, youtube_video_id, performance_mode').eq('id', data.show_id).maybeSingle()
-        : Promise.resolve({ data: null }),
-      api(`/api/recordings/${data.id}/url`, { accessToken }),
-    ]);
-
-    setShow({ ...(parent.data || {}), artist: artist.data || null });
-    if (signed.ok && signed.data?.url) setPlayback(signed.data);
-    else if (signed.status === 401 || signed.status === 403) setFailure('blocked');
-  }, [id, accessToken]);
+    if (!asked) { setFailure('notfound'); return; }
+    const { data: more } = await sb.from('recordings').select(COLUMNS).eq('visibility', 'public').order('recorded_at', { ascending: false }).limit(40);
+    setItems(reelOrder(asked, more || []));
+  }, [id]);
 
   useEffect(() => { if (!sessionLoading) load(); }, [sessionLoading, load]);
 
-  // The chat as it was, oldest first, exactly as the route returns it.
-  const loadComments = useCallback(async () => {
-    if (!recording?.show_id) { setComments([]); return; }
-    const r = await api(`/api/viewer/comments?show=${recording.show_id}`);
-    setComments(r.ok ? (r.data?.comments || []) : []);
-  }, [recording]);
+  const onViewable = useRef(({ viewableItems }) => {
+    const first = viewableItems?.[0];
+    if (first && first.index != null) setAt(first.index);
+  }).current;
 
-  useEffect(() => { if (recording) loadComments(); }, [recording, loadComments]);
-
-  /**
-   * The signed URL lasts a minute, so it is fetched again at the moment
-   * someone asks for it rather than handing over the one from page load.
-   */
-  async function openTheFile() {
-    const r = await api(`/api/recordings/${id}/url`, { accessToken });
-    const url = r.ok ? r.data?.url : null;
-    if (!url) { setFailure('blocked'); return; }
-    Linking.openURL(url).catch(() => setFailure('blocked'));
-  }
-
-  function share() {
-    const url = `${API_BASE}/watch/${id}`;
-    RNShare.share({ url, message: url }).catch(() => { /* the person closed the sheet */ });
-  }
-
-  async function send() {
-    const body = draft.trim();
-    if (!body) return;
-    if (!session) { router.push('/signup?trigger=comment'); return; }
-    setSending(true); setSendError(null);
-    // Stamped with where the viewer is in the recording, not the clock, so
-    // the comment sits beside the moment it is about when anyone watches
-    // this back. Null when there is no player to ask.
-    const position = (await playerRef.current?.positionMs?.()) ?? null;
-    const r = await api('/api/viewer/comments', {
-      method: 'POST',
-      accessToken,
-      body: { showId: recording.show_id, body, playbackPositionMs: position ?? null },
-    });
-    setSending(false);
-    if (!r.ok) { setSendError(r.data?.error || 'We could not send that. Try again.'); return; }
-    setDraft('');
-    setComments((c) => [...(c || []), r.data.comment]);
-  }
-
-  if (failure === 'notfound' || failure === 'blocked') {
+  if (failure) {
     return (
       <Screen dark>
-        <View style={{ padding: space.screenEdge, paddingTop: 52, gap: space.l }}>
-          <IconButton label="Back" dark onPress={() => router.back()}><Icon.Back size={22} color={color.porcelain} /></IconButton>
+        <View style={{ flex: 1, justifyContent: 'center', padding: space.xl }}>
           <ErrorPanel
-            title={failure === 'notfound' ? 'We could not find this recording' : 'This recording is not yours to play'}
-            body={failure === 'notfound'
-              ? 'The link may be wrong, or the artist has taken it down.'
-              : 'The artist keeps this one private. Their public shows are on their profile.'}
+            title={failure === 'notfound' ? 'We could not find this replay' : 'We could not load this replay'}
+            body={failure === 'notfound' ? 'The link may be wrong, or the artist keeps it private.' : 'It may be the connection. Try again.'}
+            onRetry={failure === 'load' ? load : undefined}
             backLabel="Back"
             onBack={() => router.back()}
           />
@@ -144,147 +85,273 @@ export default function Recording() {
     );
   }
 
-  if (failure === 'load') {
-    return (
-      <Screen dark>
-        <View style={{ padding: space.screenEdge, paddingTop: 52, gap: space.l }}>
-          <IconButton label="Back" dark onPress={() => router.back()}><Icon.Back size={22} color={color.porcelain} /></IconButton>
-          <ErrorPanel title="We could not load this recording" body="It may be the connection. Try again." onRetry={load} backLabel="Back" onBack={() => router.back()} />
-        </View>
-      </Screen>
-    );
-  }
-
-  if (phase !== 'done' || sessionLoading) return <RecordingSkeleton />;
-
-  // Phone frame from the shared player rules, scaled to this phone and
-  // never under YouTube's 200 x 200 minimum.
-  const frameW = Math.max(playerFrame.min.w, Math.min(playerFrame.phone.w, width - space.screenEdge * 2));
-  const frameH = Math.max(playerFrame.min.h, Math.round(frameW * 16 / 9));
-  const stageName = show?.artist?.display_name || 'Artist';
-  const youtube = show?.youtube_video_id ? { ...show, delivery: 'youtube' } : null;
-
   return (
-    <Screen dark>
-      <KeyboardAvoidingView behavior={KEYBOARD_BEHAVIOR} keyboardVerticalOffset={KEYBOARD_OFFSET} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: space.screenEdge, paddingTop: 52, paddingBottom: 28, gap: space.m }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <IconButton label="Back" dark onPress={() => router.back()}><Icon.Back size={22} color={color.porcelain} /></IconButton>
-            <View style={{ flex: 1 }}>
-              <Text style={[textOnDark.rowTitle, { fontSize: 19 }]} numberOfLines={1}>{recording.title}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                {/* Badge has no neutral kind; its documented fallback is the
-                    ink pill this board asks for. */}
-                <Badge kind="neutral">RECORDING</Badge>
-                <Text style={[textOnDark.supporting, { fontSize: 14, flex: 1 }]} numberOfLines={1}>
-                  {stageName} · {onDate(recording.recorded_at)}
-                </Text>
-              </View>
-            </View>
-            <IconButton label="Share recording" dark onPress={share}><Icon.Share size={22} color={color.porcelain} /></IconButton>
-          </View>
-
-          <View style={{ alignSelf: 'center', width: frameW, height: frameH, borderRadius: radius.card, overflow: 'hidden' }} accessibilityLabel="Recorded show">
-            {youtube ? (
-              <Player ref={playerRef} show={youtube} width={frameW} height={frameH} />
-            ) : (
-              // No file player in this build: PlayerSource has YouTube and
-              // the fixture clock, and nothing that decodes an mp4. Rather
-              // than a dead picture, the signed URL is handed to whatever
-              // the phone uses for video.
-              <MediaTile label="[Recorded show]" style={{ flex: 1 }} />
-            )}
-          </View>
-
-          {!youtube ? (
-            <Button
-              kind="strong"
-              onPress={openTheFile}
-              disabled={!playback}
-              icon={<Icon.Film size={20} color={color.porcelain} />}
-            >
-              Open the recording
-            </Button>
-          ) : null}
-
-          <Text style={textOnDark.label}>COMMENTS FROM THE SHOW</Text>
-
-          {comments === null ? (
-            <View style={{ gap: space.sm }}>
-              <Skeleton width="80%" height={18} />
-              <Skeleton width="65%" height={18} />
-              <Skeleton width="72%" height={18} />
-            </View>
-          ) : comments.length ? (
-            <View style={{ gap: space.sm }} accessibilityLabel="Comments from the show">
-              {comments.map((c) => (
-                <Text key={c.id} style={[textOnDark.body, { fontSize: 16 }]}>
-                  <Text style={{ fontFamily: face.bold, fontWeight: '700', color: color.orange }}>{c.author}</Text>
-                  {` ${c.body}`}
-                </Text>
-              ))}
-            </View>
-          ) : (
-            <Card dark>
-              <Empty
-                dark
-                icon={<Icon.Chat size={24} color={color.ink} />}
-                title="Nobody said anything"
-                body={recording.show_id
-                  ? 'The chat was quiet during this one. You can still leave the first word.'
-                  : 'This recording is not attached to a show, so it has no chat behind it.'}
-                testID="recording-no-comments"
-              />
-            </Card>
+    <View style={{ flex: 1, backgroundColor: color.inkDeep }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} testID="reel">
+      {!items || !box ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Spinner /></View>
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={(r) => r.id}
+          pagingEnabled
+          showsVerticalScrollIndicator={false}
+          windowSize={3}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          getItemLayout={(_, index) => ({ length: box.h, offset: box.h * index, index })}
+          onViewableItemsChanged={onViewable}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 80 }}
+          extraData={`${at}:${sound}:${focused}:${accessToken || ''}`}
+          renderItem={({ item, index }) => (
+            <ReelItem
+              recording={item}
+              width={box.w}
+              height={box.h}
+              active={index === at && focused}
+              sound={sound}
+              onSound={() => setSound((s) => !s)}
+              session={session}
+              accessToken={accessToken}
+            />
           )}
-
-          {recording.show_id ? (
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
-              <Field
-                dark
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="Add a comment"
-                error={sendError}
-                style={{ flex: 1 }}
-                testID="recording-comment"
-              />
-              <Button
-                kind="main"
-                size="medium"
-                busy={sending}
-                onPress={send}
-                accessibilityLabel="Send"
-                style={{ width: 48, height: 48, borderRadius: 24, paddingHorizontal: 0 }}
-                icon={<Icon.Chevron size={22} color={color.ink} />}
-              >
-                {''}
-              </Button>
-            </View>
-          ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+        />
+      )}
+      <FloatPressable
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        onPress={() => router.back()}
+        testID="reel-back"
+        style={{ position: 'absolute', left: 12, top: 52, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 12 }) }}
+      >
+        <Icon.Back size={22} color={color.porcelain} />
+      </FloatPressable>
+    </View>
   );
 }
 
-function RecordingSkeleton() {
+/** One replay, one screen. Only the one in front holds a video player. */
+function ReelItem({ recording, width, height, active, sound, onSound, session, accessToken }) {
+  const [show, setShow] = useState(null);
+  const [url, setUrl] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const [comments, setComments] = useState(null);
+  const [sheet, setSheet] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [loved, setLoved] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [note, setNote] = useState(null);
+  const playerRef = useRef(null);          // the YouTube player
+  const positionRef = useRef(0);           // milliseconds into a file replay
+  const heart = useRef(new Animated.Value(0)).current;
+
+  const say = (t) => { setNote(t); setTimeout(() => setNote(null), 2500); };
+
+  const load = useCallback(async () => {
+    setProblem(null);
+    const sb = supabase();
+    const [artist, parent, live, signed] = await Promise.all([
+      sb.from('public_profiles').select('id, display_name, username, avatar_url').eq('id', recording.artist_id).maybeSingle(),
+      recording.show_id ? sb.from('shows').select('id, title, delivery, youtube_video_id, orientation, performance_mode, room_name').eq('id', recording.show_id).maybeSingle() : Promise.resolve({ data: null }),
+      sb.from('shows').select('id').eq('artist_id', recording.artist_id).not('actual_started_at', 'is', null).is('actual_ended_at', null).is('cancelled_at', null).limit(1),
+      api(`/api/recordings/${recording.id}/url?purpose=play`, { accessToken }),
+    ]);
+    const s = { ...(parent.data || {}), artist: artist.data || null, liveId: live.data?.[0]?.id || null };
+    setShow(s);
+    if (signed.ok && signed.data?.url) setUrl(signed.data.url);
+    else if (!s.youtube_video_id) setProblem(signed.status === 401 || signed.status === 403 ? 'The artist keeps this one private.' : 'This replay would not load.');
+    if (recording.show_id) {
+      const c = await api(`/api/viewer/comments?show=${recording.show_id}`);
+      setComments(c.ok ? (c.data?.comments || []) : []);
+    } else setComments([]);
+  }, [recording, accessToken]);
+
+  // Asked for when the replay comes to the front, so a swipe past costs nothing.
+  useEffect(() => { if (active && !url) load(); }, [active, load, url]);
+
+  useEffect(() => {
+    const me = session?.user?.id;
+    if (!me || !active) return;
+    supabase().from('follows').select('artist_id').eq('follower_id', me).eq('artist_id', recording.artist_id).maybeSingle()
+      .then(({ data }) => setFollowing(!!data), () => {});
+  }, [session, active, recording.artist_id]);
+
+  const signedIn = (trigger, fn) => () => (session ? fn() : router.push(`/signup?trigger=${trigger}`));
+  const position = async () => (show?.youtube_video_id ? (await playerRef.current?.positionMs?.()) ?? null : positionRef.current);
+
+  const follow = signedIn('follow', async () => {
+    const next = !following;
+    setFollowing(next);
+    const sb = supabase();
+    const { error } = next
+      ? await sb.from('follows').upsert({ follower_id: session.user.id, artist_id: recording.artist_id }, { onConflict: 'follower_id,artist_id', ignoreDuplicates: true })
+      : await sb.from('follows').delete().eq('follower_id', session.user.id).eq('artist_id', recording.artist_id);
+    if (error) { setFollowing(!next); say('That did not save. Try again.'); }
+  });
+
+  // A love is a reaction on the show, stamped with the moment in the replay.
+  const love = signedIn('comment', async () => {
+    setLoved(true);
+    heart.setValue(0);
+    Animated.timing(heart, { toValue: 1, duration: 1100, useNativeDriver: true }).start();
+    const r = await api('/api/reactions', { method: 'POST', accessToken, body: { reactions: [{ show_id: recording.show_id, emoji: '❤️', offset_ms: await position(), room_name: show?.room_name }] } });
+    if (!r.ok) { setLoved(false); say('That did not send.'); }
+  });
+
+  const send = signedIn('comment', async () => {
+    const body = draft.trim();
+    if (!body) return;
+    const r = await api('/api/viewer/comments', { method: 'POST', accessToken, body: { showId: recording.show_id, body, playbackPositionMs: await position() } });
+    if (!r.ok) { say(r.data?.error || 'We could not send that. Try again.'); return; }
+    setDraft('');
+    setComments((c) => [...(c || []), r.data.comment]);
+  });
+
+  const share = () => {
+    const link = `${API_BASE}/watch/${recording.id}`;
+    RNShare.share({ url: link, message: link }).catch(() => { /* the person closed the sheet */ });
+  };
+
+  const artist = show?.artist;
+  const name = artist?.display_name || 'Artist';
+  const youtube = show?.youtube_video_id ? { ...show, delivery: 'youtube' } : null;
+  const ytWidth = Math.max(playerFrame.min.w, Math.min(playerFrame.phone.w, width - 32));
+  const ytHeight = Math.max(playerFrame.min.h, Math.min(Math.round((ytWidth * 16) / 9), height - 320));
+
+  const actions = (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, open their page`} onPress={() => (show?.liveId ? router.push(`/show/${show.liveId}`) : artist?.username && router.push(`/artist/${artist.username}`))} style={{ alignItems: 'center', paddingBottom: 6 }}>
+        <Avatar src={artist?.avatar_url} name={name} size={54} live={Boolean(show?.liveId)} />
+      </Pressable>
+      {session?.user?.id !== recording.artist_id ? (
+        <Action label={following ? 'Following' : 'Follow'} tone="teal" on={following} onPress={follow} testID="reel-follow">
+          {following ? <Icon.Check size={24} color={color.porcelain} /> : <Icon.Plus size={24} color={color.porcelain} />}
+        </Action>
+      ) : null}
+      {recording.show_id ? (
+        <>
+          <Action label={loved ? 'Loved' : 'Love'} tone="red" on={loved} onPress={love} testID="reel-love">
+            <Icon.Heart size={24} color={loved ? color.red : color.porcelain} />
+          </Action>
+          <Action label={comments?.length ? String(comments.length) : 'Comment'} tone="violet" onPress={() => setSheet(true)} testID="reel-comments">
+            <Icon.Chat size={24} color={color.porcelain} />
+          </Action>
+        </>
+      ) : null}
+      <Action label="Share" tone="blue" onPress={share} testID="reel-share">
+        <Icon.Share size={24} color={color.porcelain} />
+      </Action>
+      {youtube ? null : (
+        <Action label={sound ? 'Sound' : 'Muted'} tone="porcelain" onPress={onSound} testID="reel-sound">
+          {sound ? <Icon.Sound size={24} color={color.porcelain} /> : <Icon.SoundOff size={24} color={color.porcelain} />}
+        </Action>
+      )}
+    </>
+  );
+
+  const words = (
+    <View style={{ gap: 4 }}>
+      <Text style={[{ fontFamily: face.bold, fontWeight: '700', fontSize: 20, color: color.porcelain }, overPicture]} numberOfLines={1}>{name}</Text>
+      <Text style={[{ fontFamily: face.regular, fontSize: 17, color: color.porcelain }, overPicture]} numberOfLines={2}>{recording.title}</Text>
+      <Text style={[{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }, overPicture]}>Replay · {onDate(recording.recorded_at)}</Text>
+    </View>
+  );
+
   return (
-    <Screen dark>
-      <View style={{ padding: space.screenEdge, paddingTop: 52, gap: space.m }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <Skeleton width={44} height={44} radius={22} />
-          <View style={{ flex: 1, gap: 6 }}>
-            <Skeleton width="70%" height={19} />
-            <Skeleton width="45%" height={14} />
+    <View style={{ width, height, overflow: 'hidden' }}>
+      {youtube ? (
+        // Nothing over YouTube's frame: everything else goes under it.
+        <View style={{ flex: 1, paddingTop: 104, paddingHorizontal: space.l, gap: space.m, alignItems: 'center' }}>
+          <View style={{ width: ytWidth, height: ytHeight }}>
+            {active ? <Player ref={playerRef} show={youtube} width={ytWidth} height={ytHeight} /> : null}
           </View>
-          <Skeleton width={44} height={44} radius={22} />
+          <View style={{ alignSelf: 'stretch' }}>{words}</View>
+          <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'center' }}>{actions}</View>
         </View>
-        <Skeleton width="100%" height={420} radius={16} />
-        <Skeleton width={180} height={16} />
-        <Skeleton width="80%" height={18} />
-        <Skeleton width="65%" height={18} />
+      ) : (
+        <>
+          {url && active && VideoView ? (
+            <ReelVideo url={url} sound={sound} portrait={show?.orientation !== 'landscape'} positionRef={positionRef} onFailed={() => { setUrl(null); setProblem('This replay stopped loading.'); report('replay', { failed: true }, recording.show_id); }} />
+          ) : null}
+          <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0.6)', 'rgba(1,22,39,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 140 }} />
+          <LinearGradient pointerEvents="none" colors={['rgba(1,22,39,0)', 'rgba(1,22,39,0.8)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 300 }} />
+
+          {active && !url && !problem ? <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}><Spinner /></View> : null}
+          {problem || !VideoView ? (
+            <View style={[FILL, { justifyContent: 'center', padding: space.xl }]}>
+              <ErrorPanel title={VideoView ? problem : 'Update the app to watch replays'} body={VideoView ? 'Swipe up for the next one.' : 'This version cannot play video.'} onRetry={VideoView ? load : undefined} />
+            </View>
+          ) : null}
+
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', right: 30, bottom: 300, opacity: heart.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 1, 1, 0] }), transform: [{ translateY: heart.interpolate({ inputRange: [0, 1], outputRange: [0, -180] }) }] }}>
+            <Icon.Heart size={26} color={color.red} />
+          </Animated.View>
+
+          <View style={{ position: 'absolute', right: 10, bottom: 36, width: 68, gap: 14 }}>{actions}</View>
+          <View style={{ position: 'absolute', left: space.l, right: 90, bottom: 36 }} pointerEvents="none">{words}</View>
+        </>
+      )}
+
+      {note ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: space.l, right: space.l, top: 108, padding: space.m, borderRadius: 14, backgroundColor: color.porcelain }}>
+          <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 16, color: color.ink, textAlign: 'center' }} accessibilityLiveRegion="polite">{note}</Text>
+        </View>
+      ) : null}
+
+      {sheet ? (
+        <Sheet dark label="Comments" onDismiss={() => setSheet(false)}>
+          <Text style={textOnDark.sectionHeading}>Comments</Text>
+          <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled contentContainerStyle={{ gap: space.sm }}>
+            {(comments || []).length
+              ? comments.map((c) => <ChatLine key={c.id} author={c.author} body={c.body} />)
+              : <Text style={textOnDark.supporting} testID="recording-no-comments">Nobody said anything yet. Leave the first word.</Text>}
+          </ScrollView>
+          <Field dark value={draft} onChangeText={setDraft} placeholder="Add a comment" testID="recording-comment" />
+          <Button kind="main" size="medium" onPress={send} disabled={!draft.trim()}>Send</Button>
+        </Sheet>
+      ) : null}
+    </View>
+  );
+}
+
+/** The file itself, looping. A tap pauses and plays. */
+function ReelVideo({ url, sound, portrait, positionRef, onFailed }) {
+  const [paused, setPaused] = useState(false);
+  const player = useVideoPlayer(url, (p) => {
+    p.loop = true;
+    p.timeUpdateEventInterval = 0.5;
+    p.play();
+  });
+
+  useEffect(() => { try { player.muted = !sound; } catch { /* the player has gone */ } }, [player, sound]);
+  useEffect(() => { try { if (paused) player.pause(); else player.play(); } catch { /* the player has gone */ } }, [player, paused]);
+  useEffect(() => {
+    const subs = [];
+    try {
+      subs.push(player.addListener('timeUpdate', (e) => { positionRef.current = Math.round((e?.currentTime || 0) * 1000); }));
+      subs.push(player.addListener('statusChange', (e) => { if (e?.status === 'error') onFailed(); }));
+    } catch { /* an older player without events */ }
+    return () => subs.forEach((s) => { try { s.remove(); } catch { /* gone */ } });
+  }, [player]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={() => setPaused((p) => !p)} style={FILL} testID="reel-video">
+      <View pointerEvents="none" style={FILL}>
+        <VideoView player={player} style={FILL} contentFit={portrait ? 'cover' : 'contain'} nativeControls={false} />
       </View>
-    </Screen>
+      {paused ? (
+        <View pointerEvents="none" style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}>
+          <Text style={[{ fontFamily: face.bold, fontWeight: '700', fontSize: 22, color: color.porcelain }, overPicture]}>Paused. Tap to play.</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function Action({ label, tone, on = false, onPress, children, testID }) {
+  return (
+    <FloatPressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress} testID={testID} style={{ alignItems: 'center', gap: 3, minWidth: 52 }}>
+      <View style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', ...glow(tone, { radius: 14, strong: on }) }}>{children}</View>
+      <Text style={[{ fontFamily: face.regular, fontSize: 13, color: color.porcelain }, overPicture]} numberOfLines={1}>{label}</Text>
+    </FloatPressable>
   );
 }

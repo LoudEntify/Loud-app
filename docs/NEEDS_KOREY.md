@@ -2,6 +2,18 @@
 
 Claude Code adds blockers here with exact steps. Tick them off, then tell Claude Code "NEEDS_KOREY updated" in the session.
 
+## The look of the app, replays and your profile (1 Jan 2027)
+
+**You need a new install of the phone app** (the `android` build on the newest staging commit). Nobody has seen these on a screen yet.
+
+- [ ] **Look round.** Buttons are curved squares that glow and drift. Settings is plain porcelain. Say if the glow is too weak or too strong, or the float too much.
+- [ ] **Watch a show with chat.** No bubbles; each name has its own colour and is bold.
+- [ ] **Open a replay.** It fills the screen inside the app. Swipe up for the next one. Try Love, Comments, Share, Sound, and tap to pause.
+- [ ] **Profile, tap your picture or Edit profile.** Add a picture, change your name, save. Check it shows on your artist page and in a show.
+- [ ] **Go live, then look at your profile from a second phone.** The ring is red with a LIVE banner.
+
+Reviews needed before promotion (this piece): `app/api/recordings/[id]/url/route.js` (a link asked for with `purpose=play` lasts one hour instead of one minute; who may ask is unchanged).
+
 ## The 32-point check before launch (30 Dec)
 
 All of it is in `docs/LAUNCH_CHECKLIST.md`: every point, where the proof is, and what was fixed. These are the ones only you can do or decide.

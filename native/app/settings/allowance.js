@@ -23,7 +23,7 @@ import { NotStored } from '../../src/settings';
 
 export default function Allowance() {
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Allowance and packs" onBack={() => goBack('/settings')} />
 

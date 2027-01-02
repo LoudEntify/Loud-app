@@ -18,6 +18,7 @@ import {
 import { useFreshOnFocus } from '../../src/useFreshOnFocus';
 import { api } from '../../src/api';
 import { supabase, useSession } from '../../src/session';
+import { FloatPressable, glow } from '../../src/ui/Float';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -157,7 +158,7 @@ function CoverTile({ show, width }) {
         </View>
         {versus ? <View style={{ position: 'absolute', right: space.s, top: space.s }}><Badge kind="versus" /></View> : null}
         {show.viewers != null ? (
-          <View style={{ position: 'absolute', left: space.s, bottom: space.s, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(1,22,39,0.6)' }}>
+          <View style={{ position: 'absolute', left: space.s, bottom: space.s, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(1,22,39,0.6)' }}>
             <Icon.Eye size={16} color={color.porcelain} />
             <Text style={{ fontFamily: face.regular, fontSize: 14, color: color.porcelain }}>{show.viewers}</Text>
           </View>
@@ -233,9 +234,9 @@ function SoonRow({ show }) {
 }
 
 const RoundAction = ({ label, onPress, children }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.07)' }}>
+  <FloatPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', ...glow('ink', { radius: 12 }) }}>
     {children}
-  </Pressable>
+  </FloatPressable>
 );
 
 function LiveSkeleton({ tile }) {

@@ -168,7 +168,7 @@ export default function AudioSettings() {
 
   if (loading || (settings === null && !failed)) {
     return (
-      <Screen>
+      <Screen plain>
         <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
           <ScreenHeader title="Audio" onBack={() => goBack('/settings')} />
         </ScrollView>
@@ -178,7 +178,7 @@ export default function AudioSettings() {
 
   if (failed) {
     return (
-      <Screen>
+      <Screen plain>
         <View style={{ padding: space.screenEdge, paddingTop: 52, gap: space.l }}>
           <ScreenHeader title="Audio" onBack={() => goBack('/settings')} />
           <ErrorPanel
@@ -193,7 +193,7 @@ export default function AudioSettings() {
   }
 
   return (
-    <Screen>
+    <Screen plain>
       {/* The meter lives in this provider and the screen is passed
           through it, so a meter tick redraws the bar and not the screen
           (src/audioMeter.js AudioMeterProvider). */}

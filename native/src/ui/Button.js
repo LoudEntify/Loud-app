@@ -11,16 +11,20 @@
 // out near 2:1 against porcelain where 4.5:1 is needed. That rule is why
 // `main` puts ink on teal rather than teal on porcelain, and it is enforced
 // by tests/native-ui.test.mjs rather than left to memory.
+import { cloneElement } from 'react';
 import { Pressable, Text, View, ActivityIndicator } from 'react-native';
+import { FloatPressable, glow, overPicture, useSurfaceDark } from './Float';
 import { LinearGradient } from 'expo-linear-gradient';
 import { color, button, gradient, surface, space, face } from './tokens';
 
+// No fills: each kind is a colour of light, and the words are ink on a
+// light screen and porcelain on a dark one.
 const KINDS = {
-  main: { gradient: gradient.tealButton, text: color.ink },
-  strong: { gradient: gradient.inkButton, text: color.porcelain },
-  quiet: { fill: surface.quiet, text: color.ink },
-  quietDark: { fill: surface.quietDark, text: color.porcelain },
-  destructive: { fill: color.red, text: color.white },
+  main: { tone: 'teal', strong: true },
+  strong: { tone: 'blue', strong: true },
+  quiet: { tone: 'ink' },
+  quietDark: { tone: 'porcelain' },
+  destructive: { tone: 'red', strong: true },
 };
 
 /**
@@ -36,30 +40,33 @@ export function Button({
   const k = KINDS[kind] || KINDS.quiet;
   const s = button[size] || button.main;
   const off = disabled || busy;
+  const onDark = useSurfaceDark() || kind === 'quietDark';
+  const words = onDark ? color.porcelain : color.ink;
 
   const inner = (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm }}>
       {busy
-        ? <ActivityIndicator color={k.text} />
+        ? <ActivityIndicator color={words} />
         : (<>
-            {icon}
-            <Text numberOfLines={1} style={[{ fontFamily: face.bold, fontSize: s.fontSize, fontWeight: '700', color: k.text }, textStyle]}>{children}</Text>
+            {icon ? cloneElement(icon, icon.props?.color !== undefined ? { color: words } : { tint: words }) : null}
+            <Text numberOfLines={1} style={[{ fontFamily: face.bold, fontSize: s.fontSize, fontWeight: '700', color: words }, onDark ? overPicture : null, textStyle]}>{children}</Text>
           </>)}
     </View>
   );
 
+  const tone = kind === 'quiet' && onDark ? 'porcelain' : k.tone;
   const frame = {
     height: s.height,
-    borderRadius: s.radius,
+    ...glow(tone, { radius: s.radius, strong: k.strong }),
     paddingHorizontal: size === 'tiny' ? 10 : size === 'chip' ? 16 : 18,
     alignItems: 'center',
     justifyContent: 'center',
     opacity: off ? 0.5 : 1,
-    overflow: 'hidden',
   };
 
   return (
-    <Pressable
+    <FloatPressable
+      still={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
       accessibilityLabel={accessibilityLabel}
@@ -69,19 +76,10 @@ export function Button({
       // Same reasoning as Chip: the two small sizes are drawn under 44 and
       // reach it with hitSlop rather than growing and breaking the layout.
       hitSlop={s.height >= 44 ? undefined : { top: (44 - s.height) / 2, bottom: (44 - s.height) / 2, left: 2, right: 2 }}
-      style={({ pressed }) => [frame, k.fill ? { backgroundColor: k.fill } : null, pressed && !off ? { opacity: 0.85 } : null, style]}
+      style={({ pressed }) => [frame, pressed && !off ? { opacity: 0.85 } : null, style]}
     >
-      {k.gradient ? (
-        <LinearGradient
-          colors={k.gradient.colors}
-          locations={k.gradient.locations}
-          start={k.gradient.start}
-          end={k.gradient.end}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
-        />
-      ) : null}
       {inner}
-    </Pressable>
+    </FloatPressable>
   );
 }
 
@@ -92,8 +90,9 @@ export function Button({
  * with `role`.
  */
 export function Chip({ children, selected = false, onPress, role = 'radio', dark = false, style, testID }) {
+  const onDark = useSurfaceDark() || dark;
   return (
-    <Pressable
+    <FloatPressable
       accessibilityRole={role}
       accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
       testID={testID}
@@ -105,24 +104,22 @@ export function Chip({ children, selected = false, onPress, role = 'radio', dark
       hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
       style={({ pressed }) => [{
         height: button.chip.height,
-        borderRadius: button.chip.radius,
+        ...glow(selected ? 'teal' : (onDark ? 'porcelain' : 'ink'), { radius: button.chip.radius, strong: selected }),
         paddingHorizontal: 16,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: selected ? (dark ? color.porcelain : color.porcelain) : (dark ? surface.quietDark : surface.quiet),
-        borderWidth: selected ? 2 : 0,
-        borderColor: color.ink,
+        borderWidth: selected ? 2 : 1,
         opacity: pressed ? 0.85 : 1,
       }, style]}
     >
-      <Text style={{ fontFamily: selected ? face.bold : face.regular, fontSize: button.chip.fontSize, fontWeight: selected ? '700' : '400', color: selected ? color.ink : (dark ? color.porcelain : color.ink) }}>
+      <Text style={{ fontFamily: selected ? face.bold : face.regular, fontSize: button.chip.fontSize, fontWeight: selected ? '700' : '400', color: onDark ? color.porcelain : color.ink }}>
         {children}
       </Text>
-    </Pressable>
+    </FloatPressable>
   );
 }
 
-/** LIVE, VERSUS, SOON. Fully round, 13px bold, wide letter-spacing. */
+/** LIVE, VERSUS, SOON. A small curved square, 13px bold, wide letter-spacing. */
 export function Badge({ kind = 'live', children, style }) {
   const look = {
     live: { bg: color.red, fg: color.white, text: 'LIVE' },
@@ -130,7 +127,7 @@ export function Badge({ kind = 'live', children, style }) {
     soon: { bg: 'rgba(1,22,39,0.75)', fg: color.porcelain, text: 'SOON' },
   }[kind] || { bg: 'rgba(1,22,39,0.75)', fg: color.porcelain, text: '' };
   return (
-    <View style={[{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: look.bg }, style]}>
+    <View style={[{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7, backgroundColor: look.bg }, style]}>
       <Text style={{ fontFamily: face.bold, fontSize: 13, fontWeight: '700', letterSpacing: 1.3, color: look.fg }}>{children ?? look.text}</Text>
     </View>
   );

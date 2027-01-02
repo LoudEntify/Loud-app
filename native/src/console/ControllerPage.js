@@ -38,6 +38,7 @@ import { lookFor, lookIsOn } from '@loud/lib/program.js';
 import { roleOfIdentity } from '@loud/lib/player/liveRoomRules.js';
 import { CUTS, directorLabel } from '@loud/lib/liveCuts.js';
 import { PerformBar } from './PerformBar';
+import { FloatPressable, glow } from '../ui/Float';
 
 const STRENGTHS = [0.5, 0.75, 1];
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
@@ -45,16 +46,16 @@ const labelOf = (role) => (role === 'spare' ? 'Spare' : CUTS.find((c) => c.role 
 
 function Chip({ on, label, onPress, disabled = false, testID, wide = false }) {
   return (
-    <Pressable
+    <FloatPressable
       accessibilityRole="button"
       accessibilityLabel={`${label}${on ? ', chosen' : ''}${disabled ? ', not available' : ''}`}
       disabled={disabled}
       onPress={onPress}
       testID={testID}
-      style={{ minHeight: 44, minWidth: wide ? 88 : 56, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? color.teal : surface.quietDark, opacity: disabled ? 0.45 : 1 }}
+      style={{ minHeight: 44, minWidth: wide ? 88 : 56, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : 1, ...glow(on ? 'teal' : 'porcelain', { radius: 12, strong: on }) }}
     >
-      <Text style={{ fontFamily: on ? face.bold : face.regular, fontWeight: on ? '700' : '400', fontSize: 15, color: on ? color.ink : color.porcelain }} numberOfLines={1}>{label}</Text>
-    </Pressable>
+      <Text style={{ fontFamily: on ? face.bold : face.regular, fontWeight: on ? '700' : '400', fontSize: 15, color: color.porcelain }} numberOfLines={1}>{label}</Text>
+    </FloatPressable>
   );
 }
 
@@ -192,26 +193,26 @@ export function ControllerPage({ room, slot = 'a', program, showLook = null, cha
 
         {/* Take, and publish the look without cutting. */}
         <View style={{ flexDirection: 'row', gap: space.s }}>
-          <Pressable
+          <FloatPressable
             accessibilityRole="button"
             accessibilityLabel={previewRole ? `Take ${labelOf(previewRole)}` : 'Take'}
             disabled={!previewRole || Boolean(busy) || (previewIsOnAir && !changedLook)}
             onPress={take}
             testID="control-take"
-            style={{ flex: 1, minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: color.red, opacity: !previewRole || busy || (previewIsOnAir && !changedLook) ? 0.45 : 1 }}
+            style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', ...glow('red', { radius: 14, strong: true }), opacity: !previewRole || busy || (previewIsOnAir && !changedLook) ? 0.45 : 1 }}
           >
             <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 18, color: color.white }}>{busy === 'take' ? 'Taking' : previewIsOnAir ? 'On air' : `Take ${previewRole ? labelOf(previewRole) : ''}`}</Text>
-          </Pressable>
-          <Pressable
+          </FloatPressable>
+          <FloatPressable
             accessibilityRole="button"
             accessibilityLabel="Use this look on this camera"
             disabled={!changedLook || Boolean(busy)}
             onPress={useLook}
             testID="control-use-look"
-            style={{ flex: 1, minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: surface.quietDark, opacity: !changedLook || busy ? 0.45 : 1 }}
+            style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 14 }), opacity: !changedLook || busy ? 0.45 : 1 }}
           >
             <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 16, color: color.porcelain }}>{busy === 'look' ? 'Sending' : 'Use this look'}</Text>
-          </Pressable>
+          </FloatPressable>
         </View>
         {said ? <Text style={{ fontFamily: face.regular, fontSize: 15, color: color.orange }} accessibilityLiveRegion="polite" testID="control-said">{said}</Text> : null}
 

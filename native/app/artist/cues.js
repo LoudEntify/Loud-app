@@ -39,6 +39,7 @@ import {
   CUE_CAMERAS, cueFor, addCue, removeCue, editCue, cueExtras, cueClock, cueCountLine, cuesFromSheet, sheetBody, cuesDiffer, musicMs,
 } from '@loud/lib/cueTake.js';
 import { CueExtrasEditor } from '../../src/CueExtrasEditor';
+import { glow } from '../../src/ui/Float';
 
 const NUDGE_S = 5;
 
@@ -160,10 +161,10 @@ export default function CueTheCuts() {
                   accessibilityLabel={`Cut to ${c.label} here`}
                   onPress={() => tap(c.role)}
                   testID={`cue-${c.role}`}
-                  style={({ pressed }) => ({ flex: 1, minHeight: 72, borderRadius: radius.card, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: pressed ? color.teal : color.ink })}
+                  style={({ pressed }) => ({ flex: 1, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 4, ...glow('teal', { radius: 16, strong: pressed }) })}
                 >
-                  <Icon.Camera size={22} color={color.porcelain} />
-                  <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.porcelain }}>{c.label}</Text>
+                  <Icon.Camera size={22} color={color.ink} />
+                  <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.ink }}>{c.label}</Text>
                 </Pressable>
               ))}
             </View>

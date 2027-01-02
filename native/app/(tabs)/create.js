@@ -18,6 +18,7 @@ import {
   color, space, radius, surface, text, gradient, size,
 } from '../../src/ui';
 import { useSession } from '../../src/session';
+import { FloatPressable, glow } from '../../src/ui/Float';
 
 /**
  * The three choices, in the board's order and its words.
@@ -72,7 +73,7 @@ export default function Create() {
           locations={gradient.inkButton.locations}
           start={gradient.inkButton.start}
           end={gradient.inkButton.end}
-          style={{ height: 50, borderRadius: 25 }}
+          style={{ height: 50, borderRadius: 14 }}
         />
       </View>
 
@@ -86,18 +87,18 @@ export default function Create() {
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <Text style={[text.screenTitle, { flex: 1, fontSize: 30 }]}>Create</Text>
-          <Pressable
+          <FloatPressable
             accessibilityRole="button"
             accessibilityLabel="Close"
             onPress={() => router.replace('/profile')}
             style={({ pressed }) => ({
-              width: size.touch, height: size.touch, borderRadius: size.touch / 2,
+              width: size.touch, height: size.touch,
               alignItems: 'center', justifyContent: 'center',
-              backgroundColor: surface.quiet, opacity: pressed ? 0.85 : 1,
+              ...glow('ink', { radius: 12 }), opacity: pressed ? 0.85 : 1,
             })}
           >
             <Icon.Close size={22} color={color.ink} />
-          </Pressable>
+          </FloatPressable>
         </View>
 
         {loading ? (
@@ -140,7 +141,7 @@ function Choice({ choice }) {
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      <View style={{ width: 48, height: 48, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: choice.lead ? undefined : surface.quiet }}>
+      <View style={{ width: 48, height: 48, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: choice.lead ? undefined : surface.quiet }}>
         {choice.lead ? (
           <LinearGradient
             colors={gradient.tealButton.colors}

@@ -100,7 +100,7 @@ export default function PrivacySettings() {
   }
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Privacy and safety" onBack={() => goBack('/settings')} />
 

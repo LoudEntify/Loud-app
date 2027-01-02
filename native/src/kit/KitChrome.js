@@ -9,6 +9,7 @@ import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, space, face, size, Icon } from '../ui';
 import { stepLabel, progressSegments, isFirstStep } from '@loud/lib/kitSteps.js';
+import { FloatPressable, glow } from '../ui/Float';
 
 export const INK_PANEL = 'rgba(1,22,39,0.9)';
 export const INK_CONTROL = 'rgba(1,22,39,0.6)';
@@ -38,7 +39,7 @@ export function Mark({ mark = 'checking', size: px = 28 }) {
       accessibilityRole="image"
       accessibilityLabel={look.label}
       testID={`kit-mark-${mark}`}
-      style={{ width: px, height: px, borderRadius: px / 2, backgroundColor: look.bg, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: px, height: px, borderRadius: 8, backgroundColor: look.bg, alignItems: 'center', justifyContent: 'center' }}
     >
       <Glyph size={Math.round(px * 0.68)} color={look.fg} />
     </View>
@@ -62,15 +63,15 @@ export function KitHeader({ stepKey, title, sub, onClose, closeLabel = 'Close ki
   return (
     <View style={{ paddingTop: Math.max(insets.top, 16) + 8, paddingHorizontal: space.screenEdge, gap: space.m }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-        <Pressable
+        <FloatPressable
           accessibilityRole="button"
           accessibilityLabel={closeLabel}
           onPress={onClose}
           testID="kit-close"
-          style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: INK_CONTROL, borderWidth: 1, borderColor: 'rgba(253,255,252,0.5)', opacity: pressed ? 0.85 : 1 })}
+          style={({ pressed }) => ({ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 12 }), opacity: pressed ? 0.85 : 1 })}
         >
           <Icon.Close size={20} color={color.porcelain} />
-        </Pressable>
+        </FloatPressable>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={kitText.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
           <Text style={kitText.small} numberOfLines={1}>{sub ?? stepLabel(stepKey)}</Text>
@@ -119,19 +120,19 @@ export function Panel({ children, style, testID }) {
 }
 
 /**
- * A pill button for over the picture. `kind`:
- *   solid    porcelain, ink text: the chosen one of a pair
- *   outline  clear with a porcelain edge: everything else
- *   go       teal, ink text: the way forward
+ * A button for over the picture: a curved square of light, no fill. `kind`:
+ *   solid    bright porcelain light: the chosen one of a pair
+ *   outline  faint porcelain light: everything else
+ *   go       teal light: the way forward
  */
 export function Pill({ children, onPress, kind = 'outline', disabled = false, height = 48, style, testID, accessibilityLabel, selected }) {
   const look = {
-    solid: { bg: color.porcelain, fg: color.ink, border: color.porcelain },
-    outline: { bg: INK_CONTROL, fg: color.porcelain, border: 'rgba(253,255,252,0.6)' },
-    go: { bg: color.teal, fg: color.ink, border: color.teal },
+    solid: { tone: 'porcelain', strong: true },
+    outline: { tone: 'porcelain', strong: false },
+    go: { tone: 'teal', strong: true },
   }[kind];
   return (
-    <Pressable
+    <FloatPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected }}
@@ -139,16 +140,16 @@ export function Pill({ children, onPress, kind = 'outline', disabled = false, he
       onPress={onPress}
       testID={testID}
       style={({ pressed }) => [{
-        height, minWidth: size.touch, paddingHorizontal: 16, borderRadius: height / 2,
+        height, minWidth: size.touch, paddingHorizontal: 16,
         alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8,
-        backgroundColor: look.bg, borderWidth: 1, borderColor: look.border,
+        ...glow(look.tone, { radius: 14, strong: look.strong }),
         opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
       }, style]}
     >
       {typeof children === 'string'
-        ? <Text numberOfLines={1} style={{ fontFamily: kind === 'outline' ? face.regular : face.bold, fontWeight: kind === 'outline' ? '400' : '700', fontSize: 17, color: look.fg }}>{children}</Text>
+        ? <Text numberOfLines={1} style={{ fontFamily: kind === 'outline' ? face.regular : face.bold, fontWeight: kind === 'outline' ? '400' : '700', fontSize: 17, color: color.porcelain }}>{children}</Text>
         : children}
-    </Pressable>
+    </FloatPressable>
   );
 }
 

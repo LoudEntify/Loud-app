@@ -208,7 +208,7 @@ export default function StudioLibrary() {
   if (phase === 'loading') return <StudioSkeleton />;
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 120, gap: space.l }}>
         <ScreenHeader title="Studio library" onBack={() => goBack('/settings')} />
 
@@ -510,7 +510,7 @@ const bytesLine = (bytes) => (Number(bytes) ? `${megabytes(bytes)} MB` : '');
 
 function StudioSkeleton() {
   return (
-    <Screen>
+    <Screen plain>
       <View style={{ paddingTop: 52, paddingHorizontal: space.screenEdge, gap: space.l }}>
         <Skeleton width={44} height={44} radius={22} />
         <Skeleton width={220} height={34} />

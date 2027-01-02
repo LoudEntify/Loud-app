@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { color, face, space } from '../ui';
 import { PERFORM_CHOICES, performClock, performLine } from '@loud/lib/director/performances.js';
+import { FloatPressable, glow } from '../ui/Float';
 
 /**
  * @param program     what is on air (lib/program.js), with its `perf`
@@ -84,10 +85,10 @@ export function PerformBar({ program, cameras = 2, cueBlocked = null, onStart, o
               {`PERFORMANCE ${perf.n} · ${performClock(perf, now)}`}
             </Text>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="End performance" onPress={() => onEnd()} testID="perform-end"
-            style={{ minHeight: compact ? 44 : 48, paddingHorizontal: 14, borderRadius: 24, borderWidth: 2, borderColor: color.porcelain, alignItems: 'center', justifyContent: 'center' }}>
+          <FloatPressable accessibilityRole="button" accessibilityLabel="End performance" onPress={() => onEnd()} testID="perform-end"
+            style={{ minHeight: compact ? 44 : 48, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', ...glow('red', { radius: 12, strong: true }) }}>
             <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 15, color: color.porcelain }} numberOfLines={1}>End performance</Text>
-          </Pressable>
+          </FloatPressable>
         </View>
       ) : asking ? (
         <View style={panel}>
@@ -98,10 +99,10 @@ export function PerformBar({ program, cameras = 2, cueBlocked = null, onStart, o
           </Pressable>
         </View>
       ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="Perform. Starts a performance" onPress={() => (onAsk ? onAsk() : setAsking(true))} testID="perform-go"
-          style={{ minHeight: 48, alignSelf: 'flex-start', paddingHorizontal: 22, borderRadius: 24, backgroundColor: color.teal, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.ink }}>Perform</Text>
-        </Pressable>
+        <FloatPressable accessibilityRole="button" accessibilityLabel="Perform. Starts a performance" onPress={() => (onAsk ? onAsk() : setAsking(true))} testID="perform-go"
+          style={{ minHeight: 48, alignSelf: 'flex-start', paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', ...glow('teal', { radius: 14, strong: true }) }}>
+          <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.porcelain }}>Perform</Text>
+        </FloatPressable>
       )}
       {line ? <Text style={{ fontFamily: face.regular, fontSize: 14, color: 'rgba(253,255,252,0.85)', marginTop: space.sm }} testID="perform-line">{performLine(program, { cameras })}</Text> : null}
     </View>

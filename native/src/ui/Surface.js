@@ -12,6 +12,7 @@
 // out of the way of anything the person can touch.
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useKeyboardCover } from './keyboard';
+import { SurfaceDark, useSurfaceDark } from './Float';
 import { LinearGradient } from 'expo-linear-gradient';
 import { gradient, surface, radius, space, color, face } from './tokens';
 
@@ -33,7 +34,8 @@ function Washes({ layers }) {
  * A whole screen. `dark` for video and anything live, light for everything
  * else — the first of the six rules that are easy to break.
  */
-export function Screen({ dark = false, style, children, keyboard = true, ...rest }) {
+// `plain` is full porcelain with no washes: Settings (Korey, 1 Jan 2027).
+export function Screen({ dark = false, plain = false, style, children, keyboard = true, ...rest }) {
   // Every screen makes room for the keyboard (./keyboard.js): a form
   // that scrolls gets shorter, so the field being typed in can be
   // scrolled into view instead of sitting under the keyboard. Things
@@ -47,17 +49,18 @@ export function Screen({ dark = false, style, children, keyboard = true, ...rest
       // `keyboard={false}` is for a screen that moves its own typing box
       // and whose picture must not be squeezed when the keyboard opens
       // (the console).
-      style={[{ flex: 1, backgroundColor: dark ? gradient.base.dark : gradient.base.light }, style, keyboard && kb.cover > 0 ? { paddingBottom: kb.cover } : null]}
+      style={[{ flex: 1, backgroundColor: dark ? gradient.base.dark : plain ? color.porcelain : gradient.base.light }, style, keyboard && kb.cover > 0 ? { paddingBottom: kb.cover } : null]}
       {...rest}
     >
-      <Washes layers={dark ? gradient.darkSilk : gradient.lightSilk} />
-      {children}
+      {plain && !dark ? null : <Washes layers={dark ? gradient.darkSilk : gradient.lightSilk} />}
+      <SurfaceDark.Provider value={dark}>{children}</SurfaceDark.Provider>
     </View>
   );
 }
 
 /** White at 72% over the page wash. 14–18 radius. */
 export function Card({ dark = false, style, children, ...rest }) {
+  const parentDark = useSurfaceDark();
   return (
     <View
       style={[{
@@ -67,7 +70,7 @@ export function Card({ dark = false, style, children, ...rest }) {
       }, style]}
       {...rest}
     >
-      {children}
+      <SurfaceDark.Provider value={dark || parentDark}>{children}</SurfaceDark.Provider>
     </View>
   );
 }
@@ -137,7 +140,7 @@ export function Sheet({ onDismiss, dark = false, style, children, label }) {
           style={{ flexGrow: 0 }}
           contentContainerStyle={{ gap: space.m }}
         >
-          {children}
+          <SurfaceDark.Provider value={dark}>{children}</SurfaceDark.Provider>
         </ScrollView>
       </View>
     </View>

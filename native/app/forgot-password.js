@@ -27,6 +27,7 @@ import {
 import { supabase } from '../src/session';
 import { API_BASE } from '../src/config';
 import { validateResetRequest, resetErrorMessage, resetRedirectTo, RESET_SENT_MESSAGE } from '@loud/lib/passwordReset.js';
+import { FloatPressable, glow } from '../src/ui/Float';
 
 // The legibility floor from src/ui/Wordmark.js; see login.js.
 const BRAND_ON_SHEET = 32;
@@ -59,14 +60,14 @@ export default function ForgotPassword() {
           <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(1,22,39,0.2)' }} />
           <ScrollView contentContainerStyle={{ gap: space.l, paddingTop: 14 }} keyboardShouldPersistTaps="handled">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-              <Pressable
+              <FloatPressable
                 accessibilityRole="button"
                 accessibilityLabel="Back"
                 onPress={() => router.replace('/login')}
-                style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: size.touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: surface.quiet, opacity: pressed ? 0.85 : 1 })}
+                style={({ pressed }) => ({ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', ...glow('ink', { radius: 12 }), opacity: pressed ? 0.85 : 1 })}
               >
                 <Icon.Back size={22} color={color.ink} />
-              </Pressable>
+              </FloatPressable>
               <Wordmark height={BRAND_ON_SHEET} onDark={false} />
             </View>
 

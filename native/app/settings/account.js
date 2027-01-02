@@ -2,11 +2,8 @@
 //
 // Four of the six rows are real, and the two that are not say so:
 //
-//   Edit profile        real. Display name, bio and genres are written
-//                       straight to `profiles` under row-level security,
-//                       exactly as the website writes them. The board
-//                       links this out to the owner profile; the fields
-//                       are here because this is where they are wired.
+//   Edit profile        real, on its own screen (app/edit-profile.js):
+//                       picture, name, bio and genres.
 //   Password, passkeys  not in the app. No route, no provider.
 //   Log out everywhere  real. Supabase signs out every session.
 //   Request my data     real. POST /api/account/export builds the whole
@@ -26,13 +23,12 @@ import { goBack } from '../../src/nav';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
-  Screen, Card, Field, Button, Chip, Sheet, Toggle, Row, Section, ScreenHeader, ErrorPanel, Icon,
+  Screen, Card, Field, Button, Sheet, Toggle, Row, Section, ScreenHeader, ErrorPanel, Icon,
   color, space, text,
 } from '../../src/ui';
 import { NotStored } from '../../src/settings';
 import { api } from '../../src/api';
 import { supabase, useSession, AUTH_CONFIGURED } from '../../src/session';
-import { GENRES } from '@loud/lib/genres.js';
 
 const CONFIRM = 'CLOSE';
 
@@ -40,9 +36,6 @@ export default function AccountSettings() {
   const { session, profile, accessToken, loading } = useSession();
   const userId = session?.user?.id || null;
 
-  const [form, setForm] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);        // 'export' | 'logout' | 'close' | 'role'
@@ -52,17 +45,6 @@ export default function AccountSettings() {
 
   // An account screen belongs to an account.
   useEffect(() => { if (!loading && !session) router.replace('/login'); }, [loading, session]);
-
-  // The profile arrives with the session, so the form starts from it
-  // rather than from a second read of the same row.
-  useEffect(() => {
-    if (!profile || form) return;
-    setForm({
-      display_name: profile.display_name || '',
-      bio: profile.bio || '',
-      genres: Array.isArray(profile.genres) ? profile.genres : [],
-    });
-  }, [profile, form]);
 
   // The training-data choice. docs/ARCHITECTURE.md requires it to be
   // switchable in Settings for performers, with every change audited — the
@@ -111,19 +93,6 @@ export default function AccountSettings() {
   }, [accessToken]);
 
   useEffect(() => { if (!loading) readClosure(); }, [loading, readClosure]);
-
-  async function saveProfile() {
-    if (!userId || !AUTH_CONFIGURED || !form) return;
-    const name = (form.display_name || '').trim();
-    if (!name) { setError('A name is needed: it is what people see on your shows.'); return; }
-    setSaving(true); setError(null); setSaved(false);
-    const { error: err } = await supabase().from('profiles')
-      .update({ display_name: name, bio: (form.bio || '').trim() || null, genres: form.genres || [] })
-      .eq('id', userId);
-    setSaving(false);
-    if (err) { setError('That did not save. Try again.'); return; }
-    setSaved(true);
-  }
 
   /**
    * The export route answers with the whole account as one JSON body
@@ -194,7 +163,7 @@ export default function AccountSettings() {
   const artist = profile?.role === 'artist';
 
   return (
-    <Screen>
+    <Screen plain>
       <ScrollView contentContainerStyle={{ paddingTop: 52, paddingBottom: 140, gap: space.xl }}>
         <ScreenHeader title="Account" onBack={() => goBack('/settings')} />
 
@@ -208,46 +177,12 @@ export default function AccountSettings() {
           ) : null}
 
           <Section title="Profile and sign-in">
-            <Card style={{ gap: space.m }}>
-              <Text style={text.rowTitle}>Edit profile</Text>
-              <Field
-                label="Name"
-                value={form?.display_name ?? ''}
-                onChangeText={(v) => { setSaved(false); setForm((f) => ({ ...f, display_name: v })); }}
-                placeholder="The name on your shows"
-                testID="account-name"
-              />
-              <Field
-                label="About you"
-                value={form?.bio ?? ''}
-                onChangeText={(v) => { setSaved(false); setForm((f) => ({ ...f, bio: v })); }}
-                placeholder="A line or two"
-                multiline
-                inputStyle={{ height: 96, paddingTop: 12, textAlignVertical: 'top' }}
-                testID="account-bio"
-              />
-              <View style={{ gap: space.sm }}>
-                <Text style={[text.supporting, { fontWeight: '700', color: color.ink }]}>Genres</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                  {GENRES.map((g) => {
-                    const on = (form?.genres || []).includes(g);
-                    return (
-                      <Chip
-                        key={g}
-                        role="checkbox"
-                        selected={on}
-                        onPress={() => { setSaved(false); setForm((f) => { const have = f?.genres || []; return { ...f, genres: on ? have.filter((x) => x !== g) : [...have, g] }; }); }}
-                      >
-                        {g}
-                      </Chip>
-                    );
-                  })}
-                </View>
-              </View>
-              <Button kind="main" busy={saving} onPress={saveProfile} testID="account-save">
-                {saved ? 'Saved' : 'Save profile'}
-              </Button>
-            </Card>
+            <Row
+              icon={<Icon.Person size={22} color={color.ink} />}
+              title="Edit profile"
+              subtitle="Picture, name, about you, genres"
+              onPress={() => router.push('/edit-profile')}
+            />
 
             <Row
               icon={<Icon.Person size={22} color={color.ink} />}

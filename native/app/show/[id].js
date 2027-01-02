@@ -34,7 +34,7 @@ import { View, Text, Pressable, ScrollView, TextInput, useWindowDimensions, Keyb
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
 import {
-  Screen, Sheet, Button, Badge, ErrorPanel, Skeleton, Icon,
+  Screen, Avatar, Sheet, Button, Badge, ErrorPanel, Skeleton, Icon,
   color, space, radius, surface, playerFrame, text, textOnDark, face, useLoadingPhase, KEYBOARD_BEHAVIOR, KEYBOARD_OFFSET, useKeyboardCover,
 } from '../../src/ui';
 import { api } from '../../src/api';
@@ -48,7 +48,9 @@ import { ShowCover } from '../../src/ShowCover';
 import { report } from '../../src/report';
 import { SUPPORT_AMOUNTS, SUPPORT_MESSAGE_MAX } from '@loud/lib/support.js';
 import { mergeComments, newestCommentId } from '@loud/lib/chatMerge.js';
-import { ChatBox, EmojiText } from '../../src/chat/ChatBox';
+import { ChatBox } from '../../src/chat/ChatBox';
+import { ChatLine } from '../../src/chat/ChatLine';
+import { FloatPressable, glow, overPicture } from '../../src/ui/Float';
 
 const POLL_SHOW_MS = 5000;
 const POLL_CHAT_MS = 3000;
@@ -293,10 +295,10 @@ export default function Show() {
             </View>
             {/* The show itself, to watch back, once the artist has made its recording public (23 Dec). */}
             {show.derived_state === 'ended' && p?.replay?.id ? (
-              <Pressable accessibilityRole="button" onPress={() => router.push(`/recording/${p.replay.id}`)} testID="show-replay"
-                style={{ minHeight: 52, paddingHorizontal: 22, borderRadius: 26, backgroundColor: color.teal, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.ink }}>Watch the recording</Text>
-              </Pressable>
+              <FloatPressable accessibilityRole="button" onPress={() => router.push(`/recording/${p.replay.id}`)} testID="show-replay"
+                style={{ minHeight: 52, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', ...glow('teal', { radius: 14, strong: true }) }}>
+                <Text style={[{ fontFamily: face.bold, fontWeight: '700', fontSize: 17, color: color.porcelain }, overPicture]}>Watch the recording</Text>
+              </FloatPressable>
             ) : null}
           </View>
         ) : null}
@@ -307,8 +309,11 @@ export default function Show() {
         <View ref={kb.ref} onLayout={kb.onLayout} style={{ flex: 1, paddingBottom: kb.cover }} pointerEvents="box-none">
           {/* Who is on, and Follow. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 52, paddingHorizontal: 12 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Leave show" onPress={() => router.back()} testID="show-leave" style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.6)', borderWidth: 1, borderColor: 'rgba(253,255,252,0.5)' }}>
+            <FloatPressable accessibilityRole="button" accessibilityLabel="Leave show" onPress={() => router.back()} testID="show-leave" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 12 }) }}>
               <Icon.Back size={22} color={color.porcelain} />
+            </FloatPressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${name}, open their page`} onPress={() => show.artist?.username && router.push(`/artist/${show.artist.username}`)}>
+              <Avatar src={show.artist?.avatar_url} name={name} size={48} live={live} />
             </Pressable>
             <Pressable style={{ flex: 1, gap: 2 }} accessibilityRole="button" accessibilityLabel={`${name}, open their page`} onPress={() => show.artist?.username && router.push(`/artist/${show.artist.username}`)}>
               <Text style={{ fontFamily: face.bold, fontWeight: '700', fontSize: 19, color: color.porcelain }} numberOfLines={1}>{name}</Text>
@@ -354,37 +359,32 @@ export default function Show() {
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 12 }} pointerEvents="box-none">
             <View style={{ flex: 1, gap: 8 }} pointerEvents="none" testID="show-chat">
               {(chatHidden ? [] : bubblesFor(comments)).map((c) => (
-                <View key={c.id} style={{ alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(1,22,39,0.8)' }}>
-                  <Text style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain }}>
-                    <Text style={{ fontFamily: face.bold, fontWeight: '700' }}>{c.author} </Text>
-                    <EmojiText>{c.body}</EmojiText>
-                  </Text>
-                </View>
+                <ChatLine key={c.id} author={c.author} body={c.body} />
               ))}
             </View>
             {/* While the keyboard is up the buttons step aside: there is
                 not room for them and the typing box on a small phone. */}
             {kb.cover > 0 ? null : (
             <View style={{ width: 60, gap: 10 }}>
-              <ColumnButton label="Vote" dot={voteState === 'waiting'} onPress={() => (prompt ? setVoteOpen((v) => !v) : say('No vote is open right now'))} testID="show-vote">
+              <ColumnButton label="Vote" tone="teal" dot={voteState === 'waiting'} onPress={() => (prompt ? setVoteOpen((v) => !v) : say('No vote is open right now'))} testID="show-vote">
                 <Icon.Check size={24} color={color.porcelain} />
               </ColumnButton>
               {live ? (
-                <ColumnButton label="Support" strong onPress={() => gate('support', () => setSheet('support'))} testID="show-support">
-                  <Icon.Coin size={24} color={color.ink} />
+                <ColumnButton label="Support" tone="orange" strong onPress={() => gate('support', () => setSheet('support'))} testID="show-support">
+                  <Icon.Coin size={24} color={color.orange} />
                 </ColumnButton>
               ) : (
-                <ColumnButton label={p.reminded ? 'Reminding' : 'Remind'} strong onPress={() => gate('remind', toggleRemind)} testID="show-remind">
-                  <Icon.Bell size={24} color={color.ink} />
+                <ColumnButton label={p.reminded ? 'Reminding' : 'Remind'} tone="orange" strong onPress={() => gate('remind', toggleRemind)} testID="show-remind">
+                  <Icon.Bell size={24} color={color.orange} />
                 </ColumnButton>
               )}
-              <ColumnButton label="Share" onPress={share} testID="show-share">
+              <ColumnButton label="Share" tone="blue" onPress={share} testID="show-share">
                 <Icon.Share size={24} color={color.porcelain} />
               </ColumnButton>
-              <ColumnButton label="Report" onPress={() => setSheet('report')} testID="show-report">
+              <ColumnButton label="Report" tone="red" onPress={() => setSheet('report')} testID="show-report">
                 <Icon.Flag size={22} color={color.porcelain} />
               </ColumnButton>
-              <ColumnButton label={chatHidden ? 'Show chat' : 'Hide chat'} selected={chatHidden} onPress={() => setChatHidden((v) => !v)} testID="show-chat-toggle">
+              <ColumnButton tone="violet" label={chatHidden ? 'Show chat' : 'Hide chat'} selected={chatHidden} onPress={() => setChatHidden((v) => !v)} testID="show-chat-toggle">
                 <Icon.Chat size={22} color={color.porcelain} />
               </ColumnButton>
             </View>
@@ -405,9 +405,10 @@ export default function Show() {
       <KeyboardAvoidingView behavior={KEYBOARD_BEHAVIOR} keyboardVerticalOffset={KEYBOARD_OFFSET} style={{ flex: 1 }}>
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: 52, paddingHorizontal: space.m }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Leave show" onPress={() => router.back()} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(1,22,39,0.5)' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Leave show" onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', ...glow('porcelain', { radius: 12 }) }}>
             <Icon.Back size={22} color={color.porcelain} />
           </Pressable>
+          <Avatar src={show.artist?.avatar_url} name={name} size={44} live={live} />
           <Pressable style={{ flex: 1 }} accessibilityRole="button" onPress={() => show.artist?.username && router.push(`/artist/${show.artist.username}`)}>
             <Text style={[textOnDark.rowTitle, { fontSize: 19 }]} numberOfLines={1}>{name}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
@@ -450,17 +451,17 @@ export default function Show() {
 
           <View style={{ width: 56, alignItems: 'center', gap: space.m }}>
             {live ? (
-              <SideAction label="Support" onPress={() => gate('support', () => setSheet('support'))}>
-                <Icon.Coin size={22} color={color.ink} />
+              <SideAction label="Support" tone="orange" onPress={() => gate('support', () => setSheet('support'))}>
+                <Icon.Coin size={22} color={color.orange} />
               </SideAction>
             ) : (
-              <SideAction label={p.reminded ? 'Reminding' : 'Remind me'} onPress={() => gate('remind', toggleRemind)} tint={color.orange}>
-                <Icon.Bell size={22} color={color.ink} />
+              <SideAction label={p.reminded ? 'Reminding' : 'Remind me'} onPress={() => gate('remind', toggleRemind)} tone="orange">
+                <Icon.Bell size={22} color={color.orange} />
               </SideAction>
             )}
-            <SideAction label="Share" onPress={share} quiet><Icon.Share size={22} color={color.porcelain} /></SideAction>
-            <SideAction label="Bigger" onPress={() => setBigger((b) => !b)} quiet><Icon.Expand size={22} color={color.porcelain} /></SideAction>
-            <SideAction label="Report" onPress={() => setSheet('report')} quiet><Icon.Flag size={22} color={color.porcelain} /></SideAction>
+            <SideAction label="Share" tone="blue" onPress={share}><Icon.Share size={22} color={color.porcelain} /></SideAction>
+            <SideAction label="Bigger" onPress={() => setBigger((b) => !b)}><Icon.Expand size={22} color={color.porcelain} /></SideAction>
+            <SideAction label="Report" tone="red" onPress={() => setSheet('report')}><Icon.Flag size={22} color={color.porcelain} /></SideAction>
           </View>
         </View>
 
@@ -487,10 +488,7 @@ export default function Show() {
         {/* Chat */}
         <ScrollView style={{ flex: 1, marginHorizontal: space.m, marginTop: 6 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', gap: 6 }}>
           {comments.slice(-30).map((c) => (
-            <Text key={c.id} style={{ fontFamily: face.regular, fontSize: 16, color: color.porcelain }}>
-              <Text style={{ fontFamily: face.bold, fontWeight: '700', color: color.orange }}>{c.author} </Text>
-              <EmojiText>{c.body}</EmojiText>
-            </Text>
+            <ChatLine key={c.id} author={c.author} body={c.body} />
           ))}
         </ScrollView>
 
@@ -590,31 +588,31 @@ function ReportSheet({ showId, title, onDone }) {
 const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 
 /** One of the buttons down the right of the full-screen show: an icon with a short word under it. */
-function ColumnButton({ label, onPress, children, strong = false, dot = false, selected = undefined, testID }) {
+function ColumnButton({ label, onPress, children, tone = 'porcelain', strong = false, dot = false, selected = undefined, testID }) {
   return (
-    <Pressable
+    <FloatPressable
       accessibilityRole="button"
       accessibilityState={selected === undefined ? undefined : { selected }}
       accessibilityLabel={dot ? `${label}, a vote is waiting for you` : label}
       onPress={onPress}
       testID={testID}
-      style={({ pressed }) => ({ height: 60, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: strong ? color.orange : 'rgba(1,22,39,0.7)', opacity: pressed ? 0.8 : 1 })}
+      style={({ pressed }) => ({ height: 60, alignItems: 'center', justifyContent: 'center', gap: 3, ...glow(tone, { radius: 16, strong: strong || dot }), opacity: pressed ? 0.8 : 1 })}
     >
       {children}
-      <Text style={{ fontFamily: strong ? face.bold : face.regular, fontWeight: strong ? '700' : '400', fontSize: 13, color: strong ? color.ink : color.porcelain }} numberOfLines={1}>{label}</Text>
+      <Text style={[{ fontFamily: strong ? face.bold : face.regular, fontWeight: strong ? '700' : '400', fontSize: 13, color: color.porcelain }, overPicture]} numberOfLines={1}>{label}</Text>
       {dot ? <View style={{ position: 'absolute', right: 8, top: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: color.teal }} /> : null}
-    </Pressable>
+    </FloatPressable>
   );
 }
 
-function SideAction({ label, onPress, children, quiet = false, tint = null }) {
+function SideAction({ label, onPress, children, tone = 'porcelain' }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 56, alignItems: 'center', gap: 3 }}>
-      <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? 'rgba(1,22,39,0.55)' : (tint || color.teal) }}>
+    <FloatPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 56, alignItems: 'center', gap: 3 }}>
+      <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', ...glow(tone, { radius: 12 }) }}>
         {children}
       </View>
-      <Text style={{ fontFamily: face.bold, fontSize: 12, fontWeight: '700', color: color.porcelain }} numberOfLines={1}>{label}</Text>
-    </Pressable>
+      <Text style={[{ fontFamily: face.bold, fontSize: 12, fontWeight: '700', color: color.porcelain }, overPicture]} numberOfLines={1}>{label}</Text>
+    </FloatPressable>
   );
 }
 
