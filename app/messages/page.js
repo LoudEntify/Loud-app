@@ -1,5 +1,5 @@
 import MessageThread from '../../components/MessageThread';
-import PageShell from '../../components/PageShell';
+import ViewerShell from '../../components/viewer/ViewerShell';
 
 export const metadata = {
   title: 'Messages · Loudentify',
@@ -8,8 +8,8 @@ export const metadata = {
 
 export default function MessagesPage({ searchParams }) {
   return (
-    <PageShell active="notifications">
+    <ViewerShell>
       <MessageThread withId={typeof searchParams?.with === 'string' ? searchParams.with : null} />
-    </PageShell>
+    </ViewerShell>
   );
 }

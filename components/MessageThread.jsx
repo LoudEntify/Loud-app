@@ -11,7 +11,7 @@ import { Skeleton, ErrorState, Empty } from './viewer/States';
 
 const CHECK_MS = 5000;
 const clock = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const wrap = { maxWidth: 640, margin: '0 auto', padding: '24px 16px 96px', minHeight: '70dvh', color: '#011627', display: 'flex', flexDirection: 'column', gap: 12 };
+const wrap = { maxWidth: 640, margin: '0 auto', padding: '24px 16px 96px', minHeight: '70dvh', display: 'flex', flexDirection: 'column', gap: 12 };
 
 export default function MessageThread({ withId }) {
   const { session, loading, accessToken } = useSession();
@@ -109,7 +109,7 @@ function Thread({ id, token }) {
         {!data.messages.length && <span className="v-muted" style={{ textAlign: 'center' }}>Say hello. Only the two of you can read this.</span>}
         {data.messages.map((m) => (
           <div key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', textAlign: m.mine ? 'right' : 'left', maxWidth: '82%', overflowWrap: 'anywhere' }}>
-            <div style={{ fontWeight: 700, fontSize: 14, color: nameColour(m.mine ? 'You' : data.with.name, false) }}>{m.mine ? 'You' : data.with.name} <span className="v-muted" style={{ fontWeight: 400 }}>{clock(m.at)}</span></div>
+            <div style={{ fontWeight: 700, fontSize: 14, color: nameColour(m.mine ? 'You' : data.with.name, true) }}>{m.mine ? 'You' : data.with.name} <span className="v-muted" style={{ fontWeight: 400 }}>{clock(m.at)}</span></div>
             <div style={{ fontSize: 17, whiteSpace: 'pre-wrap' }}>{m.body}</div>
             {!m.mine && <button onClick={() => report(m.id)} className="v-muted" style={{ fontSize: 13, minHeight: 44 }}>Report</button>}
           </div>
@@ -118,7 +118,7 @@ function Thread({ id, token }) {
       </div>
       <span role="status" className="v-muted">{note}</span>
       <form onSubmit={send} className="v-row" style={{ gap: 8 }}>
-        <input aria-label="Message" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} disabled={data.blocked} placeholder={data.blocked ? 'You have blocked this person' : 'Message'} style={{ flex: 1, minWidth: 0, minHeight: 48, borderRadius: 14, border: '1px solid rgba(1,22,39,0.2)', padding: '0 14px', fontSize: 17, font: 'inherit' }} />
+        <input aria-label="Message" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} disabled={data.blocked} placeholder={data.blocked ? 'You have blocked this person' : 'Message'} style={{ flex: 1, minWidth: 0, minHeight: 48, borderRadius: 14, border: '1px solid var(--v-line-strong)', background: 'transparent', color: 'inherit', padding: '0 14px', fontSize: 17 }} />
         <button className="v-btn v-btn-teal" disabled={sending || !draft.trim() || data.blocked} data-testid="message-send">Send</button>
       </form>
     </div>

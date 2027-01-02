@@ -28,7 +28,7 @@ test('three frames, decided by what the screen passes', () => {
 
 // every page that uses the shell, and the frame it must get
 const EXPECTED = {
-  framed: ['app/discover/page.js', 'app/live/page.js', 'app/search/page.js', 'app/settings/page.js', 'app/settings/devices/page.js', 'app/settings/audio/page.js', 'app/profile/page.js', 'app/wallet/page.js', 'app/u/[username]/page.js', 'app/artist/create/page.js', 'app/artist/schedule/page.js', 'app/artist/earnings/page.js', 'app/artist/insights/page.js', 'app/artist/clips/new/page.js', 'app/artist/post-show/[id]/page.js', 'app/settings/direction/page.js'],
+  framed: ['app/discover/page.js', 'app/live/page.js', 'app/search/page.js', 'app/settings/page.js', 'app/settings/devices/page.js', 'app/settings/audio/page.js', 'app/profile/page.js', 'app/wallet/page.js', 'app/u/[username]/page.js', 'app/artist/create/page.js', 'app/artist/schedule/page.js', 'app/artist/earnings/page.js', 'app/artist/insights/page.js', 'app/artist/clips/new/page.js', 'app/artist/post-show/[id]/page.js', 'app/settings/direction/page.js', 'app/clip/[id]/page.js', 'app/messages/page.js'],
   bare: ['app/onboarding/page.js', 'app/artist/onboarding/page.js', 'app/artist/invite/[token]/page.js'],
   immersive: ['app/show/[id]/page.js', 'app/artist/console/[id]/page.js', 'app/artist/group/[id]/page.js', 'app/artist/control/[id]/page.js', 'app/artist/kit-check/page.js', 'app/spike/controller/page.js'],
 };
@@ -74,7 +74,7 @@ test('the shell: the live bar and sidebar round a framed screen, nothing round a
   assert.match(shell, /frame === 'framed' \? \(/);
   assert.match(shell, /<Sidebar active=\{sidebarKeyFor\(path\)\} \/>/);
   assert.match(shell, /<main id="main" className="page-shell-main">\{screen\}<\/main>/);
-  assert.match(shell, /className=\{`v-root v-live \$\{tone\} \$\{className\}`\} data-frame=\{frame\}/);
+  assert.match(shell, /className=\{`v-root v-live \$\{tone\} \$\{porcelain\} \$\{className\}`\} data-frame=\{frame\}/);
   // the immersive branch comes first and does not carry the live look
   const immersive = shell.slice(shell.indexOf("if (frame === 'immersive')"), shell.indexOf('const screen ='));
   assert.match(immersive, /className=\{`v-root v-dark \$\{className\}`\}/);

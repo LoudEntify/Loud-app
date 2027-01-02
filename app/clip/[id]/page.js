@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import WatchClip from '../../../components/WatchClip';
+import ViewerShell from '../../../components/viewer/ViewerShell';
 
 // A shared clip. The title card is read with the anon key, which shows
 // only clips an artist has made public; the video address is asked for by
@@ -18,5 +19,5 @@ export async function generateMetadata({ params }) {
 }
 
 export default function ClipPage({ params }) {
-  return <main><WatchClip clipId={params.id} /></main>;
+  return <ViewerShell><WatchClip clipId={params.id} /></ViewerShell>;
 }

@@ -12,6 +12,8 @@ import { View, Animated, Easing, Image, AccessibilityInfo, useWindowDimensions }
 import Svg, { Path, Circle, Ellipse, G } from 'react-native-svg';
 
 const WHALE = require('../../assets/whale.png');
+// The artwork's whale is ink, which vanishes on ink water: a pale one there.
+const WHALE_ON_DARK = require('../../assets/whale-light.png');
 const WHALE_RATIO = 480 / 490;
 
 /** One value running 0 to 1 for ever, or standing still if motion is reduced. */
@@ -117,7 +119,7 @@ export function SeaLife({ dark = false }) {
       testID="sea-life"
     >
       <Swimmer ms={52000} from={0.38} top={height * 0.36} width={whaleW} screen={width} rise={26} opacity={dark ? 0.16 : 0.11}>
-        <Image source={WHALE} style={{ width: whaleW, height: whaleW * WHALE_RATIO }} resizeMode="contain" />
+        <Image source={dark ? WHALE_ON_DARK : WHALE} style={{ width: whaleW, height: whaleW * WHALE_RATIO }} resizeMode="contain" />
       </Swimmer>
       <Swimmer ms={38000} from={0.2} top={height * 0.18} width={90} screen={width} leftward opacity={strength}>
         <View style={{ width: 90, height: 48 }}>
